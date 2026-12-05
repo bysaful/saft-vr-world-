@@ -1,0 +1,2529 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SAFT PHONE DEALER VR v0.11 alpha — bysaful</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap');
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #050505; color: #ffffff; font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+    #gl-canvas { display: block; width: 100%; height: 100%; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .bysaful-mark {
+      background: #050505; color: #ffffff; border: 1px solid rgba(255,255,255,0.22);
+      letter-spacing: 0.14em; font-weight: 800; text-transform: lowercase;
+    }
+    .glass-panel {
+      background: rgba(10, 10, 12, 0.88);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .flash-overlay {
+      position: fixed; inset: 0; background: #ffffff; opacity: 0;
+      pointer-events: none; z-index: 90; transition: opacity 0.08s ease-out;
+    }
+    .flash-overlay.active { opacity: 0.92; transition: none; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0d0d10; }
+    ::-webkit-scrollbar-thumb { background: #33333d; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+  <div id="flash-overlay" class="flash-overlay"></div>
+
+  <!-- LOADING / START SCREEN -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#050505] p-6">
+    <div class="max-w-xl w-full flex flex-col items-center text-center space-y-6">
+      <div class="flex items-center gap-2">
+        <div class="bysaful-mark px-4 py-1.5 rounded-full text-xs">bysaful</div>
+        <div class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 mono text-[11px] font-bold">v0.11 alpha</div>
+      </div>
+      <div class="space-y-2">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] uppercase tracking-widest text-zinc-400">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Meta Quest 3S WebXR &amp; Desktop 3D
+        </div>
+        <h1 class="text-4xl sm:text-5xl font-black tracking-tight text-white">
+          SAFT PHONE<br /><span class="text-zinc-400">DEALER VR</span>
+        </h1>
+        <p class="text-sm text-zinc-400 max-w-md mx-auto">
+          Скупай битые смартфоны на бирже, вскрывай посылки ножом, крути винты, перепаивай шлейфы, шей прошивки и построй империю до собственного бренда SAFT.
+        </p>
+      </div>
+
+      <div class="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+        <button id="btn-enter-vr" class="w-full py-3.5 px-5 rounded-xl bg-white text-[#050505] font-bold text-sm hover:bg-zinc-200 transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+          <span>🥽</span> <span id="vr-btn-label">ENTER VR (Quest 3S)</span>
+        </button>
+        <button id="btn-enter-desktop" class="w-full py-3.5 px-5 rounded-xl bg-zinc-900 text-white border border-white/20 font-bold text-sm hover:bg-zinc-800 transition flex items-center justify-center gap-2">
+          <span>🖥️</span> <span>ИГРАТЬ (ПК / Тач)</span>
+        </button>
+      </div>
+
+      <div class="glass-panel rounded-xl p-4 w-full text-left text-xs text-zinc-400 space-y-1.5">
+        <div class="text-white font-semibold">Управление (Quest 3S &amp; ПК):</div>
+        <div>• <b>Meta Quest 3S:</b> <b>Grip</b> — хват и бросок любого предмета, <b>Trigger</b> — клик лучом по 3D-экрану Ноутбука, ПК-дока, Диагностики и кнопки Фото. <b>Стики</b> — шаг и поворот. <b>A/X</b> — экран/створка.</div>
+        <div>• <b>ПК / Смартфон:</b> Тащи предметы мышью/пальцем, колесо мыши — ближе/дальше, резкий отпуск — бросок! Все 3D-панели также кликабельны прямо в сцене или через кнопки сверху.</div>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs text-zinc-500">
+        <span id="save-status-badge">Прогресс: новый бизнес</span>
+        <button id="btn-reset-save" class="underline hover:text-red-400 transition">Сбросить сохранение</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD OVERLAY (Desktop / Mobile) -->
+  <div id="hud" class="hidden fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-3 sm:p-4">
+    <div class="flex items-start justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2 pointer-events-auto flex-wrap">
+        <div class="bysaful-mark px-3 py-1.5 rounded-lg text-[11px]">bysaful</div>
+        <div class="px-2 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-300 mono text-[10px] font-bold">0.11α</div>
+        <div class="glass-panel px-3 py-1.5 rounded-lg flex items-center gap-3 text-xs">
+          <div>
+            <span class="text-zinc-400">Баланс:</span>
+            <span id="hud-money" class="mono font-bold text-emerald-400 text-sm ml-1">$350</span>
+          </div>
+          <div class="w-px h-4 bg-white/10"></div>
+          <div>
+            <span class="text-zinc-400">Уровень:</span>
+            <span id="hud-level" class="font-bold text-white ml-1">1 · Каморка</span>
+          </div>
+          <div class="w-px h-4 bg-white/10 hidden sm:block"></div>
+          <div class="hidden sm:block">
+            <span class="text-zinc-400">Репутация:</span>
+            <span id="hud-rep" class="mono font-bold text-amber-400 ml-1">0 XP</span>
+          </div>
+          <div id="hud-passive-wrap" class="hidden items-center gap-1 text-emerald-300 mono">
+            <div class="w-px h-4 bg-white/10 mx-1"></div>
+            <span id="hud-passive">+$0/мин</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button id="btn-hud-laptop" class="glass-panel px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/10 transition">💻 Ноутбук</button>
+        <button id="btn-hud-pc" class="glass-panel px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/10 transition">🔌 ПК-Док</button>
+        <button id="btn-hud-photo" class="glass-panel px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/10 transition">📸 Фото</button>
+        <button id="btn-hud-vr" class="glass-panel px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/10 transition hidden">🥽 VR</button>
+        <button id="btn-mute" class="glass-panel px-2.5 py-1.5 rounded-lg text-xs hover:bg-white/10 transition" title="Звук">🔊</button>
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center justify-center pointer-events-none">
+      <div id="hover-label" class="hidden glass-panel px-3 py-1 rounded-full text-xs font-medium text-white shadow-lg"></div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-2">
+      <div class="glass-panel p-1 rounded-xl flex items-center gap-1 pointer-events-auto overflow-x-auto max-w-full">
+        <button data-cam="overview" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white text-[#050505]">Стол</button>
+        <button data-cam="mat" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zinc-300 hover:bg-white/10">Коврик ремонта</button>
+        <button data-cam="laptop" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zinc-300 hover:bg-white/10">Ноутбук</button>
+        <button data-cam="dock" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zinc-300 hover:bg-white/10">ПК-Док</button>
+        <button data-cam="photo" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zinc-300 hover:bg-white/10">Фотозона</button>
+      </div>
+
+      <div id="context-bar" class="glass-panel px-3 py-1.5 rounded-xl flex items-center gap-2 pointer-events-auto text-xs flex-wrap">
+        <span id="task-hint" class="text-zinc-300">Открой ноутбук, чтобы купить первый телефон на бирже.</span>
+        <button id="btn-fold-toggle" class="hidden px-2.5 py-1 rounded-lg bg-white text-[#050505] font-bold hover:bg-zinc-200">Открыть/Закрыть створку</button>
+        <button id="btn-power-phone" class="hidden px-2.5 py-1 rounded-lg bg-emerald-500 text-[#050505] font-bold hover:bg-emerald-400">⚡ Включить экран</button>
+        <button id="btn-inspect-phone" class="hidden px-2.5 py-1 rounded-lg bg-zinc-800 border border-white/20 text-white font-semibold hover:bg-zinc-700">🔍 Осмотр</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toast-container" class="fixed top-16 right-4 z-40 flex flex-col gap-2 pointer-events-none max-w-xs"></div>
+
+  <!-- LAPTOP OS MODAL (Desktop convenience mirror) -->
+  <div id="laptop-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6">
+    <div class="bg-[#0b0b0f] border border-white/15 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#050505] border-b border-white/10">
+        <div class="flex items-center gap-3">
+          <div class="bysaful-mark px-2 py-0.5 rounded text-[10px]">bysaful</div>
+          <span class="font-bold text-sm">SAFT OS · Бизнес-терминал</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="laptop-balance" class="mono text-xs font-bold text-emerald-400">$350</span>
+          <button id="close-laptop" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">✕ Закрыть</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 px-4 py-2 bg-[#08080b] border-b border-white/10 overflow-x-auto">
+        <button data-tab="market" class="laptop-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-[#050505]">📱 Биржа б/у</button>
+        <button data-tab="parts" class="laptop-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white">🔧 Запчасти</button>
+        <button data-tab="sell" class="laptop-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white">💰 Продажа</button>
+        <button data-tab="upgrades" class="laptop-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white">🏢 Прокачка</button>
+        <button data-tab="factory" class="laptop-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white">🏭 Бренд SAFT</button>
+      </div>
+
+      <div id="laptop-content" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- PC SOFTWARE SERVICE MODAL -->
+  <div id="pc-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6">
+    <div class="bg-[#07090d] border border-emerald-500/30 rounded-2xl w-full max-w-xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#050505] border-b border-white/10">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <span class="mono font-bold text-sm text-emerald-400">SAFT FLASH &amp; DIAG v2.4</span>
+        </div>
+        <button id="close-pc" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">✕ Закрыть</button>
+      </div>
+      <div id="pc-content" class="p-4 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- INSPECTION MODAL -->
+  <div id="inspect-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3">
+    <div class="bg-[#0b0b0f] border border-white/15 rounded-2xl w-full max-w-md p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <span class="font-bold text-sm">🔍 Диагностика смартфона</span>
+        <button id="close-inspect" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">✕</button>
+      </div>
+      <div id="inspect-body" class="space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    'use strict';
+
+    // =========================================================================
+    // 1. AUDIO SYNTHESIZER & QUEST HAPTICS
+    // =========================================================================
+    const Sound = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      play(type) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        if (type === 'click') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(620, t);
+          osc.frequency.exponentialRampToValueAtTime(320, t + 0.05);
+          gain.gain.setValueAtTime(0.08, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+          osc.start(t); osc.stop(t + 0.06);
+        } else if (type === 'grab') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220, t);
+          osc.frequency.exponentialRampToValueAtTime(340, t + 0.07);
+          gain.gain.setValueAtTime(0.1, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          osc.start(t); osc.stop(t + 0.08);
+        } else if (type === 'thud') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(120, t);
+          osc.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+          gain.gain.setValueAtTime(0.16, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+          osc.start(t); osc.stop(t + 0.13);
+        } else if (type === 'slice') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(900, t);
+          osc.frequency.exponentialRampToValueAtTime(240, t + 0.14);
+          gain.gain.setValueAtTime(0.09, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+          osc.start(t); osc.stop(t + 0.15);
+        } else if (type === 'screw') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(360, t);
+          osc.frequency.linearRampToValueAtTime(520, t + 0.09);
+          gain.gain.setValueAtTime(0.06, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+          osc.start(t); osc.stop(t + 0.1);
+        } else if (type === 'snap') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(740, t);
+          osc.frequency.exponentialRampToValueAtTime(1120, t + 0.05);
+          gain.gain.setValueAtTime(0.1, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+          osc.start(t); osc.stop(t + 0.06);
+        } else if (type === 'heat') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, t);
+          osc.frequency.linearRampToValueAtTime(175, t + 0.22);
+          gain.gain.setValueAtTime(0.05, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          osc.start(t); osc.stop(t + 0.24);
+        } else if (type === 'shutter') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(1200, t);
+          osc.frequency.exponentialRampToValueAtTime(280, t + 0.08);
+          gain.gain.setValueAtTime(0.14, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+          osc.start(t); osc.stop(t + 0.09);
+        } else if (type === 'cash') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(880, t);
+          osc.frequency.setValueAtTime(1320, t + 0.08);
+          gain.gain.setValueAtTime(0.12, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+          osc.start(t); osc.stop(t + 0.26);
+        } else if (type === 'respawn') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(380, t);
+          osc.frequency.exponentialRampToValueAtTime(760, t + 0.18);
+          gain.gain.setValueAtTime(0.09, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+          osc.start(t); osc.stop(t + 0.2);
+        }
+      }
+    };
+
+    function pulseHaptic(ctrlIdx, strength = 0.5, duration = 50) {
+      const session = renderer.xr.getSession();
+      if (!session || !session.inputSources) return;
+      const src = session.inputSources[ctrlIdx];
+      if (src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
+        try { src.gamepad.hapticActuators[0].pulse(strength, duration); } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // 2. CATALOGS & PERSISTENT STATE
+    // =========================================================================
+    const PHONE_MODELS = {
+      poco_f6: {
+        id: 'poco_f6', name: 'POCO F6', tier: 1, basePrice: 280,
+        bodyColor: 0x1e293b, accentColor: 0x38bdf8, width: 0.075, height: 0.162, depth: 0.0085,
+        cameraStyle: 'poco_rings', dynamicIsland: false, foldable: false,
+        desc: 'Плоские грани, два крупных кольца камер'
+      },
+      xiaomi_redmi: {
+        id: 'xiaomi_redmi', name: 'Xiaomi Redmi Note Pro', tier: 1, basePrice: 240,
+        bodyColor: 0x312e81, accentColor: 0x818cf8, width: 0.076, height: 0.163, depth: 0.0088,
+        cameraStyle: 'xiaomi_square', dynamicIsland: false, foldable: false,
+        desc: 'Фирменный квадратный блок камер'
+      },
+      oneplus: {
+        id: 'oneplus', name: 'OnePlus 12', tier: 2, basePrice: 540,
+        bodyColor: 0x064e3b, accentColor: 0x34d399, width: 0.075, height: 0.164, depth: 0.009,
+        cameraStyle: 'oneplus_circle', dynamicIsland: false, foldable: false,
+        desc: 'Круглый смещённый блок камер Hasselblad'
+      },
+      vivo: {
+        id: 'vivo', name: 'vivo X100 Pro', tier: 2, basePrice: 620,
+        bodyColor: 0x1e3a5f, accentColor: 0x60a5fa, width: 0.075, height: 0.164, depth: 0.0092,
+        cameraStyle: 'vivo_puck', dynamicIsland: false, foldable: false,
+        desc: 'Крупная шайба камеры по центру'
+      },
+      samsung_ultra: {
+        id: 'samsung_ultra', name: 'Samsung Galaxy Ultra', tier: 2, basePrice: 820,
+        bodyColor: 0x3f3f46, accentColor: 0xa1a1aa, width: 0.079, height: 0.166, depth: 0.0088,
+        cameraStyle: 'samsung_vertical', dynamicIsland: false, foldable: false,
+        desc: 'Острые углы, отдельные вертикальные линзы'
+      },
+      iphone_pro: {
+        id: 'iphone_pro', name: 'iPhone 16 Pro', tier: 2, basePrice: 920,
+        bodyColor: 0x27272a, accentColor: 0xd4d4d8, width: 0.072, height: 0.150, depth: 0.0084,
+        cameraStyle: 'iphone_triple', dynamicIsland: true, foldable: false,
+        desc: 'Тройной блок камер и Dynamic Island'
+      },
+      iphone_duo: {
+        id: 'iphone_duo', name: 'iPhone Duo Fold', tier: 2, basePrice: 1280,
+        bodyColor: 0x18181b, accentColor: 0xf4f4f5, width: 0.072, height: 0.152, depth: 0.011,
+        cameraStyle: 'iphone_triple', dynamicIsland: true, foldable: true,
+        desc: 'Складной форм-фактор с шарниром и двумя створками'
+      },
+      saft_s1: {
+        id: 'saft_s1', name: 'SAFT S1', tier: 4, basePrice: 1450,
+        bodyColor: 0x050505, accentColor: 0xffffff, width: 0.074, height: 0.158, depth: 0.008,
+        cameraStyle: 'saft_visor', dynamicIsland: true, foldable: false,
+        desc: 'Минималистичный чёрно-белый флагман собственной сборки'
+      },
+      saft_s2_pro: {
+        id: 'saft_s2_pro', name: 'SAFT S2 Pro', tier: 4, basePrice: 1950,
+        bodyColor: 0x050505, accentColor: 0xffffff, width: 0.076, height: 0.162, depth: 0.0082,
+        cameraStyle: 'saft_visor', dynamicIsland: true, foldable: false,
+        desc: 'Топовый флагман SAFT с титановым кантом и максимальной маржой'
+      }
+    };
+
+    const PARTS_CATALOG = [
+      { id: 'display', name: 'Дисплей OLED', price: 55, icon: '📱' },
+      { id: 'battery', name: 'Аккумулятор', price: 25, icon: '🔋' },
+      { id: 'camera', name: 'Модуль камеры', price: 45, icon: '📷' },
+      { id: 'port', name: 'Плата USB-C', price: 20, icon: '🔌' }
+    ];
+
+    const UPGRADES_CATALOG = [
+      { id: 'elec_driver', name: 'Электроотвёртка Pro', desc: 'Винты в 2x быстрее', price: 220, reqLevel: 1 },
+      { id: 'pro_heat', name: 'Термостанция Dual-Air', desc: 'Мгновенный прогрев', price: 280, reqLevel: 1 },
+      { id: 'level2', name: 'Лицензия Pro (Ур. 2)', desc: 'Открывает iPhone/Samsung/OnePlus/vivo', price: 450, reqLevel: 1, unlocksLevel: 2 },
+      { id: 'auto_buyer', name: 'Стажёр-скупщик', desc: 'Пассив +$45/мин', price: 850, reqLevel: 2, passive: 45 },
+      { id: 'level3', name: 'Салон + Витрина (Ур. 3)', desc: 'Неон-мастерская +$75/мин', price: 1400, reqLevel: 2, unlocksLevel: 3, passive: 75 },
+      { id: 'level4', name: 'Линия SAFT (Ур. 4)', desc: 'Выпуск SAFT S1 / S2 Pro (+$120/мин)', price: 2600, reqLevel: 3, unlocksLevel: 4, passive: 120 }
+    ];
+
+    const SELLERS = ['Макс_Трейд', 'Алина_Мобайл', 'Денис_99', 'Серёга_Б/У', 'Tech_Hub_SPB', 'Катя_Флип', 'Руслан_GSM'];
+
+    const SAVE_KEY = 'saft_phone_dealer_vr_v1';
+    const DEFAULT_STATE = {
+      money: 350,
+      rep: 0,
+      level: 1,
+      upgrades: [],
+      parts: { display: 1, battery: 1, camera: 0, port: 0 },
+      marketListings: [],
+      totalSold: 0,
+      saftBuilt: 0
+    };
+
+    let gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    const vrLogFeed = ['Добро пожаловать в SAFT PHONE DEALER VR (0.11 alpha)!', 'Наведи луч на Ноутбук и купи первый смартфон.'];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          gameState = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
+          document.getElementById('save-status-badge').textContent =
+            `Сохранение: Ур.${gameState.level} · $${gameState.money} · Продано: ${gameState.totalSold}`;
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(gameState)); } catch (e) {}
+      updateHUD();
+      if (typeof draw3DStatusBoard === 'function') draw3DStatusBoard();
+      if (typeof draw3DLaptopPanel === 'function') draw3DLaptopPanel();
+      if (typeof draw3DPCPanel === 'function') draw3DPCPanel();
+      if (typeof draw3DInspectPanel === 'function') draw3DInspectPanel();
+    }
+
+    function resetSave() {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      generateMarketListings(true);
+      saveState();
+      showToast('Сохранение сброшено. Начинаем с $350!', 'info');
+      document.getElementById('save-status-badge').textContent = 'Прогресс: новый бизнес';
+    }
+
+    function getPassivePerMin() {
+      let sum = 0;
+      UPGRADES_CATALOG.forEach(u => {
+        if (u.passive && gameState.upgrades.includes(u.id)) sum += u.passive;
+      });
+      return sum;
+    }
+
+    function generatePhoneListing(forceTier1 = false) {
+      const available = Object.values(PHONE_MODELS).filter(m => {
+        if (m.tier === 4) return false;
+        if (forceTier1) return m.tier === 1;
+        return m.tier <= gameState.level;
+      });
+      const model = available[Math.floor(Math.random() * available.length)];
+      const defects = {
+        crackedScreen: Math.random() < 0.72,
+        swollenBattery: Math.random() < 0.45,
+        brokenCamera: Math.random() < 0.35,
+        brokenPort: Math.random() < 0.30,
+        needsSoftware: Math.random() < 0.55,
+        viruses: Math.random() < 0.40
+      };
+      if (!defects.crackedScreen && !defects.swollenBattery && !defects.brokenCamera && !defects.needsSoftware) {
+        defects.crackedScreen = true;
+      }
+
+      const lies = Math.random() < 0.45;
+      const visibleNotes = [];
+      if (defects.crackedScreen) visibleNotes.push('треснут экран');
+      if (defects.swollenBattery && !lies) visibleNotes.push('вздулась батарея');
+      if (defects.brokenCamera && !lies) visibleNotes.push('не фокусирует камера');
+      if (defects.brokenPort && !lies) visibleNotes.push('плохо заряжается');
+      if (defects.needsSoftware && !lies) visibleNotes.push('висит на лого / просит сброс');
+      if (visibleNotes.length === 0) visibleNotes.push('мелкие царапины, вроде работает');
+
+      const defectCost = (defects.crackedScreen ? 55 : 0) + (defects.swollenBattery ? 25 : 0) +
+                         (defects.brokenCamera ? 45 : 0) + (defects.brokenPort ? 20 : 0);
+      const askPrice = Math.max(45, Math.round((model.basePrice * 0.48 - defectCost * 0.35) / 5) * 5);
+
+      return {
+        uid: 'lst_' + Math.random().toString(36).slice(2, 9),
+        modelId: model.id,
+        seller: SELLERS[Math.floor(Math.random() * SELLERS.length)],
+        askPrice,
+        minPrice: Math.round(askPrice * (0.72 + Math.random() * 0.12)),
+        haggleTries: 0,
+        rejected: false,
+        lies,
+        claimedDesc: `${visibleNotes.join(', ')}. ${lies ? 'Больше ничего не трогали!' : 'Всё честно.'}`,
+        defects
+      };
+    }
+
+    function generateMarketListings(forceRefresh = false) {
+      if (!forceRefresh && gameState.marketListings.length >= 4) return;
+      gameState.marketListings = [];
+      for (let i = 0; i < 6; i++) {
+        gameState.marketListings.push(generatePhoneListing(gameState.level === 1 && i < 3));
+      }
+      saveState();
+    }
+
+    // =========================================================================
+    // 3. THREE.JS & WEBXR (QUEST 3S FIXED HEIGHT + FOVEATION)
+    // =========================================================================
+    const canvas = document.getElementById('gl-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.xr.enabled = true;
+    if (renderer.xr.setFoveation) {
+      try { renderer.xr.setFoveation(1); } catch (e) {}
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0c10);
+    scene.fog = new THREE.FogExp2(0x0b0c10, 0.11);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.04, 30);
+    const playerRig = new THREE.Group();
+    playerRig.position.set(0, 0, 0.56);
+    playerRig.add(camera);
+    scene.add(playerRig);
+
+    // CRITICAL FIX: Reset playerRig Y to 0 on VR sessionstart so local-floor gives natural standing height!
+    renderer.xr.addEventListener('sessionstart', () => {
+      playerRig.position.set(0, 0, 0.54);
+      playerRig.rotation.set(0, 0, 0);
+      camera.position.set(0, 0, 0);
+      camera.rotation.set(0, 0, 0);
+      showToast('Quest 3S VR активен! Высота откалибрована.', 'success');
+    });
+
+    renderer.xr.addEventListener('sessionend', () => {
+      playerRig.position.copy(camTargetPos);
+    });
+
+    function buildStudioEnvMap() {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x11131a);
+      const p1 = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      p1.position.set(0, 4, 0); p1.rotation.x = Math.PI / 2;
+      const p2 = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+      p2.position.set(-4, 2, -2); p2.lookAt(0, 1, 0);
+      const p3 = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
+      p3.position.set(4, 2, -2); p3.lookAt(0, 1, 0);
+      envScene.add(p1, p2, p3);
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    }
+    scene.environment = buildStudioEnvMap();
+
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x18181b, 0.68));
+    const deskSpot = new THREE.SpotLight(0xfff7ed, 2.2, 6, Math.PI / 3.2, 0.45, 1.2);
+    deskSpot.position.set(0.1, 2.1, 0.35);
+    deskSpot.target.position.set(0, 0.85, 0);
+    deskSpot.castShadow = true;
+    deskSpot.shadow.mapSize.set(1024, 1024);
+    deskSpot.shadow.bias = -0.0005;
+    scene.add(deskSpot, deskSpot.target);
+
+    const rimLight = new THREE.PointLight(0x38bdf8, 0.9, 4);
+    rimLight.position.set(-1.1, 1.4, -0.6);
+    scene.add(rimLight);
+
+    const photoFlashLight = new THREE.PointLight(0xffffff, 0, 3);
+    photoFlashLight.position.set(0.55, 1.35, 0.05);
+    scene.add(photoFlashLight);
+
+    // =========================================================================
+    // 4. WORKSHOP ENVIRONMENT + BYSAFUL ENGRAVING + PHOTO BUTTON
+    // =========================================================================
+    const DESK_Y = 0.82;
+    const DESK_W = 1.9;
+    const DESK_D = 0.95;
+
+    function createEngravingTexture(text, bg, fg) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 4;
+      ctx.strokeRect(8, 8, 496, 112);
+      ctx.fillStyle = fg; ctx.font = '800 54px Inter, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 66);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createESDMatsTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 384;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0e1726'; ctx.fillRect(0, 0, 512, 384);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)'; ctx.lineWidth = 2;
+      for (let x = 24; x < 512; x += 32) { ctx.beginPath(); ctx.moveTo(x, 16); ctx.lineTo(x, 368); ctx.stroke(); }
+      for (let y = 24; y < 384; y += 32) { ctx.beginPath(); ctx.moveTo(16, y); ctx.lineTo(496, y); ctx.stroke(); }
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4;
+      ctx.strokeRect(16, 16, 480, 352);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = 'bold 18px JetBrains Mono, monospace';
+      ctx.fillText('SAFT ESD REPAIR MAT // ZONE A', 30, 44);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    const workshopGroup = new THREE.Group();
+    scene.add(workshopGroup);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.85, metalness: 0.1 })
+    );
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    workshopGroup.add(floor);
+
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 4),
+      new THREE.MeshStandardMaterial({ color: 0x14171f, roughness: 0.9 })
+    );
+    backWall.position.set(0, 2, -0.75); backWall.receiveShadow = true;
+    workshopGroup.add(backWall);
+
+    const deskTop = new THREE.Mesh(
+      new THREE.BoxGeometry(DESK_W, 0.05, DESK_D),
+      new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.55, metalness: 0.15 })
+    );
+    deskTop.position.set(0, DESK_Y - 0.025, 0);
+    deskTop.receiveShadow = true; deskTop.castShadow = true;
+    workshopGroup.add(deskTop);
+
+    const legGeo = new THREE.BoxGeometry(0.06, DESK_Y - 0.05, 0.06);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4, metalness: 0.8 });
+    [[-0.88, -0.4], [0.88, -0.4], [-0.88, 0.4], [0.88, 0.4]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(lx, (DESK_Y - 0.05) / 2, lz); leg.castShadow = true;
+      workshopGroup.add(leg);
+    });
+
+    const plaque = new THREE.Mesh(
+      new THREE.BoxGeometry(0.20, 0.042, 0.008),
+      new THREE.MeshStandardMaterial({
+        map: createEngravingTexture('bysaful', '#050505', '#FFFFFF'),
+        roughness: 0.3, metalness: 0.65
+      })
+    );
+    plaque.position.set(0, DESK_Y - 0.025, DESK_D / 2 + 0.004);
+    workshopGroup.add(plaque);
+
+    const esdMat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.005, 0.34),
+      new THREE.MeshStandardMaterial({ map: createESDMatsTexture(), roughness: 0.75 })
+    );
+    esdMat.position.set(0, DESK_Y + 0.0025, 0.06); esdMat.receiveShadow = true;
+    workshopGroup.add(esdMat);
+
+    const screwTray = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.012, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.3, metalness: 0.85 })
+    );
+    screwTray.position.set(0.30, DESK_Y + 0.006, 0.12); screwTray.castShadow = true;
+    workshopGroup.add(screwTray);
+
+    const photoPad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.006, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.4 })
+    );
+    photoPad.position.set(0.62, DESK_Y + 0.003, 0.05); photoPad.receiveShadow = true;
+    workshopGroup.add(photoPad);
+
+    // Physical 3D Photo Shutter Button right on the Photo Pad!
+    const photoShutterBtn = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.028, 0.018, 20),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.2 })
+    );
+    photoShutterBtn.position.set(0.75, DESK_Y + 0.012, 0.15);
+    photoShutterBtn.userData.interactiveType = 'photo_btn';
+    photoShutterBtn.userData.label = '📸 Сфоткать телефон (+15% к цене)';
+    workshopGroup.add(photoShutterBtn);
+
+    const camStand = new THREE.Group();
+    camStand.position.set(0.62, DESK_Y, -0.11);
+    const standPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.012, 0.32, 12),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.8, roughness: 0.3 })
+    );
+    standPole.position.y = 0.16;
+    const ringLight = new THREE.Mesh(
+      new THREE.TorusGeometry(0.07, 0.008, 12, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffbeb, emissiveIntensity: 0.8 })
+    );
+    ringLight.position.set(0, 0.30, 0.05); ringLight.rotation.x = 0.5;
+    camStand.add(standPole, ringLight);
+    workshopGroup.add(camStand);
+
+    const upgradeShelfGroup = new THREE.Group();
+    const shelfBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.025, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4, metalness: 0.5 })
+    );
+    shelfBoard.position.set(0, 1.72, -0.62);
+    const neonStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(1.16, 0.012, 0.012),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.5 })
+    );
+    neonStrip.position.set(0, 1.70, -0.52);
+    upgradeShelfGroup.add(shelfBoard, neonStrip);
+    upgradeShelfGroup.visible = false;
+    workshopGroup.add(upgradeShelfGroup);
+
+    function syncWorkshopVisuals() {
+      upgradeShelfGroup.visible = gameState.level >= 3;
+      if (gameState.level >= 4) {
+        neonStrip.material.color.setHex(0xffffff);
+        neonStrip.material.emissive.setHex(0xffffff);
+      }
+    }
+
+    // =========================================================================
+    // 5. FULL 3D DIEGETIC VR INTERFACES (VISIBLE & CLICKABLE IN QUEST 3S!)
+    // =========================================================================
+    let currentLaptopTab = 'market';
+    const laptopButtons3D = [];
+    const pcButtons3D = [];
+    const inspectButtons3D = [];
+
+    // 5A. 3D Wall Status & Notification Board
+    const wallCanvas = document.createElement('canvas');
+    wallCanvas.width = 768; wallCanvas.height = 256;
+    const wallTex = new THREE.CanvasTexture(wallCanvas);
+    wallTex.encoding = THREE.sRGBEncoding;
+    const wallBoardMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.96, 0.32),
+      new THREE.MeshBasicMaterial({ map: wallTex })
+    );
+    wallBoardMesh.position.set(0, 1.48, -0.69);
+    scene.add(wallBoardMesh);
+
+    function draw3DStatusBoard() {
+      const ctx = wallCanvas.getContext('2d');
+      ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, 768, 256);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 760, 248);
+
+      // bysaful + version badge
+      ctx.fillStyle = '#ffffff'; ctx.font = '800 26px Inter, sans-serif';
+      ctx.fillText('bysaful', 26, 44);
+      ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 18px JetBrains Mono, monospace';
+      ctx.fillText('v0.11 alpha · QUEST 3S READY', 148, 43);
+
+      // Balance & Level
+      const lvlNames = { 1: '1 · Каморка', 2: '2 · Мастерская', 3: '3 · Салон', 4: '4 · Бренд SAFT' };
+      ctx.fillStyle = '#34d399'; ctx.font = 'bold 34px JetBrains Mono, monospace';
+      ctx.fillText(`$${gameState.money}`, 26, 98);
+      ctx.fillStyle = '#e4e4e7'; ctx.font = 'bold 22px Inter, sans-serif';
+      ctx.fillText(`${lvlNames[gameState.level] || 'Ур.' + gameState.level}  |  ${gameState.rep} XP  |  +${getPassivePerMin()}/мин`, 200, 96);
+
+      // Live Feed
+      ctx.fillStyle = '#141418'; ctx.fillRect(22, 122, 724, 114);
+      ctx.fillStyle = '#a1a1aa'; ctx.font = '18px Inter, sans-serif';
+      const recent = vrLogFeed.slice(-3);
+      recent.forEach((line, idx) => {
+        ctx.fillStyle = idx === recent.length - 1 ? '#ffffff' : '#9ca3af';
+        ctx.fillText('• ' + line.slice(0, 66), 36, 152 + idx * 32);
+      });
+      wallTex.needsUpdate = true;
+    }
+
+    // 5B. 3D Interactive Laptop Terminal (Floating above laptop, works in VR & Desktop!)
+    const lapCanvas = document.createElement('canvas');
+    lapCanvas.width = 1024; lapCanvas.height = 640;
+    const lapTex = new THREE.CanvasTexture(lapCanvas);
+    lapTex.encoding = THREE.sRGBEncoding;
+    const lapPanelMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.425),
+      new THREE.MeshBasicMaterial({ map: lapTex })
+    );
+    lapPanelMesh.position.set(-0.56, 1.18, -0.18);
+    lapPanelMesh.rotation.y = 0.42;
+    lapPanelMesh.userData.vrPanel = 'laptop';
+    lapPanelMesh.userData.label = 'SAFT OS 3D-Терминал (Кликай лучом или мышью)';
+    scene.add(lapPanelMesh);
+
+    function addCanvasBtn(list, x, y, w, h, onClick) {
+      list.push({ x, y, w, h, onClick });
+    }
+
+    function draw3DLaptopPanel() {
+      const ctx = lapCanvas.getContext('2d');
+      laptopButtons3D.length = 0;
+
+      ctx.fillStyle = '#09090d'; ctx.fillRect(0, 0, 1024, 640);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 1020, 636);
+
+      // Header
+      ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, 1024, 64);
+      ctx.fillStyle = '#ffffff'; ctx.font = '800 24px Inter, sans-serif';
+      ctx.fillText('bysaful  |  SAFT OS ТЕРМИНАЛ', 24, 40);
+      ctx.fillStyle = '#34d399'; ctx.font = 'bold 26px JetBrains Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`$${gameState.money}`, 996, 42);
+      ctx.textAlign = 'left';
+
+      // Tabs
+      const tabs = [
+        { id: 'market', label: '📱 Биржа' },
+        { id: 'parts', label: '🔧 Запчасти' },
+        { id: 'sell', label: '💰 Продажа' },
+        { id: 'upgrades', label: '🏢 Прокачка' },
+        { id: 'factory', label: '🏭 SAFT' }
+      ];
+      tabs.forEach((tb, i) => {
+        const bx = 20 + i * 196, by = 78, bw = 186, bh = 46;
+        const active = currentLaptopTab === tb.id;
+        ctx.fillStyle = active ? '#ffffff' : '#18181b';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = active ? '#050505' : '#d4d4d8';
+        ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText(tb.label, bx + 18, by + 30);
+        addCanvasBtn(laptopButtons3D, bx, by, bw, bh, () => {
+          currentLaptopTab = tb.id;
+          Sound.play('click');
+          draw3DLaptopPanel();
+        });
+      });
+
+      // Tab Body
+      if (currentLaptopTab === 'market') {
+        // Refresh btn
+        ctx.fillStyle = '#27272a'; ctx.fillRect(830, 140, 170, 40);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px Inter, sans-serif';
+        ctx.fillText('🔄 Обновить', 855, 166);
+        addCanvasBtn(laptopButtons3D, 830, 140, 170, 40, () => {
+          Sound.play('click'); generateMarketListings(true);
+        });
+
+        ctx.fillStyle = '#a1a1aa'; ctx.font = '18px Inter, sans-serif';
+        ctx.fillText('Выбери телефон, поторгуйся или купи сразу:', 24, 166);
+
+        gameState.marketListings.slice(0, 4).forEach((lst, idx) => {
+          const col = idx % 2, row = Math.floor(idx / 2);
+          const cx = 24 + col * 494, cy = 196 + row * 212, cw = 478, ch = 196;
+          const m = PHONE_MODELS[lst.modelId];
+
+          ctx.fillStyle = '#14141a'; ctx.fillRect(cx, cy, cw, ch);
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2; ctx.strokeRect(cx, cy, cw, ch);
+
+          ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px Inter, sans-serif';
+          ctx.fillText(m.name, cx + 16, cy + 34);
+          ctx.fillStyle = '#34d399'; ctx.font = 'bold 24px JetBrains Mono, monospace';
+          ctx.fillText(`$${lst.askPrice}`, cx + 380, cy + 34);
+
+          ctx.fillStyle = '#9ca3af'; ctx.font = '16px Inter, sans-serif';
+          ctx.fillText(`${lst.seller} · Рынок ~$${m.basePrice}`, cx + 16, cy + 62);
+          ctx.fillStyle = '#e4e4e7'; ctx.font = '16px Inter, sans-serif';
+          ctx.fillText(lst.claimedDesc.slice(0, 44), cx + 16, cy + 96);
+
+          // Buy btn
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(cx + 16, cy + 132, 200, 48);
+          ctx.fillStyle = '#050505'; ctx.font = 'bold 18px Inter, sans-serif';
+          ctx.fillText(`Купить $${lst.askPrice}`, cx + 48, cy + 162);
+          addCanvasBtn(laptopButtons3D, cx + 16, cy + 132, 200, 48, () => buyListing(lst));
+
+          // Haggle -15%
+          ctx.fillStyle = lst.rejected ? '#27272a' : '#78350f';
+          ctx.fillRect(cx + 228, cy + 132, 112, 48);
+          ctx.fillStyle = lst.rejected ? '#71717a' : '#fde68a';
+          ctx.font = 'bold 17px Inter, sans-serif';
+          ctx.fillText('Торг -15%', cx + 240, cy + 162);
+          addCanvasBtn(laptopButtons3D, cx + 228, cy + 132, 112, 48, () => haggleListing(lst, 0.15));
+
+          // Haggle -25%
+          ctx.fillStyle = lst.rejected ? '#27272a' : '#78350f';
+          ctx.fillRect(cx + 350, cy + 132, 112, 48);
+          ctx.fillStyle = lst.rejected ? '#71717a' : '#fde68a';
+          ctx.fillText('Торг -25%', cx + 362, cy + 162);
+          addCanvasBtn(laptopButtons3D, cx + 350, cy + 132, 112, 48, () => haggleListing(lst, 0.25));
+        });
+      } else if (currentLaptopTab === 'parts') {
+        PARTS_CATALOG.forEach((part, idx) => {
+          const cy = 152 + idx * 114;
+          const count = gameState.parts[part.id] || 0;
+          ctx.fillStyle = '#14141a'; ctx.fillRect(24, cy, 976, 96);
+          ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px Inter, sans-serif';
+          ctx.fillText(`${part.icon} ${part.name}`, 44, cy + 42);
+          ctx.fillStyle = '#9ca3af'; ctx.font = '18px Inter, sans-serif';
+          ctx.fillText(`На складе: ${count} шт.`, 44, cy + 74);
+
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(760, cy + 20, 216, 56);
+          ctx.fillStyle = '#050505'; ctx.font = 'bold 20px Inter, sans-serif';
+          ctx.fillText(`Заказать $${part.price}`, 795, cy + 55);
+          addCanvasBtn(laptopButtons3D, 760, cy + 20, 216, 56, () => orderPart(part));
+        });
+      } else if (currentLaptopTab === 'sell') {
+        if (activePhones.length === 0) {
+          ctx.fillStyle = '#9ca3af'; ctx.font = '22px Inter, sans-serif';
+          ctx.fillText('На столе нет смартфонов для продажи. Купи телефон на Бирже!', 130, 320);
+        } else {
+          activePhones.slice(0, 4).forEach((phMesh, idx) => {
+            const cy = 152 + idx * 114;
+            const pd = phMesh.userData.phoneData;
+            const model = PHONE_MODELS[pd.modelId];
+            const rem = Object.entries(pd.defects).filter(([, v]) => v);
+            const isClean = rem.length === 0 && !pd.coverRemoved;
+            const est = isClean
+              ? Math.round(model.basePrice * (pd.photographed ? 1.15 : 0.95) * (1 + gameState.level * 0.04))
+              : Math.round(model.basePrice * 0.38);
+
+            ctx.fillStyle = '#14141a'; ctx.fillRect(24, cy, 976, 96);
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px Inter, sans-serif';
+            ctx.fillText(`${model.name} (${isClean ? 'Идеал' : 'Есть дефекты'})`, 44, cy + 42);
+            ctx.fillStyle = '#9ca3af'; ctx.font = '18px Inter, sans-serif';
+            ctx.fillText(`Фото: ${pd.photographed ? 'Готово +15%' : 'Нет'} · Куплен за $${pd.paidPrice}`, 44, cy + 74);
+
+            ctx.fillStyle = '#10b981'; ctx.fillRect(740, cy + 20, 236, 56);
+            ctx.fillStyle = '#050505'; ctx.font = 'bold 20px Inter, sans-serif';
+            ctx.fillText(`Продать $${est}`, 785, cy + 55);
+            addCanvasBtn(laptopButtons3D, 740, cy + 20, 236, 56, () => sellPhoneMesh(phMesh, est, isClean));
+          });
+        }
+      } else if (currentLaptopTab === 'upgrades') {
+        UPGRADES_CATALOG.forEach((upg, idx) => {
+          const cy = 142 + idx * 80;
+          const owned = gameState.upgrades.includes(upg.id);
+          const locked = gameState.level < upg.reqLevel;
+          ctx.fillStyle = '#14141a'; ctx.fillRect(24, cy, 976, 70);
+          ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px Inter, sans-serif';
+          ctx.fillText(upg.name, 42, cy + 30);
+          ctx.fillStyle = '#9ca3af'; ctx.font = '16px Inter, sans-serif';
+          ctx.fillText(upg.desc, 42, cy + 56);
+
+          ctx.fillStyle = owned ? '#064e3b' : (locked ? '#27272a' : '#ffffff');
+          ctx.fillRect(770, cy + 12, 210, 46);
+          ctx.fillStyle = owned ? '#6ee7b7' : (locked ? '#71717a' : '#050505');
+          ctx.font = 'bold 18px Inter, sans-serif';
+          ctx.fillText(owned ? '✓ Куплено' : (locked ? `Нужен Ур.${upg.reqLevel}` : `$${upg.price}`), 815, cy + 41);
+          if (!owned && !locked) {
+            addCanvasBtn(laptopButtons3D, 770, cy + 12, 210, 46, () => buyUpgrade(upg));
+          }
+        });
+      } else if (currentLaptopTab === 'factory') {
+        if (gameState.level < 4) {
+          ctx.fillStyle = '#9ca3af'; ctx.font = '22px Inter, sans-serif';
+          ctx.fillText('Купи «Линия SAFT (Ур. 4)» в Прокачке, чтобы выпускать свои смартфоны!', 110, 320);
+        } else {
+          ['saft_s1', 'saft_s2_pro'].forEach((mid, idx) => {
+            const cy = 180 + idx * 160;
+            const m = PHONE_MODELS[mid];
+            const cost = mid === 'saft_s1' ? 520 : 780;
+            ctx.fillStyle = '#050505'; ctx.fillRect(24, cy, 976, 130);
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(24, cy, 976, 130);
+            ctx.fillStyle = '#ffffff'; ctx.font = '900 28px Inter, sans-serif';
+            ctx.fillText(m.name, 48, cy + 52);
+            ctx.fillStyle = '#a1a1aa'; ctx.font = '18px Inter, sans-serif';
+            ctx.fillText(`${m.desc} · Рынок: $${m.basePrice}`, 48, cy + 92);
+
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(720, cy + 35, 250, 60);
+            ctx.fillStyle = '#050505'; ctx.font = 'bold 20px Inter, sans-serif';
+            ctx.fillText(`Собрать $${cost}`, 765, cy + 72);
+            addCanvasBtn(laptopButtons3D, 720, cy + 35, 250, 60, () => buildSaftPhone(mid, cost));
+          });
+        }
+      }
+      lapTex.needsUpdate = true;
+    }
+
+    // 5C. 3D Interactive PC-Dock Panel
+    const pcCanvas = document.createElement('canvas');
+    pcCanvas.width = 512; pcCanvas.height = 384;
+    const pcTex = new THREE.CanvasTexture(pcCanvas);
+    pcTex.encoding = THREE.sRGBEncoding;
+
+    const pcDock = new THREE.Group();
+    pcDock.position.set(0.58, DESK_Y, -0.28);
+    const dockBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.04, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x09090b, metalness: 0.7, roughness: 0.35 })
+    );
+    dockBase.position.y = 0.02;
+    const dockScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.36, 0.27),
+      new THREE.MeshBasicMaterial({ map: pcTex })
+    );
+    dockScreen.position.set(0, 0.20, -0.04);
+    dockScreen.rotation.y = -0.32;
+    dockScreen.userData.vrPanel = 'pc';
+    dockScreen.userData.label = 'ПК-Док (Прошивка и Антивирус)';
+    pcDock.add(dockBase, dockScreen);
+    workshopGroup.add(pcDock);
+
+    function draw3DPCPanel() {
+      const ctx = pcCanvas.getContext('2d');
+      pcButtons3D.length = 0;
+      ctx.fillStyle = '#05080b'; ctx.fillRect(0, 0, 512, 384);
+      ctx.strokeStyle = '#10b981'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, 508, 380);
+      ctx.fillStyle = '#10b981'; ctx.font = 'bold 22px JetBrains Mono, monospace';
+      ctx.fillText('SAFT FLASH & DIAG v2.4', 20, 40);
+
+      if (!selectedPhone) {
+        ctx.fillStyle = '#9ca3af'; ctx.font = '18px Inter, sans-serif';
+        ctx.fillText('Положи или выбери телефон', 120, 190);
+      } else {
+        const pd = selectedPhone.userData.phoneData;
+        const m = PHONE_MODELS[pd.modelId];
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px Inter, sans-serif';
+        ctx.fillText(m.name, 20, 84);
+        ctx.fillStyle = pd.defects.needsSoftware ? '#ef4444' : '#34d399';
+        ctx.font = '18px JetBrains Mono, monospace';
+        ctx.fillText(`ОС: ${pd.defects.needsSoftware ? 'BOOTLOOP' : 'OK'}`, 20, 122);
+        ctx.fillStyle = pd.defects.viruses ? '#ef4444' : '#34d399';
+        ctx.fillText(`Вирусы: ${pd.defects.viruses ? 'DETECTED' : 'CLEAN'}`, 20, 152);
+
+        const btns = [
+          { y: 185, label: '🔄 Сброс до заводских', msg: 'Сброс выполнен!' },
+          { y: 245, label: '🛡️ Удалить вирусы', msg: 'Вирусы удалены!' },
+          { y: 305, label: '⚡ Перепрошить ОС', msg: 'ОС перепрошита!' }
+        ];
+        btns.forEach((b, i) => {
+          ctx.fillStyle = i === 2 ? '#10b981' : '#1f2937';
+          ctx.fillRect(20, b.y, 472, 48);
+          ctx.fillStyle = i === 2 ? '#050505' : '#ffffff';
+          ctx.font = 'bold 19px Inter, sans-serif';
+          ctx.fillText(b.label, 40, b.y + 31);
+          addCanvasBtn(pcButtons3D, 20, b.y, 472, 48, () => fixSoftwareOnSelected(b.msg));
+        });
+      }
+      pcTex.needsUpdate = true;
+    }
+
+    // 5D. 3D Phone Inspection & Quick Action Floating Panel above ESD Mat
+    const inspCanvas = document.createElement('canvas');
+    inspCanvas.width = 512; inspCanvas.height = 320;
+    const inspTex = new THREE.CanvasTexture(inspCanvas);
+    inspTex.encoding = THREE.sRGBEncoding;
+    const inspPanelMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.26),
+      new THREE.MeshBasicMaterial({ map: inspTex })
+    );
+    inspPanelMesh.position.set(0, 1.07, -0.14);
+    inspPanelMesh.userData.vrPanel = 'inspect';
+    inspPanelMesh.userData.label = 'Панель диагностики телефона';
+    scene.add(inspPanelMesh);
+
+    function draw3DInspectPanel() {
+      const ctx = inspCanvas.getContext('2d');
+      inspectButtons3D.length = 0;
+      ctx.fillStyle = '#09090d'; ctx.fillRect(0, 0, 512, 320);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, 508, 316);
+
+      if (!selectedPhone) {
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText('🔍 ДИАГНОСТИКА', 20, 38);
+        ctx.fillStyle = '#9ca3af'; ctx.font = '18px Inter, sans-serif';
+        ctx.fillText('Купи телефон на ноутбуке и', 20, 110);
+        ctx.fillText('вскрой коробку ножом.', 20, 140);
+      } else {
+        const pd = selectedPhone.userData.phoneData;
+        const m = PHONE_MODELS[pd.modelId];
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px Inter, sans-serif';
+        ctx.fillText(`🔍 ${m.name}`, 20, 36);
+
+        const checks = [
+          ['Экран', pd.defects.crackedScreen],
+          ['Батарея', pd.defects.swollenBattery],
+          ['Камера', pd.defects.brokenCamera],
+          ['USB-C', pd.defects.brokenPort],
+          ['ОС/Вирус', pd.defects.needsSoftware || pd.defects.viruses]
+        ];
+        checks.forEach(([lbl, bad], i) => {
+          const y = 72 + i * 32;
+          ctx.fillStyle = '#d4d4d8'; ctx.font = '18px Inter, sans-serif';
+          ctx.fillText(lbl, 24, y);
+          ctx.fillStyle = bad ? '#f87171' : '#34d399';
+          ctx.font = 'bold 18px Inter, sans-serif';
+          ctx.fillText(bad ? 'Сломано' : 'ОК', 150, y);
+        });
+
+        ctx.fillStyle = '#a1a1aa'; ctx.font = '16px JetBrains Mono, monospace';
+        ctx.fillText(`Винты: ${pd.screwsIn}/4`, 280, 80);
+        ctx.fillText(`Нагрев: ${pd.heatProgress}%`, 280, 110);
+        ctx.fillText(`Крышка: ${pd.coverRemoved ? 'Снята' : 'Закрыта'}`, 280, 140);
+
+        // Power button
+        ctx.fillStyle = '#10b981'; ctx.fillRect(270, 180, 216, 48);
+        ctx.fillStyle = '#050505'; ctx.font = 'bold 18px Inter, sans-serif';
+        ctx.fillText('⚡ Вкл/Выкл экран', 292, 210);
+        addCanvasBtn(inspectButtons3D, 270, 180, 216, 48, toggleSelectedPower);
+
+        if (m.foldable) {
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(270, 242, 216, 48);
+          ctx.fillStyle = '#050505';
+          ctx.fillText('📱 Створка Fold', 302, 272);
+          addCanvasBtn(inspectButtons3D, 270, 242, 216, 48, toggleSelectedFold);
+        }
+      }
+      inspTex.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 6. SHARED GAME ACTIONS (USED BY BOTH 3D VR PANELS & DESKTOP MODALS)
+    // =========================================================================
+    function buyListing(lst) {
+      if (gameState.money < lst.askPrice) { showToast('Недостаточно средств!', 'warn'); return; }
+      gameState.money -= lst.askPrice;
+      gameState.marketListings = gameState.marketListings.filter(x => x.uid !== lst.uid);
+      saveState();
+      Sound.play('cash');
+      document.getElementById('laptop-modal').classList.add('hidden');
+      spawnDeliveryBox({ type: 'phone', modelId: lst.modelId, defects: lst.defects, paidPrice: lst.askPrice });
+      showToast(`Куплено за $${lst.askPrice}! Вскрой коробку ножом.`, 'success');
+      setHint('Возьми Канцелярский нож и проведи по скотчу коробки!');
+    }
+
+    function haggleListing(lst, pct) {
+      if (lst.rejected) return;
+      lst.haggleTries++;
+      const offer = Math.round(lst.askPrice * (1 - pct));
+      if (offer >= lst.minPrice || Math.random() < 0.35) {
+        lst.askPrice = offer;
+        Sound.play('click');
+        showToast(`${lst.seller} согласился на $${offer}!`, 'success');
+      } else if (lst.haggleTries >= 2) {
+        lst.rejected = true;
+        showToast(`${lst.seller} отказался торговаться.`, 'warn');
+      } else {
+        lst.askPrice = Math.round((lst.askPrice + offer) / 2);
+        showToast(`${lst.seller} скинул до $${lst.askPrice}.`, 'info');
+      }
+      saveState();
+      if (!document.getElementById('laptop-modal').classList.contains('hidden')) renderLaptopTab();
+    }
+
+    function orderPart(part) {
+      if (gameState.money < part.price) { showToast('Недостаточно денег!', 'warn'); return; }
+      gameState.money -= part.price;
+      saveState();
+      Sound.play('cash');
+      document.getElementById('laptop-modal').classList.add('hidden');
+      spawnDeliveryBox({ type: 'part', partId: part.id, name: part.name });
+      showToast(`Заказано: ${part.name}! Вскрой коробку ножом.`, 'info');
+    }
+
+    function sellPhoneMesh(phMesh, estValue, isClean) {
+      const pd = phMesh.userData.phoneData;
+      const model = PHONE_MODELS[pd.modelId];
+      gameState.money += estValue;
+      gameState.rep += isClean ? 35 : 10;
+      gameState.totalSold++;
+      Sound.play('cash');
+      scene.remove(phMesh);
+      const gIdx = grabbables.indexOf(phMesh);
+      if (gIdx !== -1) grabbables.splice(gIdx, 1);
+      const pIdx = activePhones.indexOf(phMesh);
+      if (pIdx !== -1) activePhones.splice(pIdx, 1);
+      if (selectedPhone === phMesh) selectPhone(activePhones[0] || null);
+      saveState();
+      if (!document.getElementById('laptop-modal').classList.contains('hidden')) renderLaptopTab();
+      showToast(`Продано ${model.name} за $${estValue}! (+${isClean ? 35 : 10} XP)`, 'success');
+    }
+
+    function buyUpgrade(upg) {
+      if (gameState.money < upg.price) { showToast('Недостаточно средств!', 'warn'); return; }
+      gameState.money -= upg.price;
+      gameState.upgrades.push(upg.id);
+      if (upg.unlocksLevel && upg.unlocksLevel > gameState.level) {
+        gameState.level = upg.unlocksLevel;
+        generateMarketListings(true);
+      }
+      syncWorkshopVisuals();
+      saveState();
+      Sound.play('cash');
+      if (!document.getElementById('laptop-modal').classList.contains('hidden')) renderLaptopTab();
+      showToast(`Куплено: ${upg.name}!`, 'success');
+    }
+
+    function buildSaftPhone(mid, buildCost) {
+      if (gameState.money < buildCost) { showToast('Недостаточно средств!', 'warn'); return; }
+      gameState.money -= buildCost;
+      gameState.saftBuilt++;
+      saveState();
+      Sound.play('cash');
+      document.getElementById('laptop-modal').classList.add('hidden');
+      spawnSmartphone({
+        uid: 'saft_' + Math.random().toString(36).slice(2, 8),
+        modelId: mid,
+        defects: { crackedScreen: false, swollenBattery: false, brokenCamera: false, brokenPort: false, needsSoftware: false, viruses: false },
+        paidPrice: buildCost,
+        screwsIn: 4, heatProgress: 0, coverRemoved: false, poweredOn: true, photographed: false, foldedOpen: false
+      }, new THREE.Vector3(0, DESK_Y + 0.05, 0.06));
+      showToast(`Выпущен ${PHONE_MODELS[mid].name}! Сфоткай и продай!`, 'success');
+    }
+
+    function fixSoftwareOnSelected(msg) {
+      if (!selectedPhone) return;
+      const pd = selectedPhone.userData.phoneData;
+      if (pd.defects.brokenPort) {
+        showToast('Разъём USB-C сломан! Замени плату пинцетом.', 'warn');
+        return;
+      }
+      pd.defects.needsSoftware = false;
+      pd.defects.viruses = false;
+      pd.poweredOn = true;
+      selectedPhone.userData.updateVisuals();
+      Sound.play('snap');
+      draw3DPCPanel();
+      draw3DInspectPanel();
+      if (!document.getElementById('pc-modal').classList.contains('hidden')) renderPCModal();
+      showToast(msg, 'success');
+    }
+
+    function toggleSelectedFold() {
+      if (!selectedPhone) return;
+      const pd = selectedPhone.userData.phoneData;
+      if (!PHONE_MODELS[pd.modelId].foldable) return;
+      pd.foldedOpen = !pd.foldedOpen;
+      selectedPhone.userData.updateVisuals();
+      Sound.play('snap');
+    }
+
+    function toggleSelectedPower() {
+      if (!selectedPhone) return;
+      const pd = selectedPhone.userData.phoneData;
+      if (pd.defects.swollenBattery) {
+        showToast('Аккумулятор вздут! Замени батарею.', 'warn');
+        return;
+      }
+      pd.poweredOn = !pd.poweredOn;
+      selectedPhone.userData.updateVisuals();
+      Sound.play('click');
+    }
+
+    // =========================================================================
+    // 7. GRABBABLES, TOOLS, SMARTPHONES & BOXES
+    // =========================================================================
+    const grabbables = [];
+    const particles = [];
+    const activePhones = [];
+    let selectedPhone = null;
+
+    function spawnParticles(pos, color = 0x38bdf8, count = 14) {
+      const geo = new THREE.SphereGeometry(0.008, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color });
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, mat);
+        p.position.copy(pos);
+        p.userData.vel = new THREE.Vector3((Math.random() - 0.5) * 1.4, Math.random() * 1.2 + 0.3, (Math.random() - 0.5) * 1.4);
+        p.userData.life = 0.55 + Math.random() * 0.25;
+        scene.add(p);
+        particles.push(p);
+      }
+    }
+
+    function registerGrabbable(mesh, opts) {
+      mesh.userData.grabbable = true;
+      mesh.userData.homePos = opts.homePos.clone();
+      mesh.userData.homeRot = opts.homeRot ? opts.homeRot.clone() : new THREE.Euler();
+      mesh.userData.vel = new THREE.Vector3();
+      mesh.userData.angVel = new THREE.Vector3();
+      mesh.userData.isHeld = false;
+      mesh.userData.outTimer = 0;
+      mesh.userData.halfHeight = opts.halfHeight || 0.025;
+      mesh.userData.label = opts.label || 'Объект';
+      mesh.userData.itemType = opts.itemType || 'prop';
+      mesh.position.copy(opts.homePos);
+      if (opts.homeRot) mesh.rotation.copy(opts.homeRot);
+      scene.add(mesh);
+      grabbables.push(mesh);
+      return mesh;
+    }
+
+    function createLaptop() {
+      const g = new THREE.Group();
+      const aluMat = new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.85, roughness: 0.25 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.014, 0.22), aluMat);
+      base.castShadow = true; base.receiveShadow = true;
+      const kb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.003, 0.11), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.7 }));
+      kb.position.set(0, 0.008, -0.02);
+
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.007, -0.105);
+      lidPivot.rotation.x = -0.26;
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.21, 0.008), aluMat);
+      lid.position.set(0, 0.105, 0); lid.castShadow = true;
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.30, 0.19),
+        new THREE.MeshStandardMaterial({ map: lapTex, emissive: 0xffffff, emissiveMap: lapTex, emissiveIntensity: 0.55, roughness: 0.2 })
+      );
+      screen.position.set(0, 0.105, 0.005);
+      screen.userData.interactiveType = 'laptop';
+      screen.userData.label = 'Ноутбук (Открыть SAFT OS)';
+      lidPivot.add(lid, screen);
+      g.add(base, kb, lidPivot);
+
+      return registerGrabbable(g, {
+        homePos: new THREE.Vector3(-0.56, DESK_Y + 0.01, 0.04),
+        homeRot: new THREE.Euler(0, 0.42, 0),
+        halfHeight: 0.01,
+        label: 'Ноутбук (Можно схватить и бросить)',
+        itemType: 'laptop'
+      });
+    }
+
+    function createKnife() {
+      const g = new THREE.Group();
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.11), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.2 }));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.010, 0.045), new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.95, roughness: 0.15 }));
+      blade.position.set(0, 0, 0.075);
+      g.add(handle, blade);
+      g.traverse(c => { if (c.isMesh) c.castShadow = true; });
+      return registerGrabbable(g, {
+        homePos: new THREE.Vector3(-0.36, DESK_Y + 0.01, 0.24),
+        homeRot: new THREE.Euler(0, 0.15, 0),
+        halfHeight: 0.008,
+        label: 'Канцелярский нож (Вскрытие коробок)',
+        itemType: 'knife'
+      });
+    }
+
+    function createScrewdriver() {
+      const g = new THREE.Group();
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.010, 0.09, 12), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.3 }));
+      handle.rotation.x = Math.PI / 2;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.075, 10), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.95, roughness: 0.15 }));
+      shaft.rotation.x = Math.PI / 2; shaft.position.z = 0.08;
+      g.add(handle, shaft);
+      g.traverse(c => { if (c.isMesh) c.castShadow = true; });
+      return registerGrabbable(g, {
+        homePos: new THREE.Vector3(-0.29, DESK_Y + 0.015, 0.24),
+        homeRot: new THREE.Euler(0, -0.1, 0),
+        halfHeight: 0.012,
+        label: 'Прецизионная отвёртка (Винты)',
+        itemType: 'screwdriver'
+      });
+    }
+
+    function createTweezers() {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.92, roughness: 0.18 });
+      const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.005, 0.12), mat);
+      arm1.position.x = -0.004; arm1.rotation.y = 0.04;
+      const arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.005, 0.12), mat);
+      arm2.position.x = 0.004; arm2.rotation.y = -0.04;
+      g.add(arm1, arm2);
+      g.traverse(c => { if (c.isMesh) c.castShadow = true; });
+      return registerGrabbable(g, {
+        homePos: new THREE.Vector3(-0.23, DESK_Y + 0.006, 0.24),
+        homeRot: new THREE.Euler(0, 0.08, 0),
+        halfHeight: 0.005,
+        label: 'Пинцет (Шлейфы и детали)',
+        itemType: 'tweezers'
+      });
+    }
+
+    function createHeatGun() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.14, 14), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45, metalness: 0.25 }));
+      body.rotation.x = Math.PI / 2;
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.018, 0.055, 14), new THREE.MeshStandardMaterial({ color: 0xa1a1aa, metalness: 0.9, roughness: 0.25 }));
+      nozzle.rotation.x = Math.PI / 2; nozzle.position.z = 0.095;
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.07, 0.032), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 }));
+      grip.position.set(0, -0.045, -0.02); grip.rotation.x = -0.25;
+      g.add(body, nozzle, grip);
+      g.traverse(c => { if (c.isMesh) c.castShadow = true; });
+      return registerGrabbable(g, {
+        homePos: new THREE.Vector3(-0.30, DESK_Y + 0.08, -0.02),
+        homeRot: new THREE.Euler(0, 0.4, 0),
+        halfHeight: 0.075,
+        label: 'Термофен (Нагрев крышки)',
+        itemType: 'heatgun'
+      });
+    }
+
+    createLaptop();
+    createKnife();
+    createScrewdriver();
+    createTweezers();
+    createHeatGun();
+
+    function buildPhoneScreenTexture(phoneData) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      const model = PHONE_MODELS[phoneData.modelId];
+
+      if (!phoneData.poweredOn) {
+        ctx.fillStyle = '#070709'; ctx.fillRect(0, 0, 256, 512);
+      } else if (phoneData.defects.needsSoftware || phoneData.defects.viruses) {
+        ctx.fillStyle = '#140808'; ctx.fillRect(0, 0, 256, 512);
+        ctx.fillStyle = '#ef4444'; ctx.font = 'bold 20px JetBrains Mono, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(phoneData.defects.viruses ? 'VIRUS / ADWARE' : 'BOOTLOOP ERROR', 128, 220);
+        ctx.fillStyle = '#a1a1aa'; ctx.font = '14px Inter, sans-serif';
+        ctx.fillText('Подключите к ПК-доку', 128, 260);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 256, 512);
+        if (model.id.startsWith('saft')) { grad.addColorStop(0, '#050505'); grad.addColorStop(1, '#18181b'); }
+        else { grad.addColorStop(0, '#0f172a'); grad.addColorStop(1, '#1e3a8a'); }
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 256, 512);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 42px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('12:45', 128, 120);
+        ctx.font = '15px Inter, sans-serif'; ctx.fillStyle = '#34d399';
+        ctx.fillText(`${model.name} · OS OK`, 128, 165);
+        const colors = ['#38bdf8', '#34d399', '#f59e0b', '#f43f5e', '#a855f7', '#ffffff'];
+        for (let r = 0; r < 2; r++) {
+          for (let col = 0; col < 3; col++) {
+            ctx.fillStyle = colors[(r * 3 + col) % colors.length];
+            ctx.fillRect(42 + col * 62, 310 + r * 62, 46, 46);
+          }
+        }
+      }
+      if (model.dynamicIsland) { ctx.fillStyle = '#000000'; ctx.fillRect(88, 14, 80, 20); }
+      if (phoneData.defects.crackedScreen) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 11; i++) { ctx.beginPath(); ctx.moveTo(185, 110); ctx.lineTo(Math.random() * 256, Math.random() * 512); ctx.stroke(); }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createCameraModuleMesh(model) {
+      const camGroup = new THREE.Group();
+      const darkMetal = new THREE.MeshStandardMaterial({ color: 0x111113, metalness: 0.85, roughness: 0.25 });
+      const lensMat = new THREE.MeshStandardMaterial({ color: 0x050814, metalness: 0.95, roughness: 0.05 });
+      const ringMat = new THREE.MeshStandardMaterial({ color: model.accentColor, metalness: 0.9, roughness: 0.2 });
+
+      const addLens = (x, y, r = 0.0085) => {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.0015, r + 0.0015, 0.003, 18), ringMat);
+        ring.rotation.x = Math.PI / 2; ring.position.set(x, y, -0.0015);
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.0035, 18), lensMat);
+        glass.rotation.x = Math.PI / 2; glass.position.set(x, y, -0.002);
+        camGroup.add(ring, glass);
+      };
+
+      if (model.cameraStyle === 'poco_rings') {
+        addLens(-0.018, 0.048, 0.011); addLens(-0.018, 0.022, 0.011); addLens(0.005, 0.035, 0.004);
+      } else if (model.cameraStyle === 'xiaomi_square') {
+        const bump = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.036, 0.003), darkMetal);
+        bump.position.set(-0.015, 0.045, -0.001); camGroup.add(bump);
+        addLens(-0.022, 0.053, 0.006); addLens(-0.022, 0.037, 0.006); addLens(-0.007, 0.053, 0.006);
+      } else if (model.cameraStyle === 'samsung_vertical') {
+        addLens(-0.022, 0.058, 0.0065); addLens(-0.022, 0.040, 0.0065); addLens(-0.022, 0.022, 0.0065); addLens(-0.006, 0.049, 0.004);
+      } else if (model.cameraStyle === 'oneplus_circle') {
+        const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.003, 24), darkMetal);
+        puck.rotation.x = Math.PI / 2; puck.position.set(-0.012, 0.042, -0.001); camGroup.add(puck);
+        addLens(-0.018, 0.048, 0.0055); addLens(-0.006, 0.048, 0.0055); addLens(-0.018, 0.035, 0.0055);
+      } else if (model.cameraStyle === 'vivo_puck') {
+        const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.004, 28), darkMetal);
+        puck.rotation.x = Math.PI / 2; puck.position.set(0, 0.038, -0.0015); camGroup.add(puck);
+        addLens(-0.009, 0.045, 0.006); addLens(0.009, 0.045, 0.006); addLens(0, 0.029, 0.007);
+      } else if (model.cameraStyle === 'iphone_triple') {
+        const bump = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.0025), darkMetal);
+        bump.position.set(-0.014, 0.048, -0.001); camGroup.add(bump);
+        addLens(-0.022, 0.056, 0.006); addLens(-0.022, 0.040, 0.006); addLens(-0.007, 0.048, 0.006);
+      } else if (model.cameraStyle === 'saft_visor') {
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(model.width * 0.88, 0.022, 0.003), darkMetal);
+        visor.position.set(0, 0.046, -0.001); camGroup.add(visor);
+        addLens(-0.018, 0.046, 0.0065); addLens(0.0, 0.046, 0.0065); addLens(0.018, 0.046, 0.0045);
+      }
+      return camGroup;
+    }
+
+    function spawnSmartphone(phoneData, pos) {
+      const model = PHONE_MODELS[phoneData.modelId];
+      const root = new THREE.Group();
+      root.userData.phoneData = phoneData;
+
+      const frameMat = new THREE.MeshStandardMaterial({ color: model.bodyColor, metalness: 0.78, roughness: 0.25 });
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(model.width, model.height, model.depth * 0.7), frameMat);
+      chassis.castShadow = true; root.add(chassis);
+
+      const internals = new THREE.Group();
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(model.width * 0.85, model.height * 0.35, 0.002), new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.5, metalness: 0.3 }));
+      pcb.position.set(0, model.height * 0.25, -model.depth * 0.25);
+
+      const battScaleZ = phoneData.defects.swollenBattery ? 2.4 : 1.0;
+      const batteryMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(model.width * 0.68, model.height * 0.44, 0.0035 * battScaleZ),
+        new THREE.MeshStandardMaterial({ color: phoneData.defects.swollenBattery ? 0x7f1d1d : 0x18181b, roughness: 0.6 })
+      );
+      batteryMesh.position.set(0, -model.height * 0.14, -model.depth * 0.25);
+
+      const ribbonMesh = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.001), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.6, roughness: 0.4 }));
+      ribbonMesh.position.set(-0.015, 0.01, -model.depth * 0.38);
+
+      const portMesh = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.015, 0.0025), new THREE.MeshStandardMaterial({ color: phoneData.defects.brokenPort ? 0x991b1b : 0x047857, roughness: 0.5 }));
+      portMesh.position.set(0, -model.height * 0.42, -model.depth * 0.25);
+
+      internals.add(pcb, batteryMesh, ribbonMesh, portMesh);
+      root.add(internals);
+
+      const scrTex = buildPhoneScreenTexture(phoneData);
+      const scrMat = new THREE.MeshStandardMaterial({
+        map: scrTex, roughness: 0.12, metalness: 0.15, emissive: 0xffffff, emissiveMap: scrTex,
+        emissiveIntensity: phoneData.poweredOn ? 0.6 : 0.05
+      });
+      const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(model.width * 0.92, model.height * 0.94), scrMat);
+      screenMesh.position.z = model.depth * 0.36;
+      root.add(screenMesh);
+
+      const backGroup = new THREE.Group();
+      const backGlass = new THREE.Mesh(new THREE.BoxGeometry(model.width * 0.96, model.height * 0.97, 0.002), new THREE.MeshStandardMaterial({ color: model.bodyColor, metalness: 0.5, roughness: 0.18 }));
+      backGlass.position.z = -model.depth * 0.38 - (phoneData.defects.swollenBattery ? 0.004 : 0);
+      const camMod = createCameraModuleMesh(model);
+      camMod.position.z = backGlass.position.z - 0.001;
+      backGroup.add(backGlass, camMod);
+      root.add(backGroup);
+
+      const screwMeshes = [];
+      const screwGeo = new THREE.CylinderGeometry(0.0018, 0.0018, 0.003, 8);
+      const screwMat = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.95, roughness: 0.2 });
+      const sx = model.width * 0.42, sy = model.height * 0.44;
+      [[-sx, sy], [sx, sy], [-sx, -sy], [sx, -sy]].forEach(([x, y]) => {
+        const s = new THREE.Mesh(screwGeo, screwMat);
+        s.rotation.x = Math.PI / 2; s.position.set(x, y, -model.depth * 0.42);
+        root.add(s); screwMeshes.push(s);
+      });
+
+      let foldWing = null;
+      if (model.foldable) {
+        foldWing = new THREE.Group();
+        foldWing.position.set(-model.width / 2, 0, 0);
+        const wingBody = new THREE.Mesh(new THREE.BoxGeometry(model.width, model.height, model.depth * 0.55), frameMat);
+        wingBody.position.set(model.width / 2, 0, 0.006);
+        const innerScr = new THREE.Mesh(new THREE.PlaneGeometry(model.width * 0.9, model.height * 0.92), scrMat);
+        innerScr.position.set(model.width / 2, 0, 0.009);
+        foldWing.add(wingBody, innerScr);
+        foldWing.rotation.y = -0.05;
+        root.add(foldWing);
+      }
+
+      root.userData.parts = { screenMesh, backGroup, batteryMesh, portMesh, screwMeshes, foldWing };
+      root.userData.updateVisuals = function() {
+        const tex = buildPhoneScreenTexture(phoneData);
+        screenMesh.material.map = tex; screenMesh.material.emissiveMap = tex;
+        screenMesh.material.emissiveIntensity = phoneData.poweredOn ? 0.65 : 0.05;
+        screenMesh.material.needsUpdate = true;
+        backGroup.visible = !phoneData.coverRemoved;
+        screwMeshes.forEach((s, idx) => { s.visible = idx < phoneData.screwsIn; });
+        batteryMesh.scale.z = phoneData.defects.swollenBattery ? 2.4 : 1.0;
+        batteryMesh.material.color.setHex(phoneData.defects.swollenBattery ? 0x7f1d1d : 0x18181b);
+        portMesh.material.color.setHex(phoneData.defects.brokenPort ? 0x991b1b : 0x047857);
+        if (foldWing) foldWing.rotation.y = phoneData.foldedOpen ? -Math.PI * 0.92 : -0.05;
+        draw3DInspectPanel();
+        draw3DPCPanel();
+      };
+
+      const registered = registerGrabbable(root, {
+        homePos: pos.clone(),
+        homeRot: new THREE.Euler(-Math.PI / 2, 0, 0),
+        halfHeight: 0.012,
+        label: `${model.name} (Клик/Тащи)`,
+        itemType: 'phone'
+      });
+      activePhones.push(registered);
+      selectPhone(registered);
+      return registered;
+    }
+
+    function spawnDeliveryBox(payload) {
+      const boxGroup = new THREE.Group();
+      const cardMat = new THREE.MeshStandardMaterial({ color: 0xb48a5a, roughness: 0.85 });
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35, transparent: true, opacity: 0.9 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.24), cardMat);
+      body.castShadow = true; body.receiveShadow = true;
+      const flapL = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.006, 0.24), cardMat);
+      flapL.position.set(-0.045, 0.038, 0);
+      const flapR = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.006, 0.24), cardMat);
+      flapR.position.set(0.045, 0.038, 0);
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.245), tapeMat);
+      tape.position.set(0, 0.041, 0);
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.06), new THREE.MeshBasicMaterial({ map: createEngravingTexture('SAFT DELIVERY', '#ffffff', '#050505') }));
+      label.rotation.x = -Math.PI / 2; label.position.set(0.04, 0.043, 0.05);
+
+      boxGroup.add(body, flapL, flapR, tape, label);
+      boxGroup.userData.boxPayload = payload;
+      boxGroup.userData.opened = false;
+      boxGroup.userData.tape = tape;
+      boxGroup.userData.flapL = flapL;
+      boxGroup.userData.flapR = flapR;
+
+      const dropPos = new THREE.Vector3(-0.05 + (Math.random() - 0.5) * 0.12, DESK_Y + 0.35, 0.18);
+      const box = registerGrabbable(boxGroup, {
+        homePos: new THREE.Vector3(-0.05, DESK_Y + 0.04, 0.18),
+        halfHeight: 0.038,
+        label: 'Посылка (Вскрой ножом!)',
+        itemType: 'box'
+      });
+      box.position.copy(dropPos);
+      Sound.play('thud');
+      return box;
+    }
+
+    function openDeliveryBox(box) {
+      if (box.userData.opened) return;
+      box.userData.opened = true;
+      Sound.play('slice');
+      box.userData.tape.visible = false;
+      box.userData.flapL.rotation.z = 1.1; box.userData.flapL.position.set(-0.09, 0.055, 0);
+      box.userData.flapR.rotation.z = -1.1; box.userData.flapR.position.set(0.09, 0.055, 0);
+      spawnParticles(box.position, 0xf59e0b, 16);
+
+      const payload = box.userData.boxPayload;
+      if (payload.type === 'phone') {
+        spawnSmartphone({
+          uid: 'ph_' + Math.random().toString(36).slice(2, 9),
+          modelId: payload.modelId,
+          defects: JSON.parse(JSON.stringify(payload.defects)),
+          paidPrice: payload.paidPrice,
+          screwsIn: 4, heatProgress: 0, coverRemoved: false, poweredOn: false, photographed: false, foldedOpen: false
+        }, new THREE.Vector3(0, DESK_Y + 0.06, 0.06));
+        showToast(`Распакован ${PHONE_MODELS[payload.modelId].name}!`, 'success');
+        setHint('Нагрей феном, открути винты отвёрткой, замени детали пинцетом.');
+      } else if (payload.type === 'part') {
+        gameState.parts[payload.partId] = (gameState.parts[payload.partId] || 0) + 1;
+        saveState();
+        showToast(`Запчасть получена: ${payload.name}`, 'success');
+      }
+
+      setTimeout(() => {
+        scene.remove(box);
+        const idx = grabbables.indexOf(box);
+        if (idx !== -1) grabbables.splice(idx, 1);
+      }, 1500);
+    }
+
+    function selectPhone(phoneMesh) {
+      selectedPhone = phoneMesh;
+      const barFold = document.getElementById('btn-fold-toggle');
+      const barPower = document.getElementById('btn-power-phone');
+      const barInspect = document.getElementById('btn-inspect-phone');
+      if (phoneMesh && phoneMesh.userData.phoneData) {
+        const model = PHONE_MODELS[phoneMesh.userData.phoneData.modelId];
+        barFold.classList.toggle('hidden', !model.foldable);
+        barPower.classList.remove('hidden');
+        barInspect.classList.remove('hidden');
+      } else {
+        barFold.classList.add('hidden');
+        barPower.classList.add('hidden');
+        barInspect.classList.add('hidden');
+      }
+      draw3DInspectPanel();
+      draw3DPCPanel();
+    }
+
+    function applyToolToTarget(toolObj, targetObj) {
+      const tType = toolObj.userData.itemType;
+      const dType = targetObj.userData.itemType;
+
+      if (tType === 'knife' && dType === 'box' && !targetObj.userData.opened) {
+        openDeliveryBox(targetObj);
+        return true;
+      }
+
+      if (dType !== 'phone') return false;
+      const pd = targetObj.userData.phoneData;
+
+      if (tType === 'heatgun') {
+        if (pd.coverRemoved) return false;
+        const speed = gameState.upgrades.includes('pro_heat') ? 100 : 50;
+        pd.heatProgress = Math.min(100, pd.heatProgress + speed);
+        Sound.play('heat');
+        spawnParticles(targetObj.position, 0xf97316, 8);
+        draw3DInspectPanel();
+        showToast(pd.heatProgress >= 100 ? 'Клей прогрет! Открути винты отвёрткой.' : `Прогрев: ${pd.heatProgress}%`, pd.heatProgress >= 100 ? 'success' : 'info');
+        return true;
+      }
+
+      if (tType === 'screwdriver') {
+        if (!pd.coverRemoved) {
+          if (pd.screwsIn > 0) {
+            const step = gameState.upgrades.includes('elec_driver') ? 2 : 1;
+            pd.screwsIn = Math.max(0, pd.screwsIn - step);
+            Sound.play('screw');
+            targetObj.userData.updateVisuals();
+            if (pd.screwsIn === 0) {
+              if (pd.heatProgress < 100) {
+                showToast('Винты откручены! Прогрей крышку термофеном.', 'info');
+              } else {
+                pd.coverRemoved = true;
+                targetObj.userData.updateVisuals();
+                Sound.play('snap');
+                showToast('Крышка снята! Используй пинцет для замены деталей.', 'success');
+              }
+            } else {
+              showToast(`Откручено винтов: ${4 - pd.screwsIn}/4`, 'info');
+            }
+          } else if (pd.heatProgress >= 100) {
+            pd.coverRemoved = true;
+            targetObj.userData.updateVisuals();
+            Sound.play('snap');
+            showToast('Задняя крышка снята!', 'success');
+          } else {
+            showToast('Сначала прогрей крышку термофеном!', 'warn');
+          }
+        } else {
+          pd.coverRemoved = false;
+          pd.screwsIn = 4;
+          targetObj.userData.updateVisuals();
+          Sound.play('screw');
+          showToast('Корпус собран! Проверь ОС и сфоткай.', 'success');
+        }
+        return true;
+      }
+
+      if (tType === 'tweezers') {
+        if (!pd.coverRemoved) {
+          showToast('Сначала сними крышку (Термофен + Отвёртка)!', 'warn');
+          return false;
+        }
+        const repairMap = [
+          { key: 'crackedScreen', part: 'display', label: 'Дисплей' },
+          { key: 'swollenBattery', part: 'battery', label: 'Аккумулятор' },
+          { key: 'brokenCamera', part: 'camera', label: 'Камера' },
+          { key: 'brokenPort', part: 'port', label: 'Разъём USB-C' }
+        ];
+        for (const item of repairMap) {
+          if (pd.defects[item.key]) {
+            if ((gameState.parts[item.part] || 0) > 0) {
+              gameState.parts[item.part]--;
+              pd.defects[item.key] = false;
+              Sound.play('snap');
+              spawnParticles(targetObj.position, 0x10b981, 14);
+              targetObj.userData.updateVisuals();
+              saveState();
+              showToast(`Заменено: ${item.label}! Закрути винты отвёрткой.`, 'success');
+              return true;
+            } else {
+              showToast(`Нет запчасти «${item.label}»! Закажи в Ноутбуке.`, 'warn');
+              return true;
+            }
+          }
+        }
+        showToast('Все детали исправны! Собери корпус отвёрткой.', 'info');
+        return true;
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // 8. 3D RAYCAST UI CLICK HANDLER (WORKS IN BOTH VR & DESKTOP!)
+    // =========================================================================
+    function handle3DPanelClick(hit) {
+      const panel = hit.object.userData.vrPanel;
+      if (!panel || !hit.uv) return false;
+      const u = hit.uv.x, v = 1 - hit.uv.y;
+
+      let list = null, w = 512, h = 384;
+      if (panel === 'laptop') { list = laptopButtons3D; w = 1024; h = 640; }
+      else if (panel === 'pc') { list = pcButtons3D; w = 512; h = 384; }
+      else if (panel === 'inspect') { list = inspectButtons3D; w = 512; h = 320; }
+      if (!list) return false;
+
+      const px = u * w, py = v * h;
+      for (const b of list) {
+        if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+          b.onClick();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    // =========================================================================
+    // 9. QUEST 3S CONTROLLERS + THUMBSTICK LOCOMOTION + DESKTOP CONTROLS
+    // =========================================================================
+    const controllers = [];
+    const controllerStates = [
+      { held: null, prevPos: new THREE.Vector3(), vel: new THREE.Vector3(), gripMesh: null, dot: null, cooldown: 0 },
+      { held: null, prevPos: new THREE.Vector3(), vel: new THREE.Vector3(), gripMesh: null, dot: null, cooldown: 0 }
+    ];
+
+    function buildVRHandMesh() {
+      const g = new THREE.Group();
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.028, 0.088), new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.4, metalness: 0.6 }));
+      const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.020, 0.048), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+      fingers.position.set(0, 0, -0.052);
+      const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.0014, 0.0014, 2.0, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 }));
+      ray.rotation.x = Math.PI / 2; ray.position.z = -1.0;
+      g.add(palm, fingers, ray);
+      g.userData.fingers = fingers;
+      return g;
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const ctrl = renderer.xr.getController(i);
+      const handMesh = buildVRHandMesh();
+      ctrl.add(handMesh);
+      playerRig.add(ctrl);
+      controllers.push(ctrl);
+      controllerStates[i].gripMesh = handMesh;
+
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      dot.visible = false;
+      scene.add(dot);
+      controllerStates[i].dot = dot;
+
+      ctrl.addEventListener('selectstart', () => onVRTriggerDown(i));
+      ctrl.addEventListener('selectend', () => onVRRelease(i));
+      ctrl.addEventListener('squeezestart', () => onVRGripDown(i));
+      ctrl.addEventListener('squeezeend', () => onVRRelease(i));
+    }
+
+    function onVRTriggerDown(idx) {
+      const ctrl = controllers[idx];
+      const ctrlWorld = new THREE.Vector3();
+      ctrl.getWorldPosition(ctrlWorld);
+
+      const tempMatrix = new THREE.Matrix4().identity().extractRotation(ctrl.matrixWorld);
+      const xrRay = new THREE.Raycaster();
+      xrRay.ray.origin.copy(ctrlWorld);
+      xrRay.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+      const hits = xrRay.intersectObjects(scene.children, true);
+
+      for (const h of hits) {
+        if (h.distance < 2.5 && h.object.userData.vrPanel) {
+          handle3DPanelClick(h);
+          pulseHaptic(idx, 0.35, 30);
+          return;
+        }
+        if (h.distance < 2.2 && h.object.userData.interactiveType === 'photo_btn') {
+          triggerPhotoShoot();
+          pulseHaptic(idx, 0.5, 40);
+          return;
+        }
+      }
+      onVRGripDown(idx);
+    }
+
+    function onVRGripDown(idx) {
+      const ctrl = controllers[idx];
+      const st = controllerStates[idx];
+      st.gripMesh.userData.fingers.rotation.x = 0.7;
+
+      const ctrlWorld = new THREE.Vector3();
+      ctrl.getWorldPosition(ctrlWorld);
+
+      let best = null, bestDist = 0.26;
+      for (const obj of grabbables) {
+        if (obj.userData.isHeld) continue;
+        const d = obj.position.distanceTo(ctrlWorld);
+        if (d < bestDist) { bestDist = d; best = obj; }
+      }
+      if (best) {
+        best.userData.isHeld = true;
+        st.held = best;
+        Sound.play('grab');
+        pulseHaptic(idx, 0.45, 45);
+        if (best.userData.itemType === 'phone') selectPhone(best);
+      }
+    }
+
+    function onVRRelease(idx) {
+      const st = controllerStates[idx];
+      st.gripMesh.userData.fingers.rotation.x = 0;
+      if (st.held) {
+        const obj = st.held;
+        obj.userData.isHeld = false;
+        obj.userData.vel.copy(st.vel).multiplyScalar(1.3);
+        st.held = null;
+      }
+    }
+
+    let snapTurnCooldown = 0;
+    let abBtnCooldown = 0;
+    function updateQuestControllers(dt) {
+      const session = renderer.xr.getSession();
+      if (!session) return;
+
+      if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
+      if (abBtnCooldown > 0) abBtnCooldown -= dt;
+
+      // Update laser hit dots
+      for (let i = 0; i < 2; i++) {
+        const ctrl = controllers[i];
+        const st = controllerStates[i];
+        const ctrlWorld = new THREE.Vector3();
+        ctrl.getWorldPosition(ctrlWorld);
+        const tempMatrix = new THREE.Matrix4().identity().extractRotation(ctrl.matrixWorld);
+        const xrRay = new THREE.Raycaster();
+        xrRay.ray.origin.copy(ctrlWorld);
+        xrRay.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+        const hits = xrRay.intersectObjects([lapPanelMesh, dockScreen, inspPanelMesh, photoShutterBtn], false);
+        if (hits.length > 0 && hits[0].distance < 2.5) {
+          st.dot.position.copy(hits[0].point);
+          st.dot.visible = true;
+        } else {
+          st.dot.visible = false;
+        }
+      }
+
+      // Quest 3S Thumbstick locomotion + A/B/X/Y buttons
+      for (const src of session.inputSources) {
+        if (!src.gamepad) continue;
+        const axes = src.gamepad.axes;
+        if (axes && axes.length >= 4) {
+          const sx = axes[2], sy = axes[3];
+          if (src.handedness === 'left') {
+            if (Math.abs(sx) > 0.15 || Math.abs(sy) > 0.15) {
+              const yaw = playerRig.rotation.y;
+              const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
+              const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+              playerRig.position.x = Math.max(-1.2, Math.min(1.2, playerRig.position.x + (rightX * sx - fwdX * sy) * dt * 1.1));
+              playerRig.position.z = Math.max(0.25, Math.min(1.4, playerRig.position.z + (rightZ * sx - fwdZ * sy) * dt * 1.1));
+            }
+          } else if (src.handedness === 'right') {
+            if (Math.abs(sx) > 0.6 && snapTurnCooldown <= 0) {
+              playerRig.rotation.y -= Math.sign(sx) * (Math.PI / 6);
+              snapTurnCooldown = 0.28;
+            }
+          }
+        }
+        if (src.gamepad.buttons && src.gamepad.buttons.length >= 5 && abBtnCooldown <= 0) {
+          if (src.gamepad.buttons[4] && src.gamepad.buttons[4].pressed) {
+            toggleSelectedPower();
+            abBtnCooldown = 0.35;
+          } else if (src.gamepad.buttons[5] && src.gamepad.buttons[5].pressed) {
+            toggleSelectedFold();
+            abBtnCooldown = 0.35;
+          }
+        }
+      }
+    }
+
+    // --- Desktop / Mobile Pointer Controls ---
+    const pointer = new THREE.Vector2();
+    const raycaster = new THREE.Raycaster();
+    let desktopHeld = null;
+    let grabPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DESK_Y - 0.12);
+    let lastPointerWorld = new THREE.Vector3();
+    let pointerVel = new THREE.Vector3();
+    let isOrbiting = false;
+    let lastMouseX = 0, lastMouseY = 0;
+    let camYaw = 0, camPitch = -0.45;
+    let camTargetPos = new THREE.Vector3(0, 1.38, 0.72);
+    let camTargetYaw = 0, camTargetPitch = -0.45;
+
+    const CAM_PRESETS = {
+      overview: { pos: new THREE.Vector3(0, 1.38, 0.72), yaw: 0, pitch: -0.45 },
+      mat:      { pos: new THREE.Vector3(0, 1.24, 0.42), yaw: 0, pitch: -0.78 },
+      laptop:   { pos: new THREE.Vector3(-0.32, 1.22, 0.38), yaw: 0.35, pitch: -0.25 },
+      dock:     { pos: new THREE.Vector3(0.55, 1.22, 0.22), yaw: -0.15, pitch: -0.35 },
+      photo:    { pos: new THREE.Vector3(0.62, 1.26, 0.42), yaw: 0, pitch: -0.68 }
+    };
+
+    function setCameraPreset(name) {
+      const p = CAM_PRESETS[name];
+      if (!p) return;
+      camTargetPos.copy(p.pos); camTargetYaw = p.yaw; camTargetPitch = p.pitch;
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        const active = b.dataset.cam === name;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-[#050505]', active);
+        b.classList.toggle('text-zinc-300', !active);
+      });
+    }
+
+    function updatePointerNDC(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      return { clientX, clientY };
+    }
+
+    function findGrabbableRoot(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.userData && cur.userData.grabbable) return cur;
+        cur = cur.parent;
+      }
+      return null;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      Sound.init();
+      const { clientX, clientY } = updatePointerNDC(e);
+      lastMouseX = clientX; lastMouseY = clientY;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(scene.children, true);
+
+      for (const h of hits) {
+        if (h.object.userData.vrPanel) {
+          handle3DPanelClick(h); return;
+        }
+        if (h.object.userData.interactiveType === 'photo_btn') {
+          triggerPhotoShoot(); return;
+        }
+        if (h.object.userData.interactiveType === 'laptop') {
+          openLaptopModal(); return;
+        }
+        const root = findGrabbableRoot(h.object);
+        if (root) {
+          desktopHeld = root;
+          root.userData.isHeld = true;
+          root.userData.vel.set(0, 0, 0);
+          grabPlane.constant = -(Math.max(DESK_Y + 0.08, root.position.y + 0.06));
+          raycaster.ray.intersectPlane(grabPlane, lastPointerWorld);
+          pointerVel.set(0, 0, 0);
+          Sound.play('grab');
+          if (root.userData.itemType === 'phone') selectPhone(root);
+          return;
+        }
+      }
+      isOrbiting = true;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const { clientX, clientY } = updatePointerNDC(e);
+      if (desktopHeld) {
+        raycaster.setFromCamera(pointer, camera);
+        const target = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(grabPlane, target)) {
+          pointerVel.subVectors(target, lastPointerWorld).multiplyScalar(28);
+          desktopHeld.position.lerp(target, 0.55);
+          lastPointerWorld.copy(target);
+          for (const other of grabbables) {
+            if (other === desktopHeld) continue;
+            if (desktopHeld.position.distanceTo(other.position) < 0.13 && !desktopHeld.userData.toolCooldown) {
+              if (applyToolToTarget(desktopHeld, other)) desktopHeld.userData.toolCooldown = 0.55;
+            }
+          }
+        }
+        return;
+      }
+
+      if (isOrbiting) {
+        const dx = clientX - lastMouseX, dy = clientY - lastMouseY;
+        lastMouseX = clientX; lastMouseY = clientY;
+        camTargetYaw -= dx * 0.004;
+        camTargetPitch = Math.max(-1.25, Math.min(0.25, camTargetPitch - dy * 0.004));
+        return;
+      }
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(scene.children, true);
+      let labelText = '';
+      for (const h of hits) {
+        if (h.object.userData.label) { labelText = h.object.userData.label; break; }
+        const root = findGrabbableRoot(h.object);
+        if (root) { labelText = root.userData.label; break; }
+      }
+      const lbl = document.getElementById('hover-label');
+      if (labelText) { lbl.textContent = labelText; lbl.classList.remove('hidden'); }
+      else { lbl.classList.add('hidden'); }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (desktopHeld) {
+        desktopHeld.userData.isHeld = false;
+        if (pointerVel.length() > 6) pointerVel.setLength(6);
+        desktopHeld.userData.vel.copy(pointerVel);
+        desktopHeld.userData.angVel.set((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
+        desktopHeld = null;
+      }
+      isOrbiting = false;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      if (desktopHeld) grabPlane.constant -= e.deltaY * 0.0004;
+    }, { passive: true });
+
+    // =========================================================================
+    // 10. DESKTOP HTML MODALS (MIRRORED WITH 3D STATE)
+    // =========================================================================
+    function openLaptopModal() {
+      Sound.play('click');
+      document.getElementById('laptop-modal').classList.remove('hidden');
+      renderLaptopTab();
+    }
+
+    function openPCModal() {
+      Sound.play('click');
+      document.getElementById('pc-modal').classList.remove('hidden');
+      renderPCModal();
+    }
+
+    function renderLaptopTab() {
+      document.getElementById('laptop-balance').textContent = `$${gameState.money}`;
+      document.querySelectorAll('.laptop-tab').forEach(b => {
+        const active = b.dataset.tab === currentLaptopTab;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-[#050505]', active);
+        b.classList.toggle('text-zinc-400', !active);
+      });
+
+      const container = document.getElementById('laptop-content');
+      container.innerHTML = '';
+
+      if (currentLaptopTab === 'market') {
+        const hdr = document.createElement('div');
+        hdr.className = 'flex items-center justify-between';
+        hdr.innerHTML = `
+          <div>
+            <div class="font-bold text-sm">Биржа б/у смартфонов</div>
+            <div class="text-xs text-zinc-400">Торгуйся с продавцами, но проверяй скрытые дефекты!</div>
+          </div>
+          <button id="btn-refresh-market" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">🔄 Обновить</button>
+        `;
+        container.appendChild(hdr);
+        hdr.querySelector('#btn-refresh-market').onclick = () => {
+          Sound.play('click'); generateMarketListings(true); renderLaptopTab();
+        };
+
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-3';
+        gameState.marketListings.forEach(lst => {
+          const model = PHONE_MODELS[lst.modelId];
+          const card = document.createElement('div');
+          card.className = 'bg-white/5 border border-white/10 rounded-xl p-3.5 flex flex-col justify-between gap-3';
+          card.innerHTML = `
+            <div class="space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-sm text-white">${model.name}</div>
+                  <div class="text-[11px] text-zinc-400">Продавец: ${lst.seller} · Рынок ~ $${model.basePrice}</div>
+                </div>
+                <div class="mono font-bold text-emerald-400 text-base">$${lst.askPrice}</div>
+              </div>
+              <p class="text-xs text-zinc-300 bg-black/40 p-2 rounded-lg">${lst.claimedDesc}</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button data-act="buy" class="flex-1 py-1.5 px-3 rounded-lg bg-white text-[#050505] font-bold text-xs hover:bg-zinc-200 transition">Купить $${lst.askPrice}</button>
+              <button data-act="haggle15" class="py-1.5 px-2.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs hover:bg-amber-500/30 transition" ${lst.rejected ? 'disabled' : ''}>Торг -15%</button>
+              <button data-act="haggle25" class="py-1.5 px-2.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs hover:bg-amber-500/30 transition" ${lst.rejected ? 'disabled' : ''}>Торг -25%</button>
+            </div>
+          `;
+          card.querySelector('[data-act="buy"]').onclick = () => buyListing(lst);
+          card.querySelector('[data-act="haggle15"]').onclick = () => haggleListing(lst, 0.15);
+          card.querySelector('[data-act="haggle25"]').onclick = () => haggleListing(lst, 0.25);
+          grid.appendChild(card);
+        });
+        container.appendChild(grid);
+      } else if (currentLaptopTab === 'parts') {
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+        PARTS_CATALOG.forEach(part => {
+          const count = gameState.parts[part.id] || 0;
+          const el = document.createElement('div');
+          el.className = 'bg-white/5 border border-white/10 rounded-xl p-3.5 flex items-center justify-between gap-3';
+          el.innerHTML = `
+            <div>
+              <div class="font-bold text-sm">${part.icon} ${part.name}</div>
+              <div class="text-xs text-zinc-400">На складе: <span class="mono text-white font-bold">${count} шт.</span></div>
+            </div>
+            <button class="py-2 px-3 rounded-lg bg-white text-[#050505] font-bold text-xs hover:bg-zinc-200 transition">Заказать $${part.price}</button>
+          `;
+          el.querySelector('button').onclick = () => orderPart(part);
+          grid.appendChild(el);
+        });
+        container.appendChild(grid);
+      } else if (currentLaptopTab === 'sell') {
+        if (activePhones.length === 0) {
+          container.innerHTML = '<div class="text-sm text-zinc-400 py-8 text-center">На столе пока нет смартфонов для продажи. Купи телефон на бирже!</div>';
+          return;
+        }
+        activePhones.forEach(phMesh => {
+          const pd = phMesh.userData.phoneData;
+          const model = PHONE_MODELS[pd.modelId];
+          const remainingDefects = Object.entries(pd.defects).filter(([, v]) => v);
+          const isClean = remainingDefects.length === 0 && !pd.coverRemoved;
+          const estValue = isClean
+            ? Math.round(model.basePrice * (pd.photographed ? 1.15 : 0.95) * (1 + gameState.level * 0.04))
+            : Math.round(model.basePrice * 0.38);
+
+          const card = document.createElement('div');
+          card.className = 'bg-white/5 border border-white/10 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+          card.innerHTML = `
+            <div class="space-y-1">
+              <div class="font-bold text-sm">${model.name} <span class="text-xs ${isClean ? 'text-emerald-400' : 'text-amber-400'}">(${isClean ? 'Идеал' : 'Есть недочёты'})</span></div>
+              <div class="text-xs text-zinc-400">Фото: ${pd.photographed ? '📸 Сделано (+15%)' : 'Нет'} · Куплен за $${pd.paidPrice}</div>
+            </div>
+            <button class="py-2 px-4 rounded-lg bg-emerald-500 text-[#050505] font-bold text-xs hover:bg-emerald-400 transition">Продать за $${estValue}</button>
+          `;
+          card.querySelector('button').onclick = () => sellPhoneMesh(phMesh, estValue, isClean);
+          container.appendChild(card);
+        });
+      } else if (currentLaptopTab === 'upgrades') {
+        UPGRADES_CATALOG.forEach(upg => {
+          const owned = gameState.upgrades.includes(upg.id);
+          const locked = gameState.level < upg.reqLevel;
+          const el = document.createElement('div');
+          el.className = 'bg-white/5 border border-white/10 rounded-xl p-3.5 flex items-center justify-between gap-3';
+          el.innerHTML = `
+            <div>
+              <div class="font-bold text-sm">${upg.name}</div>
+              <div class="text-xs text-zinc-400">${upg.desc}</div>
+            </div>
+            <button class="py-2 px-3 rounded-lg font-bold text-xs ${owned ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white text-[#050505] hover:bg-zinc-200'}" ${(owned || locked) ? 'disabled' : ''}>
+              ${owned ? '✓ Куплено' : (locked ? `Нужен Ур.${upg.reqLevel}` : `$${upg.price}`)}
+            </button>
+          `;
+          if (!owned && !locked) el.querySelector('button').onclick = () => buyUpgrade(upg);
+          container.appendChild(el);
+        });
+      } else if (currentLaptopTab === 'factory') {
+        if (gameState.level < 4) {
+          container.innerHTML = `<div class="bg-white/5 border border-white/10 rounded-xl p-6 text-center space-y-2"><div class="text-2xl">🏭</div><div class="font-bold text-sm">Собственное производство SAFT (Уровень 4)</div><div class="text-xs text-zinc-400">Купи «Линия SAFT (Ур. 4)» во вкладке Прокачка!</div></div>`;
+          return;
+        }
+        ['saft_s1', 'saft_s2_pro'].forEach(mid => {
+          const m = PHONE_MODELS[mid];
+          const buildCost = mid === 'saft_s1' ? 520 : 780;
+          const el = document.createElement('div');
+          el.className = 'bg-[#050505] border border-white/25 rounded-xl p-4 flex items-center justify-between gap-3';
+          el.innerHTML = `
+            <div>
+              <div class="font-black text-base text-white">${m.name}</div>
+              <div class="text-xs text-zinc-400">${m.desc} · Рынок: <span class="text-emerald-400 font-bold">$${m.basePrice}</span></div>
+            </div>
+            <button class="py-2 px-4 rounded-lg bg-white text-[#050505] font-bold text-xs hover:bg-zinc-200">Собрать за $${buildCost}</button>
+          `;
+          el.querySelector('button').onclick = () => buildSaftPhone(mid, buildCost);
+          container.appendChild(el);
+        });
+      }
+    }
+
+    function renderPCModal() {
+      const box = document.getElementById('pc-content');
+      if (!selectedPhone) {
+        box.innerHTML = '<div class="text-xs text-zinc-400 py-6 text-center">На столе нет выбранного смартфона.</div>';
+        return;
+      }
+      const pd = selectedPhone.userData.phoneData;
+      const model = PHONE_MODELS[pd.modelId];
+      box.innerHTML = `
+        <div class="flex items-center justify-between bg-white/5 p-3 rounded-xl">
+          <div><div class="font-bold text-sm">${model.name}</div><div class="text-xs text-zinc-400">USB-подключение активно</div></div>
+          <span class="mono text-xs px-2 py-1 rounded bg-emerald-500/20 text-emerald-300">USB CONNECTED</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button id="pc-reset" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">🔄 Сброс настроек</button>
+          <button id="pc-virus" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">🛡️ Удалить вирусы</button>
+          <button id="pc-flash" class="py-2.5 px-3 rounded-xl bg-emerald-500 text-[#050505] hover:bg-emerald-400 text-xs font-bold">⚡ Перепрошить ОС</button>
+        </div>
+        <div class="mono text-[11px] text-emerald-300 bg-black p-3 rounded-xl border border-white/10">
+          > Статус ОС: ${pd.defects.needsSoftware ? 'ERROR: BOOTLOOP' : 'OK'}<br>
+          > Вирусы/мусор: ${pd.defects.viruses ? 'DETECTED (Adware)' : 'CLEAN'}
+        </div>
+      `;
+      box.querySelector('#pc-reset').onclick = () => fixSoftwareOnSelected('Сброс до заводских настроек выполнен!');
+      box.querySelector('#pc-virus').onclick = () => fixSoftwareOnSelected('Вирусы и рекламный мусор удалены!');
+      box.querySelector('#pc-flash').onclick = () => fixSoftwareOnSelected('Официальная прошивка установлена!');
+    }
+
+    function openInspectModal() {
+      if (!selectedPhone) return;
+      const pd = selectedPhone.userData.phoneData;
+      const model = PHONE_MODELS[pd.modelId];
+      const body = document.getElementById('inspect-body');
+      const row = (label, bad) => `<div class="flex items-center justify-between py-1.5 border-b border-white/10"><span class="text-zinc-300">${label}</span><span class="font-bold ${bad ? 'text-red-400' : 'text-emerald-400'}">${bad ? 'Требует ремонта' : 'ОК'}</span></div>`;
+      body.innerHTML = `
+        <div class="font-bold text-sm text-white">${model.name}</div>
+        <div class="text-zinc-400 mb-2">${model.desc}</div>
+        ${row('Дисплей и тачскрин', pd.defects.crackedScreen)}
+        ${row('Аккумулятор', pd.defects.swollenBattery)}
+        ${row('Модуль камеры', pd.defects.brokenCamera)}
+        ${row('Разъём зарядки USB-C', pd.defects.brokenPort)}
+        ${row('Прошивка ОС / Вирусы', pd.defects.needsSoftware || pd.defects.viruses)}
+        <div class="pt-2 text-zinc-400">Винты: <b>${pd.screwsIn}/4</b> · Нагрев: <b>${pd.heatProgress}%</b> · Крышка: <b>${pd.coverRemoved ? 'Снята' : 'Закрыта'}</b></div>
+      `;
+      document.getElementById('inspect-modal').classList.remove('hidden');
+    }
+
+    function triggerPhotoShoot() {
+      if (!selectedPhone) { showToast('Сначала выбери или положи телефон на стол!', 'warn'); return; }
+      const pd = selectedPhone.userData.phoneData;
+      selectedPhone.position.set(0.62, DESK_Y + 0.015, 0.05);
+      selectedPhone.rotation.set(-Math.PI / 2, 0, 0);
+      selectedPhone.userData.vel.set(0, 0, 0);
+
+      Sound.play('shutter');
+      photoFlashLight.intensity = 8;
+      const ov = document.getElementById('flash-overlay');
+      ov.classList.add('active');
+      setTimeout(() => { ov.classList.remove('active'); photoFlashLight.intensity = 0; }, 120);
+
+      pd.photographed = true;
+      showToast('Фото готово (+15% к цене)! Продавай в Ноутбуке.', 'success');
+    }
+
+    function showToast(msg, type = 'info') {
+      vrLogFeed.push(msg);
+      if (vrLogFeed.length > 6) vrLogFeed.shift();
+      draw3DStatusBoard();
+
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const border = type === 'success' ? 'border-emerald-500/50 text-emerald-200'
+                   : type === 'warn' ? 'border-amber-500/50 text-amber-200'
+                   : 'border-white/20 text-white';
+      el.className = `glass-panel ${border} px-3 py-2 rounded-xl text-xs font-medium shadow-xl transition-opacity duration-300`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    function setHint(text) {
+      document.getElementById('task-hint').textContent = text;
+    }
+
+    function updateHUD() {
+      const lvlNames = { 1: '1 · Каморка', 2: '2 · Мастерская', 3: '3 · Салон', 4: '4 · Бренд SAFT' };
+      document.getElementById('hud-money').textContent = `$${gameState.money}`;
+      document.getElementById('hud-level').textContent = lvlNames[gameState.level] || `Ур.${gameState.level}`;
+      document.getElementById('hud-rep').textContent = `${gameState.rep} XP`;
+      const p = getPassivePerMin();
+      const pw = document.getElementById('hud-passive-wrap');
+      if (p > 0) {
+        pw.classList.remove('hidden'); pw.classList.add('flex');
+        document.getElementById('hud-passive').textContent = `+$${p}/мин`;
+      } else {
+        pw.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-enter-desktop').onclick = () => {
+      Sound.init(); Sound.play('click');
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+    };
+
+    const vrBtn = document.getElementById('btn-enter-vr');
+    if (navigator.xr) {
+      navigator.xr.isSessionSupported('immersive-vr').then(supported => {
+        if (!supported) {
+          vrBtn.disabled = true;
+          document.getElementById('vr-btn-label').textContent = 'VR не обнаружен (ПК-режим доступен)';
+        } else {
+          document.getElementById('btn-hud-vr').classList.remove('hidden');
+        }
+      }).catch(() => { vrBtn.disabled = true; });
+    } else {
+      vrBtn.disabled = true;
+      document.getElementById('vr-btn-label').textContent = 'WebXR недоступен (ПК-режим)';
+    }
+
+    async function startVRSession() {
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        renderer.xr.setSession(session);
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+      } catch (err) {
+        showToast('Не удалось запустить VR-сессию: ' + err.message, 'warn');
+      }
+    }
+    vrBtn.onclick = startVRSession;
+    document.getElementById('btn-hud-vr').onclick = startVRSession;
+
+    document.getElementById('btn-reset-save').onclick = resetSave;
+    document.getElementById('btn-hud-laptop').onclick = openLaptopModal;
+    document.getElementById('btn-hud-pc').onclick = openPCModal;
+    document.getElementById('btn-hud-photo').onclick = triggerPhotoShoot;
+    document.getElementById('close-laptop').onclick = () => document.getElementById('laptop-modal').classList.add('hidden');
+    document.getElementById('close-pc').onclick = () => document.getElementById('pc-modal').classList.add('hidden');
+    document.getElementById('close-inspect').onclick = () => document.getElementById('inspect-modal').classList.add('hidden');
+
+    document.getElementById('btn-mute').onclick = (e) => {
+      Sound.muted = !Sound.muted;
+      e.target.textContent = Sound.muted ? '🔇' : '🔊';
+    };
+
+    document.querySelectorAll('.laptop-tab').forEach(btn => {
+      btn.onclick = () => {
+        Sound.play('click');
+        currentLaptopTab = btn.dataset.tab;
+        renderLaptopTab();
+        draw3DLaptopPanel();
+      };
+    });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.onclick = () => {
+        Sound.play('click');
+        setCameraPreset(btn.dataset.cam);
+      };
+    });
+
+    document.getElementById('btn-fold-toggle').onclick = toggleSelectedFold;
+    document.getElementById('btn-power-phone').onclick = toggleSelectedPower;
+    document.getElementById('btn-inspect-phone').onclick = openInspectModal;
+
+    // =========================================================================
+    // 11. MAIN PHYSICS, VR TOOL PROXIMITY & ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let passiveAccumulator = 0;
+
+    function updatePhysics(dt) {
+      for (let i = 0; i < 2; i++) {
+        const ctrl = controllers[i];
+        const st = controllerStates[i];
+        if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
+
+        const wp = new THREE.Vector3();
+        ctrl.getWorldPosition(wp);
+        st.vel.subVectors(wp, st.prevPos).divideScalar(Math.max(dt, 0.001));
+        st.prevPos.copy(wp);
+
+        if (st.held) {
+          st.held.position.copy(wp);
+          st.held.quaternion.copy(ctrl.quaternion);
+
+          // VR Tool-on-Target proximity check!
+          if (st.cooldown <= 0) {
+            for (const other of grabbables) {
+              if (other === st.held) continue;
+              if (st.held.position.distanceTo(other.position) < 0.15) {
+                if (applyToolToTarget(st.held, other)) {
+                  st.cooldown = 0.65;
+                  pulseHaptic(i, 0.7, 65);
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      for (const obj of grabbables) {
+        if (obj.userData.toolCooldown > 0) obj.userData.toolCooldown = Math.max(0, obj.userData.toolCooldown - dt);
+        if (obj.userData.isHeld) { obj.userData.outTimer = 0; continue; }
+
+        const onDeskArea = Math.abs(obj.position.x) <= DESK_W / 2 + 0.05 && Math.abs(obj.position.z) <= DESK_D / 2 + 0.05;
+        const floorY = onDeskArea ? DESK_Y + obj.userData.halfHeight : obj.userData.halfHeight;
+
+        if (obj.position.y > floorY + 0.001 || obj.userData.vel.lengthSq() > 0.0001) {
+          obj.userData.vel.y -= 9.8 * dt;
+          obj.position.addScaledVector(obj.userData.vel, dt);
+          obj.rotation.x += obj.userData.angVel.x * dt;
+          obj.rotation.y += obj.userData.angVel.y * dt;
+          obj.rotation.z += obj.userData.angVel.z * dt;
+
+          if (obj.position.y <= floorY) {
+            obj.position.y = floorY;
+            if (Math.abs(obj.userData.vel.y) > 0.6) Sound.play('thud');
+            obj.userData.vel.y *= -0.25;
+            obj.userData.vel.x *= 0.65;
+            obj.userData.vel.z *= 0.65;
+            obj.userData.angVel.multiplyScalar(0.5);
+            if (obj.userData.vel.length() < 0.05) {
+              obj.userData.vel.set(0, 0, 0);
+              obj.userData.angVel.set(0, 0, 0);
+            }
+          }
+        }
+
+        const fellOff = obj.position.y < DESK_Y - 0.15 || Math.abs(obj.position.x) > 1.35 || Math.abs(obj.position.z) > 1.05;
+        if (fellOff) {
+          obj.userData.outTimer += dt;
+          if (obj.userData.outTimer >= 1.5) {
+            obj.userData.outTimer = 0;
+            obj.userData.vel.set(0, 0, 0); obj.userData.angVel.set(0, 0, 0);
+            obj.position.copy(obj.userData.homePos);
+            obj.rotation.copy(obj.userData.homeRot);
+            spawnParticles(obj.position, 0x38bdf8, 16);
+            Sound.play('respawn');
+            showToast(`Anti-Softlock: ${obj.userData.label.split('(')[0].trim()} возвращён на стол`, 'info');
+          }
+        } else {
+          obj.userData.outTimer = 0;
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.userData.life -= dt;
+        p.position.addScaledVector(p.userData.vel, dt);
+        p.userData.vel.y -= 3.5 * dt;
+        p.scale.setScalar(Math.max(0.01, p.userData.life * 1.6));
+        if (p.userData.life <= 0) { scene.remove(p); particles.splice(i, 1); }
+      }
+    }
+
+    function animate() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updatePhysics(dt);
+
+      if (renderer.xr.isPresenting) {
+        updateQuestControllers(dt);
+      } else {
+        playerRig.position.lerp(camTargetPos, 0.12);
+        camYaw += (camTargetYaw - camYaw) * 0.14;
+        camPitch += (camTargetPitch - camPitch) * 0.14;
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = camYaw;
+        camera.rotation.x = camPitch;
+      }
+
+      const passivePerMin = getPassivePerMin();
+      if (passivePerMin > 0) {
+        passiveAccumulator += dt;
+        if (passiveAccumulator >= 10) {
+          passiveAccumulator -= 10;
+          const earn = Math.round(passivePerMin / 6);
+          if (earn > 0) { gameState.money += earn; saveState(); }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    loadState();
+    generateMarketListings();
+    syncWorkshopVisuals();
+    draw3DStatusBoard();
+    draw3DLaptopPanel();
+    draw3DPCPanel();
+    draw3DInspectPanel();
+    updateHUD();
+    renderer.setAnimationLoop(animate);
+  })();
+  </script>
+</body>
+</html>

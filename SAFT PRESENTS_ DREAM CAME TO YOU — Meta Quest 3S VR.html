@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SAFT PRESENTS: DREAM CAME TO YOU — Meta Quest 3S VR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #03040a; color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  #vr-launch {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: radial-gradient(circle at 50% 30%, rgba(44, 22, 74, 0.88) 0%, rgba(3, 4, 10, 0.97) 72%);
+  }
+  #vr-launch.hidden { display: none; }
+  .vr-card {
+    max-width: 520px; width: 100%;
+    background: rgba(9, 11, 20, 0.92);
+    border: 1px solid rgba(192, 132, 252, 0.35);
+    border-radius: 22px; padding: 34px 30px; text-align: center;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
+  }
+  .presents { font-size: 12px; letter-spacing: 0.34em; color: #c084fc; font-weight: 800; }
+  .author { font-size: 11px; letter-spacing: 0.28em; color: #94a3b8; margin-top: 5px; font-weight: 700; }
+  h1 {
+    font-size: 34px; font-weight: 900; letter-spacing: 0.14em; margin: 14px 0 10px;
+    background: linear-gradient(135deg, #ffffff 0%, #e9d5ff 52%, #7dd3fc 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .sub { font-size: 14px; color: #cbd5e1; line-height: 1.55; margin-bottom: 24px; }
+  .btn-vr {
+    width: 100%; padding: 17px 22px; border: none; border-radius: 13px;
+    background: linear-gradient(135deg, #7c3aed, #2563eb);
+    color: #fff; font-size: 17px; font-weight: 800; letter-spacing: 0.03em;
+    cursor: pointer; margin-bottom: 12px;
+    box-shadow: 0 10px 30px rgba(124, 58, 237, 0.4);
+  }
+  .btn-vr:hover { filter: brightness(1.12); }
+  .btn-audio {
+    width: 100%; padding: 11px 16px; border-radius: 11px;
+    border: 1px solid rgba(148, 163, 184, 0.25); background: #111827;
+    color: #e2e8f0; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .ctrl-box {
+    margin-top: 18px; text-align: left; font-size: 12.5px; color: #cbd5e1; line-height: 1.68;
+    background: rgba(3, 6, 16, 0.8); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 13px; padding: 14px 16px;
+  }
+  #vr-status {
+    margin-top: 14px; font-size: 13px; color: #fbbf24; min-height: 18px; line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<div id="vr-launch">
+  <div class="vr-card">
+    <div class="presents">SAFT PRESENTS</div>
+    <div class="author">BYSAFUL</div>
+    <h1>DREAM CAME TO YOU</h1>
+    <p class="sub">
+      Иммерсивный VR психо-хоррор &amp; Dreamcore исключительно для <strong>Meta Quest 3S</strong>.
+      Пролог в спальне (03:14) → Backrooms (Уровень 0) → Poolrooms (Уровень 37) → Dreamcore-холмы (Уровень 94).
+    </p>
+    <button id="enter-vr-btn" class="btn-vr">🥽 Войти в VR (Meta Quest 3S)</button>
+    <button id="toggle-audio-btn" class="btn-audio">🔊 Звук и эмбиент: ВКЛ</button>
+    <div class="ctrl-box">
+      <strong>Управление Meta Quest 3S (Touch / Hand Tracking):</strong><br/>
+      • <b>Левый стик:</b> ходьба • <b>Правый стик:</b> плавный поворот<br/>
+      • <b>Правый A / Grip:</b> лечь спать, взять смарт-часы, открыть дверь<br/>
+      • <b>Правый Trigger:</b> фонарик (выключай в темноте!)<br/>
+      • <b>Левый X:</b> режим смарт-часов (Пульс / УФ-Скан / Радио / Тишина)<br/>
+      • <b>Левый Trigger:</b> активация функции часов (подними запястье к глазам)<br/>
+      • <b>Левый Y:</b> 3D-меню выбора уровня прямо в VR
+    </div>
+    <div id="vr-status"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   SAFT PRESENTS — BYSAFUL — "DREAM CAME TO YOU"
+   PURE META QUEST 3S WEBXR VR PSYCHOLOGICAL HORROR & DREAMCORE EXPERIENCE
+   Zero mobile/phone mode. 100% 3D Spatial VR World, Diegetic Wrist Smartwatch,
+   In-VR 3D Eyelids & Titles, Backrooms L0, Poolrooms L37, Dreamcore Hills L94.
+   ============================================================================ */
+
+// ==================== 1. PROCEDURAL SPATIAL HORROR & DREAMCORE AUDIO ====================
+class VRAudioEngine {
+  constructor() {
+    this.ctx = null; this.enabled = true; this.mode = null;
+    this.nodes = []; this.timers = [];
+  }
+  init() {
+    if (!this.enabled) return;
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+  stopAll() {
+    this.nodes.forEach(n => { try { n.stop(); } catch (_) {} });
+    this.timers.forEach(id => clearInterval(id));
+    this.nodes = []; this.timers = [];
+  }
+  _noiseBuf(sec = 2) {
+    const sr = this.ctx.sampleRate, buf = this.ctx.createBuffer(1, Math.floor(sr * sec), sr);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+  setAmbience(mode) {
+    if (!this.enabled) return;
+    this.init(); if (!this.ctx || this.mode === mode) return;
+    this.mode = mode; this.stopAll();
+    const t = this.ctx.currentTime;
+
+    const ns = this.ctx.createBufferSource(); ns.buffer = this._noiseBuf(3); ns.loop = true;
+    const f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    ns.connect(f); f.connect(g); g.connect(this.ctx.destination);
+
+    if (mode === 'bedroom') {
+      f.type = 'lowpass'; f.frequency.value = 540; g.gain.value = 0.045;
+      ns.start(t); this.nodes.push(ns);
+      // Soft quiet clock tick every second
+      this.timers.push(setInterval(() => {
+        if (!this.enabled || this.mode !== 'bedroom') return;
+        this.tone(920, 0.025, 'triangle', 0.03);
+      }, 1000));
+    } else if (mode === 'backrooms') {
+      f.type = 'bandpass'; f.frequency.value = 120; f.Q.value = 4.5; g.gain.value = 0.065;
+      ns.start(t); this.nodes.push(ns);
+      const hum = this.ctx.createOscillator(), hg = this.ctx.createGain(), hf = this.ctx.createBiquadFilter();
+      hum.type = 'sawtooth'; hum.frequency.value = 60;
+      hf.type = 'lowpass'; hf.frequency.value = 140; hg.gain.value = 0.038;
+      hum.connect(hf); hf.connect(hg); hg.connect(this.ctx.destination);
+      hum.start(t); this.nodes.push(hum);
+    } else if (mode === 'poolrooms') {
+      f.type = 'bandpass'; f.frequency.value = 320; f.Q.value = 1.8; g.gain.value = 0.042;
+      ns.start(t); this.nodes.push(ns);
+      const drone = this.ctx.createOscillator(), dg = this.ctx.createGain();
+      drone.type = 'sine'; drone.frequency.value = 88; dg.gain.value = 0.045;
+      drone.connect(dg); dg.connect(this.ctx.destination); drone.start(t); this.nodes.push(drone);
+      // Distant water drips
+      this.timers.push(setInterval(() => {
+        if (!this.enabled || this.mode !== 'poolrooms') return;
+        if (Math.random() < 0.55) this.tone(1100 + Math.random() * 500, 0.09, 'sine', 0.035);
+      }, 1400));
+    } else if (mode === 'dreamcore') {
+      // Surreal Level 94 / Dreamcore nostalgic detuned siren-pole lullaby + warm wind
+      f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0.028;
+      ns.start(t); this.nodes.push(ns);
+      const padFreqs = [196.0, 246.94, 293.66, 369.99]; // Gmaj7 nostalgic pad
+      padFreqs.forEach((pf, idx) => {
+        const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+        o.type = 'sine'; o.frequency.value = pf; o.detune.value = (idx - 1.5) * 9;
+        og.gain.value = 0.015; o.connect(og); og.connect(this.ctx.destination);
+        o.start(t); this.nodes.push(o);
+      });
+      const melody = [392.0, 493.88, 587.33, 523.25, 440.0, 392.0, 329.63, 392.0];
+      let step = 0;
+      this.timers.push(setInterval(() => {
+        if (!this.enabled || this.mode !== 'dreamcore') return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(melody[step % melody.length], now);
+        o.detune.setValueAtTime((Math.random() - 0.5) * 32, now); // eerie tape warp
+        og.gain.setValueAtTime(0.001, now);
+        og.gain.linearRampToValueAtTime(0.05, now + 0.15);
+        og.gain.exponentialRampToValueAtTime(0.0008, now + 2.6);
+        o.connect(og); og.connect(this.ctx.destination); o.start(now); o.stop(now + 2.7);
+        step++;
+      }, 2100));
+    }
+  }
+  tone(freq, dur = 0.15, type = 'sine', vol = 0.12) {
+    if (!this.enabled) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  heartbeat(power = 0.6) {
+    if (!this.enabled) return;
+    this.init(); if (!this.ctx) return;
+    const hit = (del, v) => {
+      const t = this.ctx.currentTime + del, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(64, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.13);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + 0.16);
+    };
+    hit(0, 0.18 * power); hit(0.17, 0.11 * power);
+  }
+  footstep(water = false, quiet = false) {
+    if (!this.enabled) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this._noiseBuf(0.12);
+    const f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    f.type = water ? 'bandpass' : 'lowpass'; f.frequency.value = water ? 980 : 250;
+    g.gain.setValueAtTime(quiet ? 0.028 : (water ? 0.14 : 0.085), t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+  }
+  dreadChord() {
+    this.tone(52, 2.2, 'sawtooth', 0.09);
+    this.tone(55.1, 2.2, 'sine', 0.11);
+  }
+  uvPulse() {
+    this.tone(1040, 0.25, 'sine', 0.1);
+    setTimeout(() => this.tone(520, 0.4, 'triangle', 0.07), 90);
+  }
+  radioStatic() {
+    if (!this.enabled) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this._noiseBuf(0.45);
+    const f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    f.type = 'bandpass'; f.frequency.value = 1800;
+    g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+  }
+}
+const audio = new VRAudioEngine();
+
+// ==================== 2. THREE.JS WEBXR RENDERER & RIG ====================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.03, 140);
+
+const vrRig = new THREE.Group();
+vrRig.add(camera);
+scene.add(vrRig);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+// ==================== 3. TRUE IN-VR 3D EYELIDS, 3D INTRO TITLES & 3D SUBTITLES ====================
+// Attached to the VR camera so they render INSIDE Meta Quest 3S headset!
+const eyelidMat = new THREE.MeshBasicMaterial({ color: '#020205', depthTest: false, transparent: true, opacity: 1 });
+const topLid = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), eyelidMat);
+topLid.position.set(0, 0.55, -0.22); topLid.renderOrder = 999; camera.add(topLid);
+const botLid = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), eyelidMat);
+botLid.position.set(0, -0.55, -0.22); botLid.renderOrder = 999; camera.add(botLid);
+
+// In-VR 3D Floating Title Board ("SAFT PRESENTS" / "BYSAFUL" / "DREAM CAME TO YOU")
+const titleCv = document.createElement('canvas'); titleCv.width = 1024; titleCv.height = 384;
+const titleCtx = titleCv.getContext('2d');
+const titleTex = new THREE.CanvasTexture(titleCv);
+const titleMat = new THREE.MeshBasicMaterial({ map: titleTex, transparent: true, opacity: 0, depthTest: false });
+const titleBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.43), titleMat);
+titleBoard.position.set(0, 0.02, -0.95); titleBoard.renderOrder = 1000;
+camera.add(titleBoard);
+
+// In-VR 3D Floating Diegetic Whisper / Prompt Bar (subtle, bottom of VR field)
+const subCv = document.createElement('canvas'); subCv.width = 1024; subCv.height = 128;
+const subCtx = subCv.getContext('2d');
+const subTex = new THREE.CanvasTexture(subCv);
+const subMat = new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0, depthTest: false });
+const subBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.12), subMat);
+subBoard.position.set(0, -0.26, -0.9); subBoard.renderOrder = 998;
+camera.add(subBoard);
+
+let subFadeTimer = 0;
+function showVRWhisper(text, sec = 4.2) {
+  subCtx.clearRect(0, 0, 1024, 128);
+  subCtx.fillStyle = 'rgba(4, 6, 14, 0.68)';
+  subCtx.fillRect(24, 18, 976, 92);
+  subCtx.strokeStyle = 'rgba(192, 132, 252, 0.45)'; subCtx.lineWidth = 3;
+  subCtx.strokeRect(24, 18, 976, 92);
+  subCtx.fillStyle = '#f8fafc'; subCtx.font = 'bold 28px sans-serif'; subCtx.textAlign = 'center';
+  subCtx.fillText(text, 512, 74);
+  subTex.needsUpdate = true;
+  subMat.opacity = 1;
+  subFadeTimer = sec;
+}
+
+function drawVRTitle(main, sub = '') {
+  titleCtx.clearRect(0, 0, 1024, 384);
+  titleCtx.fillStyle = '#ffffff'; titleCtx.textAlign = 'center';
+  titleCtx.font = '900 66px sans-serif';
+  titleCtx.shadowColor = 'rgba(192, 132, 252, 0.85)'; titleCtx.shadowBlur = 24;
+  titleCtx.fillText(main, 512, 185);
+  titleCtx.shadowBlur = 0;
+  if (sub) {
+    titleCtx.fillStyle = '#cbd5e1'; titleCtx.font = '700 26px monospace';
+    titleCtx.fillText(sub, 512, 252);
+  }
+  titleTex.needsUpdate = true;
+}
+
+// ==================== 4. GAME STATE ====================
+const WATCH_MODES = [
+  { id: 'bpm',     name: 'ПУЛЬС',   col: '#ef4444' },
+  { id: 'uv',      name: 'УФ-СКАН', col: '#c084fc' },
+  { id: 'radio',   name: 'РАДИО',   col: '#22d3ee' },
+  { id: 'stealth', name: 'ТИШИНА',  col: '#2dd4bf' }
+];
+
+const G = {
+  level: 'prologue', // prologue | level0 | level1 | level2
+  hasWatch: false,
+  watchMode: 0,
+  flashlightOn: true,
+  stealth: false,
+  breath: 100,
+  uvTimer: 0,
+  bpm: 72,
+  relics: 0,
+  poolValve: false,
+  eyelidTarget: 0, // 0=open, 1=closed
+  eyelidCur: 0,
+  titleTargetOpacity: 0,
+  inTransition: false,
+  objective: 'Подойди к кровати и нажми A / Grip, чтобы лечь спать',
+  colliders: [],
+  interactables: [],
+  uvSecrets: [],
+  flickerLights: [],
+  animatedProps: [],
+  entity: null,
+  entityAlert: 0,
+  stepDist: 0,
+  lastHb: 0
+};
+
+// ==================== 5. META QUEST 3S 3D HANDS + WRIST SMARTWATCH + FLASHLIGHT ====================
+function makeCapsule(r, len, mat) {
+  const grp = new THREE.Group();
+  grp.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, len, 10), mat));
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); s1.position.y = len / 2; grp.add(s1);
+  const s2 = new THREE.Mesh(new THREE.SphereGeometry(r * 0.92, 10, 8), mat); s2.position.y = -len / 2; grp.add(s2);
+  return grp;
+}
+
+class Quest3SHand {
+  constructor(side) {
+    this.side = side;
+    this.sign = side === 'left' ? 1 : -1;
+    this.group = new THREE.Group();
+    this.fingers = [];
+    this._build();
+  }
+  _build() {
+    const skin = new THREE.MeshStandardMaterial({ color: '#e3b899', roughness: 0.6 });
+    const knuckleM = new THREE.MeshStandardMaterial({ color: '#d5a382', roughness: 0.68 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.78 });
+
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.033, 0.095, 14), sleeve);
+    cuff.rotation.x = Math.PI / 2; cuff.position.set(0, -0.002, 0.072); this.group.add(cuff);
+
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.022, 0.086), skin);
+    palm.position.set(0, 0, -0.014); this.group.add(palm);
+
+    const specs = [
+      { x: -0.027 * this.sign, l: [0.032, 0.022, 0.017], r: 0.0078 },
+      { x: -0.009 * this.sign, l: [0.037, 0.025, 0.018], r: 0.0082 },
+      { x:  0.009 * this.sign, l: [0.034, 0.023, 0.017], r: 0.0076 },
+      { x:  0.027 * this.sign, l: [0.025, 0.018, 0.014], r: 0.0066 }
+    ];
+    for (const sp of specs) {
+      const k = new THREE.Mesh(new THREE.SphereGeometry(sp.r * 1.08, 8, 8), knuckleM);
+      k.position.set(sp.x, 0.003, -0.056); this.group.add(k);
+      const p0 = new THREE.Group(); p0.position.set(sp.x, 0.002, -0.057); this.group.add(p0);
+      let par = p0; const joints = [p0];
+      for (let i = 0; i < 3; i++) {
+        const seg = makeCapsule(sp.r * (1 - i * 0.1), sp.l[i], skin);
+        seg.rotation.x = Math.PI / 2; seg.position.z = -sp.l[i] / 2; par.add(seg);
+        if (i < 2) {
+          const np = new THREE.Group(); np.position.z = -sp.l[i]; par.add(np); par = np; joints.push(np);
+        }
+      }
+      this.fingers.push(joints);
+    }
+    const thumb = makeCapsule(0.009, 0.044, skin);
+    thumb.rotation.set(Math.PI / 2, 0, -0.55 * this.sign);
+    thumb.position.set(-0.039 * this.sign, -0.005, -0.024);
+    this.group.add(thumb);
+  }
+  updatePose(grip, trig) {
+    this.fingers.forEach((js, idx) => {
+      const c = idx === 0 ? Math.max(grip, trig) : grip;
+      js[0].rotation.x = -c * 1.05;
+      js[1].rotation.x = -c * 1.15;
+      js[2].rotation.x = -c * 0.9;
+    });
+  }
+}
+
+const leftHand = new Quest3SHand('left');
+const rightHand = new Quest3SHand('right');
+
+// 3D WEARABLE SMARTWATCH ON LEFT WRIST (Poppy Playtime GrabPack-style VR gadget!)
+const watchCv = document.createElement('canvas'); watchCv.width = 320; watchCv.height = 320;
+const watchCtx = watchCv.getContext('2d');
+const watchTex = new THREE.CanvasTexture(watchCv);
+
+const wristWatch = new THREE.Group();
+const wStrap = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0065, 10, 24), new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.72 }));
+wStrap.position.set(0, 0, 0.026); wristWatch.add(wStrap);
+const wCase = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.013, 0.052), new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.85, roughness: 0.22 }));
+wCase.position.set(0, 0.031, 0.026); wristWatch.add(wCase);
+const wCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.008, 10), new THREE.MeshStandardMaterial({ color: '#ef4444', metalness: 0.8 }));
+wCrown.rotation.z = Math.PI / 2; wCrown.position.set(0.026, 0.031, 0.02); wristWatch.add(wCrown);
+const wScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.039, 0.044), new THREE.MeshBasicMaterial({ map: watchTex }));
+wScreen.rotation.x = -Math.PI / 2; wScreen.position.set(0, 0.0382, 0.026); wristWatch.add(wScreen);
+wristWatch.visible = false;
+leftHand.group.add(wristWatch);
+
+const uvLight = new THREE.PointLight('#c084fc', 0, 12);
+uvLight.position.set(0, 0.05, 0.02);
+leftHand.group.add(uvLight);
+
+// 3D FLASHLIGHT IN RIGHT HAND
+const flashGrp = new THREE.Group();
+const fBody = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.013, 0.14, 14), new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.3 }));
+fBody.rotation.x = Math.PI / 2; fBody.position.set(0, -0.015, -0.045); flashGrp.add(fBody);
+const fLens = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.004, 14), new THREE.MeshBasicMaterial({ color: '#fef9c3' }));
+fLens.rotation.x = Math.PI / 2; fLens.position.set(0, -0.015, -0.118); flashGrp.add(fLens);
+rightHand.group.add(flashGrp);
+
+const flashlight = new THREE.SpotLight('#fff6de', 2.6, 20, Math.PI / 5.0, 0.55, 1.35);
+flashlight.position.set(0, -0.015, -0.12);
+const flashTgt = new THREE.Object3D(); flashTgt.position.set(0, -0.015, -6);
+rightHand.group.add(flashlight); rightHand.group.add(flashTgt);
+flashlight.target = flashTgt;
+
+function redrawWatch() {
+  const c = watchCtx, W = 320, H = 320;
+  const m = WATCH_MODES[G.watchMode];
+  c.fillStyle = G.stealth ? '#020608' : '#050814'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = G.stealth ? '#0f766e' : m.col; c.lineWidth = 10; c.strokeRect(7, 7, W - 14, H - 14);
+
+  c.fillStyle = '#94a3b8'; c.font = 'bold 24px monospace'; c.textAlign = 'center';
+  c.fillText(G.level === 'level2' ? '03:14  ∞' : '03:14', W / 2, 46);
+
+  if (m.id === 'bpm') {
+    c.fillStyle = G.bpm > 110 ? '#ef4444' : '#ffffff';
+    c.font = '900 84px sans-serif'; c.fillText(String(Math.round(G.bpm)), W / 2, 148);
+    c.font = 'bold 24px sans-serif';
+    c.fillText(G.bpm > 115 ? '⚠ ОНО РЯДОМ!' : 'BPM • ПУЛЬС', W / 2, 192);
+  } else if (m.id === 'uv') {
+    c.fillStyle = '#c084fc'; c.font = '900 42px sans-serif'; c.fillText('УФ-СКАН', W / 2, 134);
+    c.fillStyle = '#e9d5ff'; c.font = 'bold 22px sans-serif';
+    c.fillText(G.uvTimer > 0 ? 'СВЕТИТ...' : 'L-TRIGGER: СКАН', W / 2, 182);
+  } else if (m.id === 'radio') {
+    const f = (91.4 + G.entityAlert * 12.2).toFixed(1);
+    c.fillStyle = '#22d3ee'; c.font = 'bold 52px monospace'; c.fillText(f, W / 2, 142);
+    c.font = 'bold 22px sans-serif';
+    c.fillText(G.level === 'level2' ? '♪ ГОЛОС СНА' : (G.entityAlert > 0.35 ? '⚠ ПОМЕХИ!' : 'РАДИО MHz'), W / 2, 188);
+  } else {
+    c.fillStyle = '#2dd4bf'; c.font = '900 40px sans-serif'; c.fillText('ТИШИНА', W / 2, 134);
+    c.font = 'bold 34px sans-serif'; c.fillText(`${Math.round(G.breath)}%`, W / 2, 188);
+  }
+
+  c.fillStyle = '#cbd5e1'; c.font = 'bold 17px sans-serif';
+  c.fillText(G.objective.slice(0, 26), W / 2, 246);
+  c.fillStyle = '#64748b'; c.font = 'bold 16px monospace';
+  c.fillText('SAFT WATCH • L-X РЕЖИМ', W / 2, 286);
+  watchTex.needsUpdate = true;
+}
+redrawWatch();
+
+// ==================== 6. IN-VR 3D SPATIAL LEVEL MENU (LEFT Y BUTTON) ====================
+const vrMenuCv = document.createElement('canvas'); vrMenuCv.width = 768; vrMenuCv.height = 512;
+const vrMenuCtx = vrMenuCv.getContext('2d');
+const vrMenuTex = new THREE.CanvasTexture(vrMenuCv);
+const vrMenuMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.95, 0.64),
+  new THREE.MeshBasicMaterial({ map: vrMenuTex, transparent: true })
+);
+vrMenuMesh.visible = false;
+scene.add(vrMenuMesh);
+
+const vrMenuButtons = [
+  { y: 110, label: '🛏️  ПРОЛОГ: Спальня (03:14)', fn: () => loadPrologue() },
+  { y: 196, label: '🟨  УРОВЕНЬ 0: Backrooms (Жёлтый гул)', fn: () => loadLevel0() },
+  { y: 282, label: '🟦  УРОВЕНЬ 37: Poolrooms (Тихая вода)', fn: () => loadLevel1() },
+  { y: 368, label: '🌸  УРОВЕНЬ 94: Dreamcore (Холмы сна)', fn: () => loadLevel2() }
+];
+function drawVRMenu() {
+  const c = vrMenuCtx;
+  c.fillStyle = 'rgba(7, 10, 20, 0.94)'; c.fillRect(0, 0, 768, 512);
+  c.strokeStyle = '#a855f7'; c.lineWidth = 6; c.strokeRect(3, 3, 762, 506);
+  c.fillStyle = '#f8fafc'; c.font = '900 32px sans-serif'; c.textAlign = 'center';
+  c.fillText('DREAM CAME TO YOU — ВЫБОР УРОВНЯ', 384, 66);
+  vrMenuButtons.forEach(b => {
+    c.fillStyle = '#1e293b'; c.fillRect(64, b.y, 640, 66);
+    c.strokeStyle = '#60a5fa'; c.lineWidth = 2; c.strokeRect(64, b.y, 640, 66);
+    c.fillStyle = '#f8fafc'; c.font = 'bold 26px sans-serif'; c.fillText(b.label, 384, b.y + 42);
+  });
+  vrMenuTex.needsUpdate = true;
+}
+drawVRMenu();
+
+function toggleVRMenu() {
+  vrMenuMesh.visible = !vrMenuMesh.visible;
+  if (vrMenuMesh.visible) {
+    const fwd = new THREE.Vector3(0, 0, -1.2).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+    fwd.y = 0; fwd.normalize().multiplyScalar(1.25);
+    const camPos = camera.getWorldPosition(new THREE.Vector3());
+    vrMenuMesh.position.set(camPos.x + fwd.x, camPos.y, camPos.z + fwd.z);
+    vrMenuMesh.lookAt(camPos.x, camPos.y, camPos.z);
+  }
+  audio.tone(640, 0.06, 'triangle', 0.08);
+}
+
+// ==================== 7. HIGH-DETAIL PROCEDURAL PBR TEXTURES ====================
+function texBackroomsWall() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#b9a65e'; c.fillRect(0, 0, 512, 512);
+  // Subtle nostalgic chevron/stripe wallpaper pattern
+  c.strokeStyle = 'rgba(138, 120, 54, 0.42)'; c.lineWidth = 5;
+  for (let x = 0; x < 512; x += 32) {
+    c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 512); c.stroke();
+    for (let y = 0; y < 512; y += 64) {
+      c.beginPath(); c.moveTo(x - 10, y + 16); c.lineTo(x, y); c.lineTo(x + 10, y + 16); c.stroke();
+    }
+  }
+  // Damp water damage gradient at base + dark wood baseboard
+  const g = c.createLinearGradient(0, 340, 0, 480);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(38, 32, 16, 0.65)');
+  c.fillStyle = g; c.fillRect(0, 340, 512, 140);
+  c.fillStyle = '#4a3a22'; c.fillRect(0, 476, 512, 36);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1);
+  return t;
+}
+
+function texBackroomsCarpet() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#74673c'; c.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 6000; i++) {
+    c.fillStyle = i % 3 === 0 ? 'rgba(0,0,0,0.14)' : 'rgba(255,250,210,0.06)';
+    c.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  }
+  // Damp blotches
+  for (let i = 0; i < 8; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 30 + Math.random() * 60;
+    const g = c.createRadialGradient(x, y, 4, x, y, r);
+    g.addColorStop(0, 'rgba(32, 26, 12, 0.32)'); g.addColorStop(1, 'rgba(32,26,12,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(12, 12);
+  return t;
+}
+
+function texPoolTile() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#e6eff5'; c.fillRect(0, 0, 512, 512);
+  c.strokeStyle = '#9db2c4'; c.lineWidth = 4;
+  for (let i = 0; i <= 512; i += 42.66) {
+    c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 512); c.stroke();
+    c.beginPath(); c.moveTo(0, i); c.lineTo(512, i); c.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
+  return t;
+}
+
+function texDreamChecker() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  const s = 64;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      c.fillStyle = (x + y) % 2 === 0 ? '#fdf2f8' : '#1e1b4b';
+      c.fillRect(x * s, y * s, s, s);
+    }
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+  return t;
+}
+
+function texDreamGrass() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#479b49'; c.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 8000; i++) {
+    c.fillStyle = i % 2 === 0 ? '#3a863e' : '#65b860';
+    c.fillRect(Math.random() * 512, Math.random() * 512, 2, 7);
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(32, 32);
+  return t;
+}
+
+function texDreamSkyDome() {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#5b8def');
+  g.addColorStop(0.38, '#a5b4fc');
+  g.addColorStop(0.62, '#f5c2e7');
+  g.addColorStop(0.82, '#fde2e4');
+  g.addColorStop(1, '#c4b5fd');
+  c.fillStyle = g; c.fillRect(0, 0, 1024, 512);
+  // Soft luminous nostalgic Dreamcore clouds painted right into the sky dome
+  for (let i = 0; i < 28; i++) {
+    const cx = Math.random() * 1024, cy = 80 + Math.random() * 190, rx = 45 + Math.random() * 90;
+    const cg = c.createRadialGradient(cx, cy, 8, cx, cy, rx);
+    cg.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+    cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    c.fillStyle = cg; c.beginPath(); c.ellipse(cx, cy, rx, rx * 0.42, 0, 0, Math.PI * 2); c.fill();
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+function makeUVWallSign(text, x, y, z, rotY = 0) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#d8b4fe'; c.font = 'bold 38px monospace'; c.textAlign = 'center';
+  c.fillText(text, 256, 76);
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.03, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), mat);
+  m.position.set(x, y, z); m.rotation.y = rotY;
+  worldGroup.add(m);
+  G.uvSecrets.push(mat);
+}
+
+function makeDreamFloatingText(text, x, y, z) {
+  const cv = document.createElement('canvas'); cv.width = 768; cv.height = 160;
+  const c = cv.getContext('2d');
+  c.fillStyle = 'rgba(255, 255, 255, 0.92)'; c.font = 'italic 44px Georgia, serif'; c.textAlign = 'center';
+  c.shadowColor = 'rgba(168, 85, 247, 0.9)'; c.shadowBlur = 16;
+  c.fillText(text, 384, 96);
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 1.5),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, side: THREE.DoubleSide })
+  );
+  m.position.set(x, y, z);
+  worldGroup.add(m);
+  G.animatedProps.push({ mesh: m, type: 'float', baseY: y, phase: Math.random() * 6 });
+}
+
+// ==================== 8. WORLDS & LEVELS ====================
+function clearWorld() {
+  while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+  G.colliders = []; G.interactables = []; G.uvSecrets = [];
+  G.flickerLights = []; G.animatedProps = [];
+  G.entity = null; G.entityAlert = 0;
+  vrMenuMesh.visible = false;
+}
+
+function addBoxWall(x, y, z, w, h, d, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = true;
+  worldGroup.add(m);
+  G.colliders.push({ minX: x - w/2 - 0.35, maxX: x + w/2 + 0.35, minZ: z - d/2 - 0.35, maxZ: z + d/2 + 0.35 });
+  return m;
+}
+
+// ---------- PROLOGUE: DETAILED DARK BEDROOM (03:14) ----------
+function loadPrologue() {
+  clearWorld();
+  G.level = 'prologue';
+  G.flashlightOn = false; flashlight.intensity = 0; flashGrp.visible = false;
+  wristWatch.visible = false;
+  G.objective = 'Подойди к кровати и нажми A / Grip, чтобы лечь спать';
+  scene.background = new THREE.Color('#04060d');
+  scene.fog = new THREE.Fog('#04060d', 2.5, 13);
+  audio.setAmbience('bedroom');
+
+  vrRig.position.set(0, 0, 1.55); vrRig.rotation.y = 0;
+
+  const wallM = new THREE.MeshStandardMaterial({ color: '#1a2032', roughness: 0.92 });
+  const woodM = new THREE.MeshStandardMaterial({ color: '#2b1f18', roughness: 0.8 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), woodM); floor.rotation.x = -Math.PI/2; worldGroup.add(floor);
+  const rug = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.012, 2.0), new THREE.MeshStandardMaterial({ color: '#292538', roughness: 0.95 }));
+  rug.position.set(0, 0.006, 0.3); worldGroup.add(rug);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), wallM); ceil.rotation.x = Math.PI/2; ceil.position.y = 2.85; worldGroup.add(ceil);
+
+  addBoxWall(0, 1.425, -2.5, 6.2, 2.85, 0.2, wallM);
+  addBoxWall(0, 1.425, 2.5, 6.2, 2.85, 0.2, wallM);
+  addBoxWall(-2.9, 1.425, 0, 0.2, 2.85, 5.2, wallM);
+  addBoxWall(2.9, 1.425, 0, 0.2, 2.85, 5.2, wallM);
+
+  // Night Window with Moonlight & Animated Rain Streaks
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.4), new THREE.MeshBasicMaterial({ color: '#1b3557' }));
+  win.position.set(-2.78, 1.65, -0.35); win.rotation.y = Math.PI / 2; worldGroup.add(win);
+  const moon = new THREE.PointLight('#60a5fa', 0.7, 7); moon.position.set(-2.2, 1.8, -0.35); worldGroup.add(moon);
+  for (let i = 0; i < 14; i++) {
+    const drop = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.14, 0.008), new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.45 }));
+    drop.position.set(-2.76, 1.1 + Math.random() * 1.1, -1.1 + Math.random() * 1.5);
+    worldGroup.add(drop);
+    G.animatedProps.push({ mesh: drop, type: 'rain' });
+  }
+
+  // Detailed Bed (Frame + Mattress + Blanket + Pillow)
+  const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 2.3), woodM); bedFrame.position.set(0, 0.15, -1.2); worldGroup.add(bedFrame);
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.22, 2.18), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.92 }));
+  mattress.position.set(0, 0.41, -1.2); worldGroup.add(mattress);
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 1.55), new THREE.MeshStandardMaterial({ color: '#312e81', roughness: 0.95 }));
+  blanket.position.set(0, 0.54, -0.88); worldGroup.add(blanket);
+  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.15, 0.44), new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.95 }));
+  pillow.position.set(0, 0.58, -1.98); worldGroup.add(pillow);
+
+  // Nightstand + Glowing 03:14 Digital Clock + Warm Lamp
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.58, 0.48), woodM); stand.position.set(1.3, 0.29, -1.95); worldGroup.add(stand);
+  const cCv = document.createElement('canvas'); cCv.width = 256; cCv.height = 128;
+  const cc = cCv.getContext('2d'); cc.fillStyle = '#09090b'; cc.fillRect(0,0,256,128);
+  cc.fillStyle = '#ef4444'; cc.font = 'bold 72px monospace'; cc.textAlign = 'center'; cc.fillText('03:14', 128, 88);
+  const clk = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.09), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cCv) }));
+  clk.position.set(1.25, 0.64, -1.9); worldGroup.add(clk);
+  const warmL = new THREE.PointLight('#fb923c', 0.48, 5); warmL.position.set(1.35, 1.0, -1.9); worldGroup.add(warmL);
+  worldGroup.add(new THREE.AmbientLight('#1e293b', 0.42));
+
+  // Wardrobe in dark corner slightly ajar
+  const ward = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.6), woodM); ward.position.set(2.15, 1.1, 0.8); worldGroup.add(ward);
+
+  G.interactables.push({
+    pos: new THREE.Vector3(0, 0.6, -1.0), radius: 2.4,
+    label: 'Нажми A / Grip — Лечь спать (03:14)',
+    action: () => playSleepAndVRIntro()
+  });
+
+  showVRWhisper('03:14. За окном дождь. Подойди к кровати и нажми A, чтобы лечь спать...', 6);
+}
+
+function playSleepAndVRIntro() {
+  if (G.inTransition) return;
+  G.inTransition = true;
+  audio.dreadChord();
+  showVRWhisper('Глаза закрываются... сон приходит за тобой.', 2.2);
+  G.eyelidTarget = 1; // close VR eyelids!
+
+  setTimeout(() => { drawVRTitle('SAFT PRESENTS'); G.titleTargetOpacity = 1; }, 1900);
+  setTimeout(() => { G.titleTargetOpacity = 0; }, 3900);
+  setTimeout(() => { drawVRTitle('BYSAFUL'); G.titleTargetOpacity = 1; }, 4800);
+  setTimeout(() => { G.titleTargetOpacity = 0; }, 6500);
+  setTimeout(() => {
+    audio.dreadChord();
+    drawVRTitle('DREAM CAME TO YOU', 'УРОВЕНЬ 0 • ЖЁЛТЫЙ ГУЛ');
+    G.titleTargetOpacity = 1;
+  }, 7400);
+  setTimeout(() => {
+    G.titleTargetOpacity = 0;
+    loadLevel0();
+    setTimeout(() => {
+      G.eyelidTarget = 0; // open VR eyelids inside Backrooms!
+      G.inTransition = false;
+      showVRWhisper('Ты открыл глаза... Бесконечный жёлтый гул. Возьми смарт-часы со стола впереди.', 5.5);
+    }, 900);
+  }, 10300);
+}
+
+// ---------- LEVEL 0: BACKROOMS (YELLOW HUM + SMARTWATCH + THE LISTENER) ----------
+function loadLevel0() {
+  clearWorld();
+  G.level = 'level0'; G.relics = 0;
+  G.flashlightOn = true; flashlight.intensity = 2.6; flashGrp.visible = true;
+  wristWatch.visible = G.hasWatch;
+  G.objective = G.hasWatch ? 'Найди 3 якоря сна (0/3)' : 'Возьми смарт-часы со стола';
+
+  scene.background = new THREE.Color('#0a0905');
+  scene.fog = new THREE.Fog('#0a0905', 2.4, 17);
+  audio.setAmbience('backrooms');
+
+  vrRig.position.set(0, 0, 9.2); vrRig.rotation.y = 0;
+
+  const wallM = new THREE.MeshStandardMaterial({ map: texBackroomsWall(), roughness: 0.92 });
+  const floorM = new THREE.MeshStandardMaterial({ map: texBackroomsCarpet(), roughness: 0.96 });
+  const ceilM = new THREE.MeshStandardMaterial({ color: '#4d462e', roughness: 0.95 });
+
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), floorM); fl.rotation.x = -Math.PI/2; fl.receiveShadow = true; worldGroup.add(fl);
+  const cl = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), ceilM); cl.rotation.x = Math.PI/2; cl.position.y = 3.2; worldGroup.add(cl);
+  worldGroup.add(new THREE.AmbientLight('#4a4224', 0.34));
+
+  addBoxWall(0, 1.6, -13, 28, 3.2, 0.4, wallM);
+  addBoxWall(0, 1.6, 13, 28, 3.2, 0.4, wallM);
+  addBoxWall(-13, 1.6, 0, 0.4, 3.2, 26, wallM);
+  addBoxWall(13, 1.6, 0, 0.4, 3.2, 26, wallM);
+
+  const maze = [
+    [-4.2, 4.5, 0.45, 7.5], [4.2, 4.5, 0.45, 7.5],
+    [-8.5, 0, 7.5, 0.45],   [8.5, 0, 7.5, 0.45],
+    [-4.2, -6.5, 0.45, 7.5],[4.2, -6.5, 0.45, 7.5],
+    [0, -2.2, 3.6, 0.45],
+    [-8.5, -7, 1.4, 1.4],   [8.5, -7, 1.4, 1.4],
+    [-8.5, 7, 1.4, 1.4],    [8.5, 7, 1.4, 1.4]
+  ];
+  maze.forEach(([x, z, w, d]) => addBoxWall(x, 1.6, z, w, 3.2, d, wallM));
+
+  [[-6, 7], [0, 6], [6, 7], [-6, -2], [6, -2], [0, -9]].forEach(([lx, lz], i) => {
+    const pan = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.06, 0.5), new THREE.MeshBasicMaterial({ color: '#fef9c3' }));
+    pan.position.set(lx, 3.16, lz); worldGroup.add(pan);
+    const pt = new THREE.PointLight('#fef08a', i % 2 === 0 ? 0.65 : 0.36, 10);
+    pt.position.set(lx, 2.9, lz); worldGroup.add(pt);
+    G.flickerLights.push({ light: pt, base: pt.intensity });
+  });
+
+  makeUVWallSign('ГАСИ ФОНАРЬ КОГДА ОНО РЯДОМ', 0, 1.65, -1.94, 0);
+  makeUVWallSign('ВЫХОД В БАССЕЙН НА СЕВЕРЕ', 0, 1.65, -2.46, Math.PI);
+
+  // Smartwatch Pickup
+  if (!G.hasWatch) {
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.78, 0.65), new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 }));
+    desk.position.set(0, 0.39, 5.2); worldGroup.add(desk);
+    const wBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.16), new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 0.8 }));
+    wBox.position.set(0, 0.84, 5.2); worldGroup.add(wBox);
+    const wPt = new THREE.PointLight('#38bdf8', 0.9, 3.8); wPt.position.set(0, 1.05, 5.2); worldGroup.add(wPt);
+
+    G.interactables.push({
+      pos: new THREE.Vector3(0, 0.84, 5.2), radius: 2.3, mesh: wBox,
+      label: 'Нажми A — Надеть смарт-часы на запястье',
+      action: (it) => {
+        G.hasWatch = true; wristWatch.visible = true; it.done = true;
+        worldGroup.remove(wBox); worldGroup.remove(wPt);
+        audio.tone(660, 0.18); setTimeout(() => audio.tone(880, 0.28), 110);
+        G.objective = 'Якоря сна: 0/3';
+        redrawWatch();
+        showVRWhisper('Смарт-часы на левом запястье! Подними руку к глазам. L-X: режим, L-Trigger: скан.', 5.5);
+      }
+    });
+  }
+
+  // 3 Relics
+  [
+    { pos: [-10.2, 0.95, 9.2], name: 'VHS-кассета' },
+    { pos: [10.2, 0.95, 3.0],  name: 'Ключ 0314' },
+    { pos: [-10.0, 0.95, -10.0], name: 'Фото без лиц' }
+  ].forEach(rc => {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#d97706', emissiveIntensity: 0.65 }));
+    m.position.set(...rc.pos); worldGroup.add(m);
+    G.interactables.push({
+      pos: new THREE.Vector3(...rc.pos), radius: 2.3, mesh: m,
+      label: `Нажми A — Забрать: ${rc.name}`,
+      action: (it) => {
+        G.relics++; it.done = true; worldGroup.remove(m);
+        audio.tone(523, 0.22); setTimeout(() => audio.tone(784, 0.3), 110);
+        G.objective = G.relics >= 3 ? 'Иди в дверь на севере!' : `Якоря сна: ${G.relics}/3`;
+        redrawWatch();
+        showVRWhisper(G.relics >= 3 ? 'Тяжёлая дверь на севере открылась!' : `Найден якорь (${G.relics}/3). Кто-то идёт по коридору...`, 4.5);
+      }
+    });
+  });
+
+  // Exit Door to Poolrooms (Level 37)
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 0.16), new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.6 }));
+  door.position.set(0, 1.25, -12.7); worldGroup.add(door);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.22, 0.08), new THREE.MeshBasicMaterial({ color: '#22c55e' }));
+  sign.position.set(0, 2.72, -12.68); worldGroup.add(sign);
+  G.interactables.push({
+    pos: new THREE.Vector3(0, 1.25, -12.4), radius: 2.5,
+    label: 'Нажми A — Открыть дверь в Уровень 37 (Poolrooms)',
+    action: () => {
+      if (G.relics < 3) { audio.tone(150, 0.25, 'sawtooth'); showVRWhisper(`Дверь заперта. Нужно ещё ${3 - G.relics} якоря.`); }
+      else loadLevel1();
+    }
+  });
+
+  // The Listener Entity (cannot be stunned — stealth & turning off light!)
+  const ent = new THREE.Group();
+  const blk = new THREE.MeshStandardMaterial({ color: '#030306', roughness: 0.95 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 1.8, 10), blk); body.position.y = 1.28; ent.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), blk); head.scale.set(0.85, 1.4, 0.9); head.position.y = 2.36; ent.add(head);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  eye.position.set(0, 2.38, 0.19); ent.add(eye);
+  const el = new THREE.PointLight('#ef4444', 0.85, 5); el.position.set(0, 2.35, 0.28); ent.add(el);
+  ent.position.set(9.2, 0, -9.2); worldGroup.add(ent);
+  G.entity = {
+    mesh: ent, speed: 1.5, wpIdx: 0,
+    waypoints: [new THREE.Vector3(9.2,0,-9.2), new THREE.Vector3(-9.2,0,-9.2), new THREE.Vector3(-9.2,0,2.8), new THREE.Vector3(9.2,0,2.8)]
+  };
+  redrawWatch();
+}
+
+// ---------- LEVEL 37: POOLROOMS ("SUBLIMITY" — ARCHES, GLOSSY TILES, SUNKEN STEPS) ----------
+function loadLevel1() {
+  clearWorld();
+  G.level = 'level1'; G.poolValve = false; G.hasWatch = true; wristWatch.visible = true;
+  G.flashlightOn = true; flashlight.intensity = 2.2; flashGrp.visible = true;
+  G.objective = 'Найди резонансный щиток в воде';
+
+  scene.background = new THREE.Color('#0c2230');
+  scene.fog = new THREE.Fog('#0c2230', 3, 21);
+  audio.setAmbience('poolrooms');
+
+  vrRig.position.set(0, 0, 10.5); vrRig.rotation.y = 0;
+
+  const tileM = new THREE.MeshStandardMaterial({ map: texPoolTile(), roughness: 0.22, metalness: 0.1 });
+  const waterM = new THREE.MeshStandardMaterial({ color: '#06b6d4', transparent: true, opacity: 0.56, roughness: 0.1, metalness: 0.22 });
+
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), tileM); fl.rotation.x = -Math.PI/2; worldGroup.add(fl);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), waterM); water.rotation.x = -Math.PI/2; water.position.y = 0.22; worldGroup.add(water);
+  const cl = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), tileM); cl.rotation.x = Math.PI/2; cl.position.y = 4.4; worldGroup.add(cl);
+
+  worldGroup.add(new THREE.AmbientLight('#7dd3fc', 0.45));
+  // Irregular Poolrooms skylight shafts
+  [[0, 6], [-6, -2], [6, -6]].forEach(([sx, sz]) => {
+    const shaft = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ color: '#e0f2fe', side: THREE.DoubleSide }));
+    shaft.rotation.x = Math.PI / 2; shaft.position.set(sx, 4.38, sz); worldGroup.add(shaft);
+    const sl = new THREE.PointLight('#bae6fd', 1.25, 14); sl.position.set(sx, 4.0, sz); worldGroup.add(sl);
+  });
+
+  addBoxWall(0, 2.2, -12, 25, 4.4, 0.5, tileM);
+  addBoxWall(0, 2.2, 12, 25, 4.4, 0.5, tileM);
+  addBoxWall(-12, 2.2, 0, 0.5, 4.4, 24, tileM);
+  addBoxWall(12, 2.2, 0, 0.5, 4.4, 24, tileM);
+
+  // Iconic Level 37 Overcrowded Tiled Pillars + Arched Beams + Sunken Staircase
+  [[-4.5, 5], [4.5, 5], [-4.5, 0], [4.5, 0], [-4.5, -5], [4.5, -5], [0, 1]].forEach(([px, pz]) => {
+    addBoxWall(px, 2.2, pz, 1.5, 4.4, 1.5, tileM);
+  });
+  // Overhead tiled archway lintels
+  [-5, 0, 5].forEach(az => {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.9, 0.9), tileM);
+    beam.position.set(0, 3.95, az); worldGroup.add(beam);
+  });
+  // Senseless Poolrooms staircase descending straight into the water
+  for (let s = 0; s < 5; s++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 0.45), tileM);
+    step.position.set(7.5, 0.85 - s * 0.18, 2 + s * 0.45); worldGroup.add(step);
+  }
+
+  makeUVWallSign('ВОДА ЭХОМ ВЫДАЁТ ШАГИ', 0, 1.8, 1.82, 0);
+
+  // Resonance Switch
+  const sw = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.2), new THREE.MeshStandardMaterial({ color: '#22d3ee', emissive: '#0891b2', emissiveIntensity: 0.8 }));
+  sw.position.set(-9.5, 1.45, -8.5); worldGroup.add(sw);
+  G.interactables.push({
+    pos: new THREE.Vector3(-9.5, 1.45, -8.5), radius: 2.5,
+    label: 'Нажми A — Активировать резонанс (Проход в Dreamcore)',
+    action: (it) => {
+      G.poolValve = true; it.done = true; sw.material.color.set('#4ade80');
+      audio.tone(587, 0.45);
+      G.objective = 'Выйди в розовый свет на севере';
+      redrawWatch();
+      showVRWhisper('Вода замерла... На севере открылся проход в бесконечный сон.', 5);
+    }
+  });
+
+  // Glowing Pastel Portal to Level 94 (Dreamcore Hills!)
+  const portal = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.3), new THREE.MeshBasicMaterial({ color: '#fce7f3', side: THREE.DoubleSide }));
+  portal.position.set(0, 1.65, -11.7); worldGroup.add(portal);
+  const pL = new THREE.PointLight('#f9a8d4', 1.6, 9); pL.position.set(0, 1.8, -11); worldGroup.add(pL);
+  G.interactables.push({
+    pos: new THREE.Vector3(0, 1.65, -11.3), radius: 2.6,
+    label: 'Нажми A — Шагнуть в Уровень 94 (Dreamcore)',
+    action: () => {
+      if (!G.poolValve) { showVRWhisper('Проход закрыт рябью. Найди голубой щиток в дальнем левом углу.'); return; }
+      loadLevel2();
+    }
+  });
+
+  // Poolrooms Shadow Stalker
+  const ent = new THREE.Group();
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.3, 10), new THREE.MeshStandardMaterial({ color: '#020617', roughness: 0.9 }));
+  cone.position.y = 1.15; ent.add(cone);
+  const ey = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+  ey.position.set(0, 2.05, 0.2); ent.add(ey);
+  ent.position.set(8.5, 0, -7.5); worldGroup.add(ent);
+  G.entity = {
+    mesh: ent, speed: 1.25, wpIdx: 0,
+    waypoints: [new THREE.Vector3(8.5,0,-7.5), new THREE.Vector3(8.5,0,7.5), new THREE.Vector3(-8.5,0,7.5), new THREE.Vector3(-8.5,0,-3.5)]
+  };
+  redrawWatch();
+  showVRWhisper('Уровень 37: Тихая вода. Кафель идеально чистый... но ты здесь не один.', 5);
+}
+
+// ---------- LEVEL 94: TRUE DREAMCORE ("MOTION" — ROLLING HILLS, PASTEL HOUSES, FLOATING CASTLE, CHECKERED PATIO, OUTDOOR ROOMS, ZERO MONSTERS) ----------
+function dreamHillY(x, z) {
+  // Smooth rolling iconic Dreamcore / Level 94 hills (flat near spawn & checkered patio)
+  const flatDist = Math.hypot(x, z - 8);
+  const blend = Math.min(1, Math.max(0, (flatDist - 6) / 10));
+  return blend * (Math.sin(x * 0.08) * Math.cos(z * 0.075) * 2.6 + Math.sin(x * 0.035 + z * 0.04) * 1.8);
+}
+
+function buildDreamcoreHouse(x, z, wallHex, roofHex, rotY = 0) {
+  const g = new THREE.Group();
+  const y = dreamHillY(x, z);
+  const wM = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.88 });
+  const rM = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.85 });
+  const winM = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.0, 5.2), wM);
+  base.position.y = 2.0; g.add(base);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.6, 4), rM);
+  roof.position.y = 5.3; roof.rotation.y = Math.PI / 4; g.add(roof);
+  // Eerie glowing windows with NO entrance door (classic Dreamcore uncanny architecture!)
+  [-1.25, 1.25].forEach(wx => {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.1), winM);
+    win.position.set(wx, 2.4, 2.62); g.add(win);
+  });
+  // White picket fence around toy-like house
+  const fenceM = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
+  for (let i = -3.4; i <= 3.4; i += 0.65) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.08), fenceM);
+    p.position.set(i, 0.42, 3.8); g.add(p);
+  }
+  g.position.set(x, y - 0.4, z); g.rotation.y = rotY;
+  worldGroup.add(g);
+}
+
+function loadLevel2() {
+  clearWorld();
+  G.level = 'level2'; G.hasWatch = true; wristWatch.visible = true;
+  G.flashlightOn = false; flashlight.intensity = 0; flashGrp.visible = false;
+  G.bpm = 62;
+  G.objective = '03:14 • Найди дверь в небе или останься';
+
+  // Iconic Pastel Dreamcore Sky Dome + Dreamy Soft Fog
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(110, 32, 20),
+    new THREE.MeshBasicMaterial({ map: texDreamSkyDome(), side: THREE.BackSide })
+  );
+  worldGroup.add(skyDome);
+  scene.background = new THREE.Color('#d8b4fe');
+  scene.fog = new THREE.FogExp2('#e9d5ff', 0.014);
+  audio.setAmbience('dreamcore');
+
+  vrRig.position.set(0, 0, 14); vrRig.rotation.y = 0;
+
+  worldGroup.add(new THREE.HemisphereLight('#fce7f3', '#166534', 1.2));
+  const sun = new THREE.DirectionalLight('#fff7ed', 0.95);
+  sun.position.set(16, 26, -24); worldGroup.add(sun);
+
+  // REAL UNDULATING 3D DREAMCORE ROLLING GREEN HILLS!
+  const hillGeo = new THREE.PlaneGeometry(180, 180, 56, 56);
+  hillGeo.rotateX(-Math.PI / 2);
+  const pos = hillGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setY(i, dreamHillY(pos.getX(i), pos.getZ(i)));
+  }
+  hillGeo.computeVertexNormals();
+  const hills = new THREE.Mesh(hillGeo, new THREE.MeshStandardMaterial({ map: texDreamGrass(), roughness: 0.95 }));
+  worldGroup.add(hills);
+
+  // Iconic Dreamcore Checkered Patio in the Center of the Meadow
+  const patio = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 0.08, 9),
+    new THREE.MeshStandardMaterial({ map: texDreamChecker(), roughness: 0.45 })
+  );
+  patio.position.set(0, 0.04, 6); worldGroup.add(patio);
+
+  // Surreal Floating Castle on a Transparent Mountain in the Sky (Iconic Level 94!)
+  const castleGrp = new THREE.Group();
+  const crystal = new THREE.Mesh(
+    new THREE.ConeGeometry(7.5, 11, 6),
+    new THREE.MeshPhysicalMaterial({ color: '#bae6fd', transparent: true, opacity: 0.45, roughness: 0.15 })
+  );
+  crystal.rotation.x = Math.PI; crystal.position.y = -5.5; castleGrp.add(crystal);
+  const keepM = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
+  const spireM = new THREE.MeshStandardMaterial({ color: '#c084fc', roughness: 0.6 });
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(7, 5, 7), keepM); keep.position.y = 2.5; castleGrp.add(keep);
+  [[-3.2, -3.2], [3.2, -3.2], [-3.2, 3.2], [3.2, 3.2]].forEach(([tx, tz]) => {
+    const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 8, 12), keepM); tw.position.set(tx, 4, tz); castleGrp.add(tw);
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.2, 12), spireM); sp.position.set(tx, 9.6, tz); castleGrp.add(sp);
+  });
+  castleGrp.position.set(0, 26, -42);
+  worldGroup.add(castleGrp);
+  G.animatedProps.push({ mesh: castleGrp, type: 'float', baseY: 26, phase: 0 });
+
+  // Giant Motionless Watching Sun-Eye in the Pastel Sky
+  const eyeGrp = new THREE.Group();
+  eyeGrp.add(new THREE.Mesh(new THREE.SphereGeometry(3.8, 24, 24), new THREE.MeshBasicMaterial({ color: '#fef9c3' })));
+  const iris = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 16), new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+  iris.position.z = 2.8; eyeGrp.add(iris);
+  const pup = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 14), new THREE.MeshBasicMaterial({ color: '#090d16' }));
+  pup.position.z = 3.65; eyeGrp.add(pup);
+  eyeGrp.position.set(22, 22, -48); eyeGrp.lookAt(0, 2, 14);
+  worldGroup.add(eyeGrp);
+
+  // Toy-like Pastel Suburban Houses scattered across the rolling hills
+  buildDreamcoreHouse(-16, -6, '#fef3c7', '#ef4444', 0.45);
+  buildDreamcoreHouse(18, -10, '#e0f2fe', '#3b82f6', -0.5);
+  buildDreamcoreHouse(-24, -24, '#fce7f3', '#ec4899', 0.2);
+  buildDreamcoreHouse(26, -26, '#dcfce7', '#16a34a', -0.3);
+
+  // Level 94 Water Tower & Music Siren Pole
+  const poleM = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.55 });
+  const sirenPole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 8.5, 10), poleM);
+  sirenPole.position.set(-10, 4.25, 3); worldGroup.add(sirenPole);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 10), poleM);
+  horn.rotation.z = -Math.PI / 2; horn.position.set(-9.5, 8.2, 3); worldGroup.add(horn);
+
+  // Iconic Dreamcore Outdoor Furniture Room (One wall + Bed + Lamp in the middle of grass!)
+  const roomG = new THREE.Group();
+  const rWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 0.18), new THREE.MeshStandardMaterial({ color: '#fbcfe8', roughness: 0.9 }));
+  rWall.position.y = 1.4; roomG.add(rWall);
+  const rBed = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 2.0), new THREE.MeshStandardMaterial({ color: '#e2e8f0' }));
+  rBed.position.set(0, 0.25, 1.1); roomG.add(rBed);
+  roomG.position.set(-9, dreamHillY(-9, -4), -4); roomG.rotation.y = 0.5;
+  worldGroup.add(roomG);
+
+  // Liminal Childhood Playground (Swingset + Slide, zero wind)
+  const swG = new THREE.Group();
+  const swP1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4), poleM); swP1.position.set(-1.5, 1.7, 0); swG.add(swP1);
+  const swP2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4), poleM); swP2.position.set(1.5, 1.7, 0); swG.add(swP2);
+  const swTop = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2), poleM); swTop.rotation.z = Math.PI/2; swTop.position.set(0, 3.35, 0); swG.add(swTop);
+  const seatPivot = new THREE.Group(); seatPivot.position.set(0, 3.35, 0);
+  const rope1 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.4), poleM); rope1.position.set(-0.35, -1.2, 0); seatPivot.add(rope1);
+  const rope2 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.4), poleM); rope2.position.set(0.35, -1.2, 0); seatPivot.add(rope2);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: '#ef4444' })); seat.position.set(0, -2.4, 0); seatPivot.add(seat);
+  swG.add(seatPivot);
+  swG.position.set(10, dreamHillY(10, 4), 4); swG.rotation.y = -0.4;
+  worldGroup.add(swG);
+  G.animatedProps.push({ mesh: seatPivot, type: 'swing' });
+
+  // Floating Staircase Leading Up to the Lone Awakening Door in the Sky!
+  const stairM = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.65 });
+  for (let s = 0; s < 10; s++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.16, 0.55), stairM);
+    st.position.set(0, 0.25 + s * 0.28, -4 - s * 0.65);
+    worldGroup.add(st);
+  }
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 0.12), stairM);
+  doorFrame.position.set(0, 4.15, -10.7); worldGroup.add(doorFrame);
+  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.42, 0.14), new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.85 }));
+  doorLeaf.position.set(0, 4.12, -10.68); worldGroup.add(doorLeaf);
+
+  // Floating Surreal Dreamcore Texts
+  makeDreamFloatingText('you have been here before', -8, 6.2, -12);
+  makeDreamFloatingText('03:14  •  don’t wake up', 9, 7.0, -16);
+  makeDreamFloatingText('ты здесь совсем один', 0, 8.8, -22);
+
+  // Old CRT TV on the Checkered Patio (Ending 2: Eternal Dream)
+  const tv = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.75, 0.7), new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.6 }));
+  tv.position.set(3.2, 0.45, 5.2); worldGroup.add(tv);
+  const tvS = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.54), new THREE.MeshBasicMaterial({ color: '#f472b6' }));
+  tvS.position.set(3.2, 0.48, 5.56); worldGroup.add(tvS);
+
+  G.interactables.push({
+    pos: new THREE.Vector3(3.2, 0.5, 5.2), radius: 2.6,
+    label: 'Нажми A — Сесть у телевизора (Остаться во сне)',
+    action: () => playVREnding('dream')
+  });
+  G.interactables.push({
+    pos: new THREE.Vector3(0, 0.5, -4.0), radius: 3.2,
+    label: 'Нажми A — Подняться к одинокой двери (Проснуться 03:15)',
+    action: () => playVREnding('awake')
+  });
+
+  redrawWatch();
+  showVRWhisper('Уровень 94: Поле вечного сна. Никто не гонится. Только тишина, качели и 03:14...', 6.5);
+}
+
+function playVREnding(type) {
+  if (G.inTransition) return;
+  G.inTransition = true;
+  audio.dreadChord();
+  G.eyelidTarget = 1;
+  setTimeout(() => {
+    if (type === 'awake') {
+      drawVRTitle('ПРОБУЖДЕНИЕ • 03:15', 'НО СЛЕД ОТ ЧАСОВ ОСТАЛСЯ НА ЗАПЯСТЬЕ');
+    } else {
+      drawVRTitle('ВЕЧНЫЙ СОН • 03:14', 'ТЫ ОСТАЛСЯ НА ЗЕЛЁНЫХ ХОЛМАХ');
+    }
+    G.titleTargetOpacity = 1;
+  }, 1800);
+  setTimeout(() => {
+    G.titleTargetOpacity = 0;
+    G.hasWatch = false;
+    loadPrologue();
+    setTimeout(() => { G.eyelidTarget = 0; G.inTransition = false; }, 800);
+  }, 6200);
+}
+
+// ==================== 9. WEBXR CONTROLLERS & ACTIONS ====================
+const xrCtrls = [], xrGrips = [];
+const raycaster = new THREE.Raycaster(), tmpMat = new THREE.Matrix4();
+
+function pulseHaptics(intensity = 0.6, ms = 55) {
+  const sess = renderer.xr.getSession();
+  if (!sess) return;
+  for (const src of sess.inputSources) {
+    const h = src.gamepad?.hapticActuators?.[0];
+    if (h && h.pulse) h.pulse(intensity, ms);
+  }
+}
+
+function tryInteract() {
+  const p = vrRig.position;
+  for (const it of G.interactables) {
+    if (it.done) continue;
+    if (Math.hypot(p.x - it.pos.x, p.z - it.pos.z) <= it.radius) {
+      it.action(it);
+      return true;
+    }
+  }
+  return false;
+}
+
+function cycleWatchMode() {
+  if (!G.hasWatch) { showVRWhisper('Сначала найди смарт-часы на Уровне 0!'); return; }
+  G.watchMode = (G.watchMode + 1) % WATCH_MODES.length;
+  audio.tone(740, 0.06, 'triangle', 0.08);
+  redrawWatch();
+}
+
+function activateWatch() {
+  if (!G.hasWatch) { showVRWhisper('Сначала найди смарт-часы!'); return; }
+  const m = WATCH_MODES[G.watchMode].id;
+  if (m === 'uv') {
+    G.uvTimer = 3.4; audio.uvPulse(); pulseHaptics(0.5, 70);
+    if (G.entity) G.entityAlert = Math.min(1, G.entityAlert + 0.55);
+    showVRWhisper('🟣 УФ-вспышка часов! Осторожно — свет слышен в темноте.', 3);
+  } else if (m === 'radio') {
+    audio.radioStatic();
+    showVRWhisper(G.level === 'level2' ? '📻 «...не просыпайся... здесь тихо... 03:14...»' : (G.entityAlert > 0.35 ? '📻 *помехи* «...оно близко, выключи свет!...»' : '📻 «...двери ведут на холмы...»'), 4);
+  } else if (m === 'stealth') {
+    G.stealth = !G.stealth;
+    if (G.stealth && G.flashlightOn) { G.flashlightOn = false; flashlight.intensity = 0; }
+    showVRWhisper(G.stealth ? '🤫 Режим Тишины включён — замри в тени.' : 'Режим Тишины выключен.', 2.5);
+  } else {
+    showVRWhisper(`❤️ Пульс: ${Math.round(G.bpm)} BPM`, 2.2);
+  }
+  redrawWatch();
+}
+
+function setupXR() {
+  for (let i = 0; i < 2; i++) {
+    const ctrl = renderer.xr.getController(i);
+    const grip = renderer.xr.getControllerGrip(i);
+
+    const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-2.4)]);
+    const ray = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: '#c084fc', transparent: true, opacity: 0.65 }));
+    ray.visible = false; ctrl.add(ray); ctrl.userData.ray = ray;
+
+    ctrl.addEventListener('connected', (ev) => {
+      const side = ev.data?.handedness || (i === 0 ? 'left' : 'right');
+      ctrl.userData.side = side;
+      const h = side === 'left' ? leftHand : rightHand;
+      grip.add(h.group);
+      h.group.position.set(0, -0.014, 0.025);
+      h.group.rotation.set(-0.32, 0, 0);
+    });
+
+    ctrl.addEventListener('selectstart', () => {
+      audio.init();
+      if (vrMenuMesh.visible) {
+        tmpMat.identity().extractRotation(ctrl.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpMat);
+        const hits = raycaster.intersectObject(vrMenuMesh);
+        if (hits.length > 0 && hits[0].uv) {
+          const uy = (1 - hits[0].uv.y) * 512;
+          for (const b of vrMenuButtons) {
+            if (uy >= b.y && uy <= b.y + 66) { b.fn(); return; }
+          }
+        }
+      }
+      if (ctrl.userData.side === 'right') {
+        if (G.level !== 'prologue' && G.level !== 'level2') {
+          G.flashlightOn = !G.flashlightOn;
+          flashlight.intensity = G.flashlightOn ? 2.6 : 0;
+          audio.tone(G.flashlightOn ? 880 : 420, 0.05, 'square', 0.06);
+        }
+      } else {
+        activateWatch();
+      }
+    });
+
+    ctrl.addEventListener('squeezestart', () => { tryInteract(); });
+
+    vrRig.add(ctrl); vrRig.add(grip);
+    xrCtrls.push(ctrl); xrGrips.push(grip);
+  }
+}
+setupXR();
+
+function moveVR(ix, iz, dt) {
+  if (Math.abs(ix) < 0.12 && Math.abs(iz) < 0.12) return;
+  const spd = G.stealth ? 1.35 : (G.level === 'level2' ? 3.4 : 2.55);
+  const headQuat = camera.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(headQuat); right.y = 0; right.normalize();
+
+  const nx = vrRig.position.x + (right.x * ix - fwd.x * iz) * spd * dt;
+  const nz = vrRig.position.z + (right.z * ix - fwd.z * iz) * spd * dt;
+
+  let hx = false, hz = false;
+  for (const c of G.colliders) {
+    if (nx > c.minX && nx < c.maxX && vrRig.position.z > c.minZ && vrRig.position.z < c.maxZ) hx = true;
+    if (vrRig.position.x > c.minX && vrRig.position.x < c.maxX && nz > c.minZ && nz < c.maxZ) hz = true;
+  }
+  const distMoved = (!hx ? Math.abs(nx - vrRig.position.x) : 0) + (!hz ? Math.abs(nz - vrRig.position.z) : 0);
+  if (!hx) vrRig.position.x = nx;
+  if (!hz) vrRig.position.z = nz;
+
+  if (G.level === 'level2') {
+    vrRig.position.y = dreamHillY(vrRig.position.x, vrRig.position.z);
+  } else {
+    vrRig.position.y = 0;
+  }
+
+  G.stepDist += distMoved;
+  if (G.stepDist > 1.1) {
+    G.stepDist = 0;
+    audio.footstep(G.level === 'level1', G.stealth);
+    if (G.level === 'level1' && !G.stealth && G.entity) G.entityAlert = Math.min(1, G.entityAlert + 0.15);
+  }
+}
+
+let gpPrev = {};
+function pollQuestControllers(dt) {
+  const sess = renderer.xr.getSession();
+  xrCtrls.forEach(c => { if (c.userData.ray) c.userData.ray.visible = vrMenuMesh.visible; });
+  if (!sess) return;
+
+  for (const src of sess.inputSources) {
+    if (!src.gamepad || !src.handedness) continue;
+    const gp = src.gamepad, side = src.handedness;
+    const h = side === 'left' ? leftHand : rightHand;
+    h.updatePose(gp.buttons[1]?.value || 0, gp.buttons[0]?.value || 0);
+
+    const edge = (k, v) => { const f = v && !gpPrev[k]; gpPrev[k] = v; return f; };
+    if (side === 'left') {
+      if (gp.axes.length >= 4 && !G.inTransition) moveVR(gp.axes[2], gp.axes[3], dt);
+      if (edge('lx', gp.buttons[4]?.pressed)) cycleWatchMode();
+      if (edge('ly', gp.buttons[5]?.pressed)) toggleVRMenu();
+    } else {
+      if (gp.axes.length >= 4 && Math.abs(gp.axes[2]) > 0.22) vrRig.rotation.y -= gp.axes[2] * 1.9 * dt;
+      if (edge('ra', gp.buttons[4]?.pressed)) tryInteract();
+      if (edge('rb', gp.buttons[5]?.pressed)) toggleVRMenu();
+    }
+  }
+}
+
+// ==================== 10. LAUNCH UI & MAIN VR LOOP ====================
+document.getElementById('enter-vr-btn').addEventListener('click', async () => {
+  const st = document.getElementById('vr-status');
+  audio.init();
+  if (!navigator.xr) {
+    st.textContent = 'WebXR недоступен в этом браузере. Открой этот HTML по HTTPS в браузере Meta Quest 3S.';
+    return;
+  }
+  try {
+    const ok = await navigator.xr.isSessionSupported('immersive-vr');
+    if (!ok) {
+      st.textContent = 'Режим immersive-vr недоступен на текущем устройстве (нужен Meta Quest 3S).';
+      return;
+    }
+    const sess = await navigator.xr.requestSession('immersive-vr', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['bounded-floor', 'hand-tracking']
+    });
+    await renderer.xr.setSession(sess);
+    document.getElementById('vr-launch').classList.add('hidden');
+    loadPrologue();
+  } catch (err) {
+    st.textContent = err.message;
+  }
+});
+
+document.getElementById('toggle-audio-btn').addEventListener('click', (e) => {
+  audio.enabled = !audio.enabled;
+  if (!audio.enabled) audio.stopAll();
+  e.currentTarget.textContent = audio.enabled ? '🔊 Звук и эмбиент: ВКЛ' : '🔇 Звук и эмбиент: ВЫКЛ';
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Render Loop (72–90 FPS Quest 3S)
+const clock = new THREE.Clock();
+let watchAccum = 0;
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const now = performance.now();
+
+  pollQuestControllers(dt);
+
+  // Smooth VR Eyelids & Intro Titles
+  G.eyelidCur = THREE.MathUtils.lerp(G.eyelidCur, G.eyelidTarget, dt * 2.4);
+  topLid.position.y = THREE.MathUtils.lerp(0.55, 0.16, G.eyelidCur);
+  botLid.position.y = THREE.MathUtils.lerp(-0.55, -0.16, G.eyelidCur);
+  titleMat.opacity = THREE.MathUtils.lerp(titleMat.opacity, G.titleTargetOpacity, dt * 2.8);
+
+  if (subFadeTimer > 0) {
+    subFadeTimer -= dt;
+    if (subFadeTimer <= 0) subMat.opacity = 0;
+  }
+
+  // Animated World Props (Rain, Floating Castle, Swings, Dreamcore Floating Text)
+  for (const ap of G.animatedProps) {
+    if (ap.type === 'rain') {
+      ap.mesh.position.y -= dt * 2.8;
+      if (ap.mesh.position.y < 0.95) ap.mesh.position.y = 2.25;
+    } else if (ap.type === 'float') {
+      ap.mesh.position.y = ap.baseY + Math.sin(now * 0.001 + ap.phase) * 0.55;
+    } else if (ap.type === 'swing') {
+      ap.mesh.rotation.x = Math.sin(now * 0.0016) * 0.18;
+    }
+  }
+
+  // UV Pulse & Hidden Wall Messages
+  if (G.uvTimer > 0) {
+    G.uvTimer = Math.max(0, G.uvTimer - dt);
+    uvLight.intensity = Math.min(2.8, G.uvTimer * 1.4);
+    G.uvSecrets.forEach(m => m.opacity = Math.min(0.95, 0.03 + G.uvTimer * 0.45));
+  } else {
+    uvLight.intensity = 0;
+    G.uvSecrets.forEach(m => m.opacity = 0.03);
+  }
+
+  // Stealth Breath
+  if (G.stealth) {
+    G.breath = Math.max(0, G.breath - dt * 11);
+    if (G.breath <= 0) { G.stealth = false; showVRWhisper('Не хватает воздуха...', 2); }
+  } else {
+    G.breath = Math.min(100, G.breath + dt * 15);
+  }
+
+  // Flickering Backrooms Fluorescent Lights
+  for (const fl of G.flickerLights) {
+    if (Math.random() < 0.025 + G.entityAlert * 0.08) fl.light.intensity = Math.random() < 0.35 ? 0.05 : fl.base;
+    else fl.light.intensity = THREE.MathUtils.lerp(fl.light.intensity, fl.base, 0.2);
+  }
+
+  // Stalking Entity AI (Levels 0 & 37 ONLY — Level 94 Dreamcore has ZERO monsters!)
+  if (G.entity && !G.inTransition) {
+    const e = G.entity;
+    const dist = Math.hypot(e.mesh.position.x - vrRig.position.x, e.mesh.position.z - vrRig.position.z);
+    const sees = (dist < (G.flashlightOn ? 9.5 : 4.2)) && !G.stealth;
+
+    if (sees) G.entityAlert = Math.min(1, G.entityAlert + dt * 0.55);
+    else G.entityAlert = Math.max(0, G.entityAlert - dt * 0.2);
+
+    const tgt = (G.entityAlert > 0.35 && !G.stealth) ? vrRig.position : e.waypoints[e.wpIdx];
+    const dx = tgt.x - e.mesh.position.x, dz = tgt.z - e.mesh.position.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.65 && tgt === e.waypoints[e.wpIdx]) {
+      e.wpIdx = (e.wpIdx + 1) % e.waypoints.length;
+    } else if (len > 0.05) {
+      const spd = G.entityAlert > 0.4 ? e.speed * 1.45 : e.speed;
+      e.mesh.position.x += (dx / len) * spd * dt;
+      e.mesh.position.z += (dz / len) * spd * dt;
+      e.mesh.lookAt(e.mesh.position.x + dx, 0, e.mesh.position.z + dz);
+    }
+
+    const danger = Math.max(0, 1 - dist / 11);
+    G.bpm = THREE.MathUtils.lerp(G.bpm, 70 + danger * 96, 0.08);
+    const hbMs = Math.max(360, 1100 - danger * 700);
+    if (danger > 0.28 && now - G.lastHb > hbMs) {
+      G.lastHb = now;
+      audio.heartbeat(danger);
+      pulseHaptics(danger * 0.75, 55);
+    }
+    if (dist < 1.15) {
+      audio.dreadChord(); pulseHaptics(1.0, 260);
+      showVRWhisper('...сон не отпускает. Гаси фонарик и используй Тишину.', 4);
+      if (G.level === 'level0') loadLevel0(); else loadLevel1();
+    }
+  } else if (G.level === 'level2') {
+    G.bpm = THREE.MathUtils.lerp(G.bpm, 62, 0.05);
+  }
+
+  // Rotate pickups & show proximity whisper
+  for (const it of G.interactables) {
+    if (it.done) continue;
+    if (it.mesh) it.mesh.rotation.y += dt * 1.4;
+  }
+
+  watchAccum += dt;
+  if (G.hasWatch && watchAccum > 0.25) {
+    watchAccum = 0;
+    redrawWatch();
+  }
+
+  renderer.render(scene, camera);
+});
+
+// Pre-render Dreamcore Level 94 softly behind the VR launch screen!
+loadLevel2();
+camera.position.set(0, 2.2, 14);
+</script>
+</body>
+</html>

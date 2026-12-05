@@ -1,0 +1,3409 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>FNAF 4 VR — PORT BY BYSAFUL</title>
+  <style>
+:root {
+  --bg: #040406;
+  --panel: #0a090c;
+  --border: #2b1418;
+  --accent: #a6171e;
+  --text: #ddd7d0;
+  --muted: #78706a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+#webgl-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+#launch-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(22, 6, 8, 0.8) 0%, #020203 78%);
+  padding: 20px;
+  transition: opacity 0.35s ease;
+}
+
+#launch-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.launch-card {
+  width: 100%;
+  max-width: 480px;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  padding: 30px 26px;
+  box-shadow: 0 24px 64px #000, inset 0 0 40px rgba(90, 8, 12, 0.14);
+  text-align: center;
+}
+
+.game-title {
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #ece6df;
+  text-shadow: 2px 2px 0 #3a080b;
+  margin-bottom: 4px;
+}
+
+.subtitle {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  margin-bottom: 22px;
+}
+
+.xr-status-box {
+  background: #060608;
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid #1e1a1e;
+  border-right: 1px solid #1e1a1e;
+  border-bottom: 1px solid #1e1a1e;
+  padding: 12px 14px;
+  margin-bottom: 22px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #b8b0a8;
+  text-align: left;
+}
+
+.xr-status-line {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.xr-status-line.ready {
+  color: #5bc97f;
+}
+
+.xr-status-line.unavailable {
+  color: #d99b43;
+}
+
+.btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vr-btn {
+  width: 100%;
+  padding: 15px 18px;
+  border: 1px solid #8a181e;
+  background: #731116;
+  color: #f5f0eb;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.vr-btn:hover:not(:disabled) {
+  background: #96161d;
+}
+
+.vr-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.debug-btn {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #2b262a;
+  background: #121116;
+  color: #c2bbb3;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.debug-btn:hover {
+  background: #1b1921;
+  border-color: #4f464d;
+}
+
+.credits-footer {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid #1d191c;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+#desktop-hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 8;
+  background: rgba(6, 6, 8, 0.84);
+  border: 1px solid #2a1d20;
+  padding: 9px 13px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #c8c1b9;
+  pointer-events: none;
+  display: none;
+}
+
+#desktop-hud.active {
+  display: block;
+}
+
+#desktop-crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  background: rgba(255, 255, 255, 0.55);
+  z-index: 8;
+  pointer-events: none;
+  display: none;
+}
+
+#desktop-crosshair.active {
+  display: block;
+}
+
+</style>
+</head>
+<body>
+  <div id="webgl-container"></div>
+
+  <div id="launch-overlay">
+    <div class="launch-card">
+      <h1 class="game-title">FNAF 4 VR</h1>
+      <div class="subtitle">QUEST 3S // WEBXR</div>
+
+      <div class="xr-status-box">
+        <div id="xr-badge" class="xr-status-line unavailable">CHECKING WEBXR...</div>
+        <div id="xr-desc">Поиск гарнитуры и контроллеров...</div>
+      </div>
+
+      <div class="btn-stack">
+        <button id="enter-vr-btn" class="vr-btn" disabled>ENTER VR</button>
+        <button id="desktop-debug-btn" class="debug-btn">DESKTOP MODE</button>
+      </div>
+
+      <div class="credits-footer">
+        <span>PORT BY BYSAFUL</span>
+        <span>GITHUB: BYSAFUL</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="desktop-crosshair"></div>
+  <div id="desktop-hud">
+    <b>CONTROLS</b><br>
+    Click — lock mouse / select<br>
+    WASD — move • F — flashlight<br>
+    E — door • M — menu
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  NS.CONFIG = {
+    PROJECT_TITLE: 'FNAF 4 VR',
+    PORT_CREDIT: 'PORT BY BYSAFUL',
+    GITHUB_LABEL: 'GITHUB: BYSAFUL',
+    GITHUB_URL: '',
+
+    ROOM: {
+      WIDTH: 5.2,
+      DEPTH: 5.6,
+      HEIGHT: 2.95,
+      WALL_THICKNESS: 0.16,
+      CORRIDOR_LENGTH: 6.4,
+      CORRIDOR_WIDTH: 1.55
+    },
+
+    PLAYER: {
+      EYE_HEIGHT: 1.48,
+      RADIUS: 0.34,
+      MOVE_SPEED: 1.85,
+      SNAP_ANGLE_DEG: 30,
+      SMOOTH_TURN_SPEED: 1.75
+    },
+
+    DOOR: {
+      WIDTH: 0.92,
+      HEIGHT: 2.18,
+      THICKNESS: 0.06,
+      MAX_ANGLE_RAD: THREE.MathUtils.degToRad(84),
+      LISTEN_DISTANCE: 1.15
+    },
+
+    DEFAULT_SETTINGS: {
+      masterVolume: 0.85,
+      sfxVolume: 0.85,
+      controlSensitivity: 1.0,
+      handForwardOffset: 0.0,
+      handVerticalOffset: 0.0,
+      flashlightPitchDeg: -14,
+      flashlightHand: 'right',
+      flashlightButton: 'trigger',
+      grabButton: 'grip',
+      locomotionMode: 'smooth',
+      turnMode: 'snap',
+      vignetteComfort: true,
+      graphicsQuality: 'medium'
+    },
+
+    STORAGE_KEYS: {
+      SETTINGS: 'fnaf4vr_bysaful_settings_v1',
+      SAVE_STATE: 'fnaf4vr_bysaful_save_v1'
+    }
+  };
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class SettingsManager {
+    constructor() {
+      this.data = Object.assign({}, NS.CONFIG.DEFAULT_SETTINGS);
+      this.listeners = [];
+      this.load();
+    }
+
+    load() {
+      try {
+        const raw = localStorage.getItem(NS.CONFIG.STORAGE_KEYS.SETTINGS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            this.data = Object.assign({}, NS.CONFIG.DEFAULT_SETTINGS, parsed);
+          }
+        }
+      } catch (e) {
+        // localStorage может быть ограничен в изолированном контексте
+      }
+    }
+
+    save() {
+      try {
+        localStorage.setItem(NS.CONFIG.STORAGE_KEYS.SETTINGS, JSON.stringify(this.data));
+      } catch (e) {
+        // Игнорируем ошибку записи в приватном/изолированном режиме
+      }
+    }
+
+    get(key) {
+      return this.data[key];
+    }
+
+    set(key, value) {
+      this.data[key] = value;
+      this.save();
+      this.notify(key, value);
+    }
+
+    reset() {
+      this.data = Object.assign({}, NS.CONFIG.DEFAULT_SETTINGS);
+      this.save();
+      this.notify('*', null);
+    }
+
+    onChange(fn) {
+      this.listeners.push(fn);
+    }
+
+    notify(key, value) {
+      for (let i = 0; i < this.listeners.length; i++) {
+        this.listeners[i](key, value, this.data);
+      }
+    }
+
+    hasSavedProgress() {
+      try {
+        const raw = localStorage.getItem(NS.CONFIG.STORAGE_KEYS.SAVE_STATE);
+        return Boolean(raw);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    saveProgress(payload) {
+      try {
+        localStorage.setItem(
+          NS.CONFIG.STORAGE_KEYS.SAVE_STATE,
+          JSON.stringify(Object.assign({ timestamp: Date.now(), night: 1 }, payload || {}))
+        );
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+
+  NS.SettingsManager = SettingsManager;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  function createCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+
+  function configureTex(canvas, repeatX, repeatY, isSRGB) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX || 1, repeatY || 1);
+    tex.anisotropy = 2;
+    if (isSRGB) tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  NS.Textures = {
+    createWallpaper: function () {
+      const c = createCanvas(256, 256);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#252129';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Вертикальные полосы в стиле старой детской комнаты FNAF 4
+      for (let x = 0; x < 256; x += 32) {
+        ctx.fillStyle = x % 64 === 0 ? 'rgba(18, 15, 22, 0.55)' : 'rgba(48, 42, 54, 0.25)';
+        ctx.fillRect(x, 0, 16, 256);
+      }
+
+      // Лёгкий шум / потёртости
+      for (let i = 0; i < 900; i++) {
+        const px = Math.random() * 256;
+        const py = Math.random() * 256;
+        const a = Math.random() * 0.08;
+        ctx.fillStyle = `rgba(0,0,0,${a})`;
+        ctx.fillRect(px, py, 2 + Math.random() * 3, 2 + Math.random() * 3);
+      }
+      return configureTex(c, 4, 2, true);
+    },
+
+    createWoodFloor: function () {
+      const c = createCanvas(512, 512);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2c1e16';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const plankH = 64;
+      for (let row = 0; row < 8; row++) {
+        const y = row * plankH;
+        const shade = 34 + ((row * 17) % 16);
+        ctx.fillStyle = `rgb(${shade + 12}, ${shade}, ${shade - 8})`;
+        ctx.fillRect(0, y, 512, plankH - 2);
+
+        // Древесные волокна
+        ctx.strokeStyle = 'rgba(15, 9, 6, 0.32)';
+        ctx.lineWidth = 1;
+        for (let g = 0; g < 10; g++) {
+          const gy = y + 5 + Math.random() * (plankH - 12);
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.bezierCurveTo(170, gy + (Math.random() - 0.5) * 6, 340, gy + (Math.random() - 0.5) * 6, 512, gy);
+          ctx.stroke();
+        }
+
+        // Стык досок
+        ctx.fillStyle = '#120b07';
+        ctx.fillRect(0, y + plankH - 2, 512, 2);
+        const jointX = ((row * 193) % 420) + 40;
+        ctx.fillRect(jointX, y, 2, plankH);
+      }
+      return configureTex(c, 3, 3, true);
+    },
+
+    createDarkWood: function () {
+      const c = createCanvas(256, 256);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#241712';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 65; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(12, 7, 5, 0.28)' : 'rgba(54, 34, 24, 0.16)';
+        ctx.fillRect(0, i * 4, 256, 2 + Math.random() * 2);
+      }
+      return configureTex(c, 1, 1, true);
+    },
+
+    createRug: function () {
+      const c = createCanvas(256, 256);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#331c21';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#523037';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(14, 14, 228, 228);
+      ctx.strokeStyle = '#73563a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(26, 26, 204, 204);
+      for (let i = 0; i < 1200; i++) {
+        ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      return configureTex(c, 1, 1, true);
+    },
+
+    createQuilt: function () {
+      const c = createCanvas(256, 256);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#263447';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(15, 22, 32, 0.45)';
+      ctx.lineWidth = 2;
+      for (let i = -256; i < 512; i += 32) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + 256, 256);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(i + 256, 0);
+        ctx.lineTo(i, 256);
+        ctx.stroke();
+      }
+      return configureTex(c, 2, 2, true);
+    },
+
+    createPoster: function (variant) {
+      const c = createCanvas(256, 320);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = variant === 0 ? '#181a24' : '#211819';
+      ctx.fillRect(0, 0, 256, 320);
+      ctx.strokeStyle = '#4e463b';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 240, 304);
+
+      ctx.fillStyle = variant === 0 ? '#8a6d3b' : '#7d2929';
+      ctx.beginPath();
+      ctx.arc(128, 145, 58, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0c0c10';
+      ctx.beginPath();
+      ctx.arc(108, 132, 10, 0, Math.PI * 2);
+      ctx.arc(148, 132, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#d8cfc2';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(variant === 0 ? 'FREDBEAR' : 'NIGHTS', 128, 252);
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#998f84';
+      ctx.fillText(variant === 0 ? 'FAMILY DINER' : 'WATCH THE DOORS', 128, 278);
+
+      return configureTex(c, 1, 1, true);
+    }
+  };
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class SpatialAudioEngine {
+    constructor(settingsManager) {
+      this.settings = settingsManager;
+      this.ctx = null;
+      this.masterGain = null;
+      this.sfxGain = null;
+      this.ambientGain = null;
+      this.noiseBuffer = null;
+      this.initialized = false;
+      this.ambientTimer = 0;
+      this.nextAmbientDelay = 4.5;
+      this.activeDoorCreak = 0;
+      this.pendingEvents = [];
+
+      this._tmpForward = new THREE.Vector3();
+      this._tmpUp = new THREE.Vector3();
+
+      this.settings.onChange(() => this.syncVolumes());
+    }
+
+    init() {
+      if (this.initialized) {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.sfxGain = this.ctx.createGain();
+      this.ambientGain = this.ctx.createGain();
+
+      this.sfxGain.connect(this.masterGain);
+      this.ambientGain.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+
+      this.noiseBuffer = this._createNoiseBuffer(2.0);
+      this.syncVolumes();
+      this._startSubtleRoomTone();
+      this.initialized = true;
+    }
+
+    clearPending() {
+      this.pendingEvents.length = 0;
+      this.ambientTimer = 0;
+    }
+
+    _schedule(delaySec, fn) {
+      this.pendingEvents.push({ timeLeft: delaySec, fn });
+    }
+
+    syncVolumes() {
+      if (!this.ctx) return;
+      const master = this.settings.get('masterVolume');
+      const sfx = this.settings.get('sfxVolume');
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.setTargetAtTime(master, now, 0.04);
+      this.sfxGain.gain.setTargetAtTime(sfx, now, 0.04);
+      this.ambientGain.gain.setTargetAtTime(0.65 * sfx + 0.2, now, 0.04);
+    }
+
+    _createNoiseBuffer(seconds) {
+      const length = Math.floor(this.ctx.sampleRate * seconds);
+      const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.04 * white) / 1.04;
+        lastOut = data[i];
+        data[i] *= 2.2;
+      }
+      return buffer;
+    }
+
+    _startSubtleRoomTone() {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 46;
+      filter.type = 'lowpass';
+      filter.frequency.value = 110;
+      gain.gain.value = 0.022;
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ambientGain);
+      osc.start();
+    }
+
+    updateListener(cameraWorldPos, cameraWorldQuat) {
+      if (!this.initialized || !this.ctx) return;
+      const listener = this.ctx.listener;
+      this._tmpForward.set(0, 0, -1).applyQuaternion(cameraWorldQuat);
+      this._tmpUp.set(0, 1, 0).applyQuaternion(cameraWorldQuat);
+
+      if (listener.positionX) {
+        const t = this.ctx.currentTime;
+        listener.positionX.setValueAtTime(cameraWorldPos.x, t);
+        listener.positionY.setValueAtTime(cameraWorldPos.y, t);
+        listener.positionZ.setValueAtTime(cameraWorldPos.z, t);
+        listener.forwardX.setValueAtTime(this._tmpForward.x, t);
+        listener.forwardY.setValueAtTime(this._tmpForward.y, t);
+        listener.forwardZ.setValueAtTime(this._tmpForward.z, t);
+        listener.upX.setValueAtTime(this._tmpUp.x, t);
+        listener.upY.setValueAtTime(this._tmpUp.y, t);
+        listener.upZ.setValueAtTime(this._tmpUp.z, t);
+      } else if (listener.setPosition) {
+        listener.setPosition(cameraWorldPos.x, cameraWorldPos.y, cameraWorldPos.z);
+        listener.setOrientation(
+          this._tmpForward.x, this._tmpForward.y, this._tmpForward.z,
+          this._tmpUp.x, this._tmpUp.y, this._tmpUp.z
+        );
+      }
+    }
+
+    _createPanner(pos) {
+      const panner = this.ctx.createPanner();
+      panner.panningModel = 'HRTF';
+      panner.distanceModel = 'inverse';
+      panner.refDistance = 1.0;
+      panner.maxDistance = 14.0;
+      panner.rolloffFactor = 1.35;
+      if (panner.positionX) {
+        const t = this.ctx.currentTime;
+        panner.positionX.setValueAtTime(pos.x, t);
+        panner.positionY.setValueAtTime(pos.y, t);
+        panner.positionZ.setValueAtTime(pos.z, t);
+      } else if (panner.setPosition) {
+        panner.setPosition(pos.x, pos.y, pos.z);
+      }
+      return panner;
+    }
+
+    playFlashlightClick(pos, isOn) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isOn ? 1450 : 980, t);
+      osc.frequency.exponentialRampToValueAtTime(isOn ? 420 : 260, t + 0.032);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
+
+      const panner = this._createPanner(pos || { x: 0, y: 1.3, z: 0 });
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.045);
+    }
+
+    playMenuHover() {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(640, t + 0.04);
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.06);
+    }
+
+    playMenuSelect() {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 720;
+      osc.frequency.setValueAtTime(190, t);
+      osc.frequency.exponentialRampToValueAtTime(95, t + 0.14);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.17);
+    }
+
+    playDoorGrab(pos) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240, t);
+      osc.frequency.exponentialRampToValueAtTime(110, t + 0.06);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      const panner = this._createPanner(pos);
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    }
+
+    playDoorThud(pos, strength) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(95, t);
+      osc.frequency.exponentialRampToValueAtTime(28, t + 0.18);
+      const vol = Math.min(0.45, 0.12 + strength * 0.3);
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 320;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(vol * 0.65, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+
+      const panner = this._createPanner(pos);
+      osc.connect(gain);
+      gain.connect(panner);
+      src.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(panner);
+      panner.connect(this.sfxGain);
+
+      osc.start(t);
+      osc.stop(t + 0.24);
+      src.start(t);
+      src.stop(t + 0.16);
+    }
+
+    playDoorCreak(pos, angularSpeed) {
+      if (!this.initialized || angularSpeed < 0.12) return;
+      const now = this.ctx.currentTime;
+      if (now < this.activeDoorCreak) return;
+      this.activeDoorCreak = now + 0.16;
+
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      const baseFreq = 160 + Math.min(180, angularSpeed * 75) + Math.random() * 35;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.linearRampToValueAtTime(baseFreq * 0.86, now + 0.14);
+
+      filter.type = 'bandpass';
+      filter.frequency.value = 480;
+      filter.Q.value = 5.5;
+
+      const vol = Math.min(0.14, 0.03 + angularSpeed * 0.05);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+      const panner = this._createPanner(pos);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.sfxGain);
+
+      osc.start(now);
+      osc.stop(now + 0.16);
+    }
+
+    playDistantFootstep(pos) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(72 + Math.random() * 14, t);
+      osc.frequency.exponentialRampToValueAtTime(28, t + 0.11);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+
+      const panner = this._createPanner(pos);
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.ambientGain);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    }
+
+    playRustle(pos) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 950 + Math.random() * 500;
+      filter.Q.value = 2.5;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.08, t + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+
+      const panner = this._createPanner(pos);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.ambientGain);
+      src.start(t);
+      src.stop(t + 0.36);
+    }
+
+    playListenBreath(pos, loud) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = loud ? 340 : 440;
+      filter.Q.value = loud ? 2.6 : 3.4;
+      const gain = this.ctx.createGain();
+      const peak = loud ? 0.16 : 0.055;
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+
+      const panner = this._createPanner(pos);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.ambientGain);
+      src.start(t);
+      src.stop(t + 0.95);
+    }
+
+    playJumpscareScreech() {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+
+      // Низкий удар
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110, t);
+      sub.frequency.exponentialRampToValueAtTime(32, t + 0.55);
+      subGain.gain.setValueAtTime(0.6, t);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      sub.connect(subGain);
+      subGain.connect(this.sfxGain);
+      sub.start(t);
+      sub.stop(t + 0.62);
+
+      // Диссонансный визг аниматроника
+      const freqs = [310, 465, 690, 920];
+      freqs.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? 'sawtooth' : 'square';
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.linearRampToValueAtTime(f * (1.28 + idx * 0.07), t + 0.18);
+        osc.frequency.linearRampToValueAtTime(f * 0.85, t + 1.35);
+
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.14, t + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 1.45);
+      });
+
+      // Искажённый шум
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1400;
+      bp.Q.value = 1.2;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.32, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 1.3);
+    }
+
+    updateAmbient(dt, inGameplay, listenTargetPos, threatNearDoor) {
+      if (!this.initialized || !inGameplay) return;
+
+      // Обработка запланированных событий без setTimeout
+      for (let i = this.pendingEvents.length - 1; i >= 0; i--) {
+        this.pendingEvents[i].timeLeft -= dt;
+        if (this.pendingEvents[i].timeLeft <= 0) {
+          const fn = this.pendingEvents[i].fn;
+          this.pendingEvents.splice(i, 1);
+          fn();
+        }
+      }
+
+      this.ambientTimer += dt;
+      if (this.ambientTimer < this.nextAmbientDelay) return;
+
+      this.ambientTimer = 0;
+      this.nextAmbientDelay = listenTargetPos ? 2.4 + Math.random() * 1.8 : 5.5 + Math.random() * 7.0;
+
+      if (listenTargetPos) {
+        if (threatNearDoor || Math.random() < 0.45) {
+          this.playListenBreath(listenTargetPos, Boolean(threatNearDoor));
+        } else {
+          this.playRustle(listenTargetPos);
+        }
+        return;
+      }
+
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const dist = 3.4 + Math.random() * 3.8;
+      const pos = { x: side * dist, y: 0.4, z: -0.4 + (Math.random() - 0.5) * 2.2 };
+      const r = Math.random();
+      if (r < 0.45) {
+        this.playDistantFootstep(pos);
+        this._schedule(0.42, () => {
+          this.playDistantFootstep({ x: pos.x * 0.92, y: pos.y, z: pos.z });
+        });
+      } else if (r < 0.8) {
+        this.playRustle({ x: (Math.random() - 0.5) * 2.2, y: 1.2, z: -2.9 });
+      } else {
+        this.playDoorCreak({ x: side * 2.6, y: 1.3, z: -0.5 }, 0.35);
+      }
+    }
+  }
+
+  NS.SpatialAudioEngine = SpatialAudioEngine;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class BedroomBuilder {
+    constructor(scene) {
+      this.scene = scene;
+      this.group = new THREE.Group();
+      this.group.name = 'FNAF4_Bedroom';
+      this.colliders = [];
+      this.doorMounts = {};
+      this.ceilingFan = null;
+      this.ambientLight = null;
+      this.nightLight = null;
+      this.lampLight = null;
+    }
+
+    build() {
+      const R = NS.CONFIG.ROOM;
+      const halfW = R.WIDTH / 2;
+      const halfD = R.DEPTH / 2;
+      const H = R.HEIGHT;
+
+      const wallpaperTex = NS.Textures.createWallpaper();
+      const woodFloorTex = NS.Textures.createWoodFloor();
+      const darkWoodTex = NS.Textures.createDarkWood();
+      const rugTex = NS.Textures.createRug();
+      const quiltTex = NS.Textures.createQuilt();
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: wallpaperTex,
+        roughness: 0.88,
+        metalness: 0.04
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        map: darkWoodTex,
+        roughness: 0.72,
+        metalness: 0.06
+      });
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: woodFloorTex,
+        roughness: 0.76,
+        metalness: 0.08
+      });
+      const ceilingMat = new THREE.MeshStandardMaterial({
+        color: 0x1a171d,
+        roughness: 0.92,
+        metalness: 0.02
+      });
+
+      const totalFloorW = R.WIDTH + R.CORRIDOR_LENGTH * 2;
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(totalFloorW, R.DEPTH), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      this.group.add(floor);
+
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(totalFloorW, R.DEPTH), ceilingMat);
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = H;
+      this.group.add(ceiling);
+
+      const rug = new THREE.Mesh(
+        new THREE.BoxGeometry(2.5, 0.014, 2.2),
+        new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.95 })
+      );
+      rug.position.set(0, 0.007, -0.2);
+      rug.receiveShadow = true;
+      this.group.add(rug);
+
+      this._addWall(0, H / 2, halfD, R.WIDTH, H, R.WALL_THICKNESS, wallMat, 'back_wall');
+      this._addWall(0, H / 2, -halfD, R.WIDTH, H, R.WALL_THICKNESS, wallMat, 'front_wall');
+
+      const doorZ = -0.55;
+      const doorW = NS.CONFIG.DOOR.WIDTH;
+      const doorH = NS.CONFIG.DOOR.HEIGHT;
+
+      [-1, 1].forEach((side) => {
+        const wallX = side * halfW;
+        const frontSegLen = (doorZ - doorW / 2) - (-halfD);
+        const frontSegZ = -halfD + frontSegLen / 2;
+        this._addWall(wallX, H / 2, frontSegZ, R.WALL_THICKNESS, H, frontSegLen, wallMat, `side_${side}_front`);
+
+        const backSegLen = halfD - (doorZ + doorW / 2);
+        const backSegZ = (doorZ + doorW / 2) + backSegLen / 2;
+        this._addWall(wallX, H / 2, backSegZ, R.WALL_THICKNESS, H, backSegLen, wallMat, `side_${side}_back`);
+
+        this._addWall(wallX, doorH + (H - doorH) / 2, doorZ, R.WALL_THICKNESS, H - doorH, doorW, wallMat, `side_${side}_lintel`);
+
+        this._buildDoorFrame(wallX, doorZ, doorW, doorH, trimMat);
+        this._buildCorridor(side, halfW, doorZ, R.CORRIDOR_WIDTH, R.CORRIDOR_LENGTH, H, wallMat, trimMat);
+
+        this.doorMounts[side < 0 ? 'left' : 'right'] = {
+          hingePos: new THREE.Vector3(wallX - side * 0.04, 0, doorZ - doorW / 2),
+          side: side
+        };
+      });
+
+      this._addBaseboards(halfW, halfD, trimMat);
+      this._buildBed(halfD, trimMat, quiltTex);
+      this._buildCloset(-halfD, trimMat);
+      this._buildFurnitureAndToys(halfW, halfD, trimMat);
+      this._buildPosters(halfW, halfD);
+      this._buildCeilingFan(H, trimMat);
+
+      this.ambientLight = new THREE.HemisphereLight(0x282c3d, 0x100c0d, 0.28);
+      this.group.add(this.ambientLight);
+
+      this.nightLight = new THREE.PointLight(0x3a486e, 0.45, 7.5, 2);
+      this.nightLight.position.set(0, 2.55, 0.2);
+      this.group.add(this.nightLight);
+
+      this.lampLight = new THREE.PointLight(0xff9c52, 0.42, 3.2, 2);
+      this.lampLight.position.set(1.92, 1.05, 1.85);
+      this.group.add(this.lampLight);
+
+      this.scene.add(this.group);
+    }
+
+    _addWall(x, y, z, sx, sy, sz, mat, tag) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+      this.group.add(mesh);
+      this.colliders.push({
+        minX: x - sx / 2,
+        maxX: x + sx / 2,
+        minY: y - sy / 2,
+        maxY: y + sy / 2,
+        minZ: z - sz / 2,
+        maxZ: z + sz / 2,
+        tag: tag || 'wall'
+      });
+      return mesh;
+    }
+
+    _buildDoorFrame(x, z, w, h, mat) {
+      const jamb1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, 0.06), mat);
+      jamb1.position.set(x, h / 2, z - w / 2 - 0.02);
+      const jamb2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, 0.06), mat);
+      jamb2.position.set(x, h / 2, z + w / 2 + 0.02);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, w + 0.1), mat);
+      top.position.set(x, h + 0.02, z);
+      this.group.add(jamb1, jamb2, top);
+    }
+
+    _buildCorridor(side, startX, centerZ, width, length, H, wallMat, trimMat) {
+      const dir = side;
+      const midX = dir * (startX + length / 2);
+      const halfCW = width / 2;
+
+      this._addWall(midX, H / 2, centerZ - halfCW, length, H, 0.14, wallMat, `corr_${side}_n`);
+      this._addWall(midX, H / 2, centerZ + halfCW, length, H, 0.14, wallMat, `corr_${side}_s`);
+      this._addWall(dir * (startX + length), H / 2, centerZ, 0.16, H, width + 0.2, wallMat, `corr_${side}_end`);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.03), trimMat);
+      frame.position.set(dir * (startX + 2.6), 1.55, centerZ - halfCW + 0.08);
+      this.group.add(frame);
+
+      const table = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.55), trimMat);
+      table.position.set(dir * (startX + length - 0.55), 0.375, centerZ);
+      table.receiveShadow = true;
+      this.group.add(table);
+    }
+
+    _addBaseboards(halfW, halfD, mat) {
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.12, 0.04), mat);
+      b1.position.set(0, 0.06, halfD - 0.09);
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.12, 0.04), mat);
+      b2.position.set(0, 0.06, -halfD + 0.09);
+      this.group.add(b1, b2);
+    }
+
+    _buildBed(halfD, woodMat, quiltTex) {
+      const bedGroup = new THREE.Group();
+      const bedW = 1.55;
+      const bedL = 2.05;
+      const bedZ = halfD - bedL / 2 - 0.14;
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.26, bedL), woodMat);
+      frame.position.set(0, 0.28, bedZ);
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      bedGroup.add(frame);
+
+      const headboard = new THREE.Mesh(new THREE.BoxGeometry(bedW + 0.08, 1.05, 0.1), woodMat);
+      headboard.position.set(0, 0.55, halfD - 0.18);
+      headboard.castShadow = true;
+      bedGroup.add(headboard);
+
+      const mattress = new THREE.Mesh(
+        new THREE.BoxGeometry(bedW - 0.08, 0.2, bedL - 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x9b958e, roughness: 0.9 })
+      );
+      mattress.position.set(0, 0.48, bedZ);
+      mattress.receiveShadow = true;
+      bedGroup.add(mattress);
+
+      const blanket = new THREE.Mesh(
+        new THREE.BoxGeometry(bedW - 0.02, 0.22, bedL * 0.65),
+        new THREE.MeshStandardMaterial({ map: quiltTex, roughness: 0.88 })
+      );
+      blanket.position.set(0, 0.49, bedZ - bedL * 0.15);
+      blanket.castShadow = true;
+      blanket.receiveShadow = true;
+      bedGroup.add(blanket);
+
+      const pillowMat = new THREE.MeshStandardMaterial({ color: 0xb8b2aa, roughness: 0.92 });
+      [-0.35, 0.35].forEach((px) => {
+        const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.13, 0.36), pillowMat);
+        pillow.position.set(px, 0.62, halfD - 0.46);
+        pillow.rotation.x = 0.18;
+        pillow.castShadow = true;
+        bedGroup.add(pillow);
+      });
+
+      const plush = this._createFredbearPlush();
+      plush.position.set(0, 0.65, halfD - 0.68);
+      plush.rotation.y = Math.PI;
+      bedGroup.add(plush);
+
+      this.group.add(bedGroup);
+
+      this.colliders.push({
+        minX: -bedW / 2,
+        maxX: bedW / 2,
+        minY: 0,
+        maxY: 1.05,
+        minZ: bedZ - bedL / 2,
+        maxZ: halfD,
+        tag: 'bed'
+      });
+    }
+
+    _createFredbearPlush() {
+      const g = new THREE.Group();
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xa6822b, roughness: 0.9 });
+      const purpleMat = new THREE.MeshStandardMaterial({ color: 0x4b245e, roughness: 0.8 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.4 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), furMat);
+      body.scale.set(1, 1.15, 0.85);
+      body.position.y = 0.1;
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), furMat);
+      head.position.y = 0.25;
+
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshStandardMaterial({ color: 0xc29d42, roughness: 0.85 }));
+      snout.position.set(0, 0.23, 0.075);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), darkMat);
+      nose.position.set(0, 0.25, 0.115);
+
+      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.055, 10), purpleMat);
+      hat.position.set(0, 0.355, 0);
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 10), purpleMat);
+      hatBrim.position.set(0, 0.33, 0);
+
+      const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 0.02), purpleMat);
+      bowtie.position.set(0, 0.165, 0.085);
+
+      [-0.06, 0.06].forEach((ex) => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), furMat);
+        ear.position.set(ex, 0.335, 0);
+        g.add(ear);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), darkMat);
+        eye.position.set(ex * 0.58, 0.27, 0.082);
+        g.add(eye);
+      });
+
+      g.add(body, head, snout, nose, hat, hatBrim, bowtie);
+      return g;
+    }
+
+    _buildCloset(frontZ, woodMat) {
+      const closetW = 1.48;
+      const closetH = 2.22;
+      const closetD = 0.72;
+      const zPos = frontZ + closetD / 2 + 0.08;
+
+      const leftSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, closetH, closetD), woodMat);
+      leftSide.position.set(-closetW / 2 + 0.04, closetH / 2, zPos);
+      const rightSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, closetH, closetD), woodMat);
+      rightSide.position.set(closetW / 2 - 0.04, closetH / 2, zPos);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(closetW + 0.08, 0.1, closetD + 0.04), woodMat);
+      top.position.set(0, closetH + 0.04, zPos);
+      const back = new THREE.Mesh(
+        new THREE.BoxGeometry(closetW - 0.08, closetH, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x0b090c, roughness: 0.95 })
+      );
+      back.position.set(0, closetH / 2, frontZ + 0.11);
+
+      this.group.add(leftSide, rightSide, top, back);
+
+      this.doorMounts.closetLeft = {
+        hingePos: new THREE.Vector3(-closetW / 2 + 0.08, 0, zPos + closetD / 2 - 0.03),
+        width: (closetW - 0.16) / 2,
+        height: closetH - 0.06
+      };
+      this.doorMounts.closetRight = {
+        hingePos: new THREE.Vector3(closetW / 2 - 0.08, 0, zPos + closetD / 2 - 0.03),
+        width: (closetW - 0.16) / 2,
+        height: closetH - 0.06
+      };
+
+      this.colliders.push({
+        minX: -closetW / 2,
+        maxX: closetW / 2,
+        minY: 0,
+        maxY: closetH,
+        minZ: frontZ,
+        maxZ: zPos + closetD / 2 - 0.05,
+        tag: 'closet'
+      });
+    }
+
+    _buildFurnitureAndToys(halfW, halfD, woodMat) {
+      const dresser = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 0.52), woodMat);
+      dresser.position.set(-1.72, 0.44, -halfD + 0.36);
+      dresser.castShadow = true;
+      dresser.receiveShadow = true;
+      this.group.add(dresser);
+      this.colliders.push({
+        minX: -2.2, maxX: -1.24, minY: 0, maxY: 0.9, minZ: -halfD, maxZ: -halfD + 0.64, tag: 'dresser_l'
+      });
+
+      const dresserR = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.88, 0.52), woodMat);
+      dresserR.position.set(1.72, 0.44, -halfD + 0.36);
+      dresserR.castShadow = true;
+      dresserR.receiveShadow = true;
+      this.group.add(dresserR);
+      this.colliders.push({
+        minX: 1.26, maxX: 2.18, minY: 0, maxY: 0.9, minZ: -halfD, maxZ: -halfD + 0.64, tag: 'dresser_r'
+      });
+
+      const phoneMat = new THREE.MeshStandardMaterial({ color: 0x8f2222, roughness: 0.45 });
+      const phoneBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.2), phoneMat);
+      phoneBase.position.set(-1.55, 0.06, -1.35);
+      const handset = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8), phoneMat);
+      handset.rotation.z = Math.PI / 2;
+      handset.position.set(-1.55, 0.15, -1.35);
+      this.group.add(phoneBase, handset);
+
+      const robotMat = new THREE.MeshStandardMaterial({ color: 0x355378, roughness: 0.5, metalness: 0.3 });
+      const robotBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.14), robotMat);
+      robotBody.position.set(-1.7, 1.0, -halfD + 0.34);
+      const robotHead = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), robotMat);
+      robotHead.position.set(-1.7, 1.19, -halfD + 0.34);
+      this.group.add(robotBody, robotHead);
+
+      const nightstand = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.58, 0.5), woodMat);
+      nightstand.position.set(1.92, 0.29, 1.88);
+      nightstand.castShadow = true;
+      nightstand.receiveShadow = true;
+      this.group.add(nightstand);
+      this.colliders.push({
+        minX: 1.65, maxX: 2.2, minY: 0, maxY: 0.65, minZ: 1.63, maxZ: 2.15, tag: 'nightstand'
+      });
+
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.18, 12), new THREE.MeshStandardMaterial({ color: 0x454148, metalness: 0.4 }));
+      lampBase.position.set(1.92, 0.67, 1.88);
+      const lampShade = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.16, 0.2, 12),
+        new THREE.MeshStandardMaterial({ color: 0x6b5642, emissive: 0x331d0c, roughness: 0.8 })
+      );
+      lampShade.position.set(1.92, 0.86, 1.88);
+      this.group.add(lampBase, lampShade);
+
+      const clock = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.08, 0.09),
+        new THREE.MeshStandardMaterial({ color: 0x151518, emissive: 0x5c0a0a })
+      );
+      clock.position.set(1.78, 0.62, 1.75);
+      clock.rotation.y = -0.45;
+      this.group.add(clock);
+    }
+
+    _buildPosters(halfW, halfD) {
+      const p1 = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.58, 0.72),
+        new THREE.MeshStandardMaterial({ map: NS.Textures.createPoster(0), roughness: 0.85 })
+      );
+      p1.position.set(-1.72, 1.72, -halfD + 0.09);
+
+      const p2 = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.58, 0.72),
+        new THREE.MeshStandardMaterial({ map: NS.Textures.createPoster(1), roughness: 0.85 })
+      );
+      p2.position.set(1.72, 1.72, -halfD + 0.09);
+
+      this.group.add(p1, p2);
+    }
+
+    _buildCeilingFan(H, woodMat) {
+      const fan = new THREE.Group();
+      fan.position.set(0, H - 0.18, 0);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.16, 12), woodMat);
+      fan.add(hub);
+
+      for (let i = 0; i < 4; i++) {
+        const bladePivot = new THREE.Group();
+        bladePivot.rotation.y = (i * Math.PI) / 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.02, 0.13), woodMat);
+        blade.position.set(0.38, -0.02, 0);
+        blade.rotation.x = 0.12;
+        bladePivot.add(blade);
+        fan.add(bladePivot);
+      }
+      this.ceilingFan = fan;
+      this.group.add(fan);
+    }
+
+    update(dt) {
+      if (this.ceilingFan) {
+        this.ceilingFan.rotation.y += dt * 0.75;
+      }
+      if (this.lampLight) {
+        this.lampLight.intensity = 0.4 + Math.sin(performance.now() * 0.008) * 0.03;
+      }
+    }
+
+    setVisible(visible) {
+      this.group.visible = visible;
+    }
+  }
+
+  NS.BedroomBuilder = BedroomBuilder;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class VRHandsManager {
+    constructor(renderer, playerRig, settings, colliders) {
+      this.renderer = renderer;
+      this.playerRig = playerRig;
+      this.settings = settings;
+      this.colliders = colliders || [];
+
+      this._tmpTargetPos = new THREE.Vector3();
+      this._tmpCamOffset = new THREE.Vector3();
+      this._tmpCamLocal = new THREE.Vector3();
+      this._tmpOrigin = new THREE.Vector3();
+      this._tmpQuat = new THREE.Quaternion();
+      this._tmpDir = new THREE.Vector3();
+      this._raycaster = new THREE.Raycaster();
+      this._raycaster.near = 0.05;
+      this._raycaster.far = 8.0;
+
+      this.hands = {
+        left: this._createHandRecord('left', 0),
+        right: this._createHandRecord('right', 1)
+      };
+
+      this._setupXRControllers();
+    }
+
+    _createHandRecord(handedness, slotIndex) {
+      const visualRoot = new THREE.Group();
+      visualRoot.name = `VR_Hand_${handedness}`;
+      const meshData = this._buildStylizedHandMesh(handedness);
+      visualRoot.add(meshData.group);
+
+      const rayGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -4.5)
+      ]);
+      const rayMat = new THREE.LineBasicMaterial({
+        color: 0xb81d24,
+        transparent: true,
+        opacity: 0.72
+      });
+      const rayLine = new THREE.Line(rayGeo, rayMat);
+      rayLine.visible = false;
+      visualRoot.add(rayLine);
+
+      this.playerRig.add(visualRoot);
+
+      return {
+        handedness,
+        slotIndex,
+        controller: null,
+        grip: null,
+        xrHand: null,
+        inputSource: null,
+        connected: false,
+        visualRoot,
+        socketAnchor: meshData.socketAnchor,
+        fingers: meshData.fingers,
+        rayLine,
+        worldPos: new THREE.Vector3(),
+        worldQuat: new THREE.Quaternion(),
+        smoothPos: new THREE.Vector3(handedness === 'left' ? -0.24 : 0.24, 1.15, -0.35),
+        smoothQuat: new THREE.Quaternion(),
+        buttons: {
+          trigger: false,
+          triggerVal: 0,
+          grip: false,
+          gripVal: 0,
+          ab: false,
+          thumbstickX: 0,
+          thumbstickY: 0,
+          prevTrigger: false,
+          prevGrip: false,
+          prevAb: false
+        }
+      };
+    }
+
+    _buildStylizedHandMesh(handedness) {
+      const mirror = handedness === 'left' ? -1 : 1;
+      const group = new THREE.Group();
+
+      const skinMat = new THREE.MeshStandardMaterial({
+        color: 0xc7a38b,
+        roughness: 0.72,
+        metalness: 0.04
+      });
+      const cuffMat = new THREE.MeshStandardMaterial({
+        color: 0x1b1d24,
+        roughness: 0.85
+      });
+
+      const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.036, 0.065), cuffMat);
+      wrist.position.set(0, 0, 0.045);
+      group.add(wrist);
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.028, 0.088), skinMat);
+      palm.position.set(0, 0, -0.015);
+      palm.castShadow = true;
+      group.add(palm);
+
+      const socketAnchor = new THREE.Group();
+      socketAnchor.position.set(0, 0.012, -0.03);
+      group.add(socketAnchor);
+
+      const fingers = {};
+      const fingerSpecs = [
+        { name: 'index', x: -0.026 * mirror, len1: 0.036, len2: 0.028, r: 0.0085 },
+        { name: 'middle', x: -0.008 * mirror, len1: 0.041, len2: 0.031, r: 0.0088 },
+        { name: 'ring', x: 0.011 * mirror, len1: 0.037, len2: 0.027, r: 0.0082 },
+        { name: 'pinky', x: 0.028 * mirror, len1: 0.029, len2: 0.022, r: 0.0072 }
+      ];
+
+      fingerSpecs.forEach((f) => {
+        const basePivot = new THREE.Group();
+        basePivot.position.set(f.x, 0.003, -0.056);
+
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(f.r * 0.9, f.r, f.len1, 8), skinMat);
+        seg1.rotation.x = Math.PI / 2;
+        seg1.position.z = -f.len1 / 2;
+        basePivot.add(seg1);
+
+        const midPivot = new THREE.Group();
+        midPivot.position.set(0, 0, -f.len1);
+
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(f.r * 0.78, f.r * 0.9, f.len2, 8), skinMat);
+        seg2.rotation.x = Math.PI / 2;
+        seg2.position.z = -f.len2 / 2;
+        midPivot.add(seg2);
+
+        basePivot.add(midPivot);
+        group.add(basePivot);
+        fingers[f.name] = { basePivot, midPivot };
+      });
+
+      const thumbBase = new THREE.Group();
+      thumbBase.position.set(-0.041 * mirror, -0.004, -0.01);
+      thumbBase.rotation.set(0.18, 0.55 * mirror, -0.35 * mirror);
+      const tSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.01, 0.034, 8), skinMat);
+      tSeg1.rotation.x = Math.PI / 2;
+      tSeg1.position.z = -0.017;
+      thumbBase.add(tSeg1);
+
+      const thumbTip = new THREE.Group();
+      thumbTip.position.set(0, 0, -0.034);
+      const tSeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.009, 0.026, 8), skinMat);
+      tSeg2.rotation.x = Math.PI / 2;
+      tSeg2.position.z = -0.013;
+      thumbTip.add(tSeg2);
+      thumbBase.add(thumbTip);
+      group.add(thumbBase);
+      fingers.thumb = { basePivot: thumbBase, midPivot: thumbTip };
+
+      return { group, socketAnchor, fingers };
+    }
+
+    _setupXRControllers() {
+      for (let i = 0; i < 2; i++) {
+        const controller = this.renderer.xr.getController(i);
+        const grip = this.renderer.xr.getControllerGrip(i);
+        const xrHand = this.renderer.xr.getHand ? this.renderer.xr.getHand(i) : null;
+
+        this.playerRig.add(controller);
+        this.playerRig.add(grip);
+        if (xrHand) this.playerRig.add(xrHand);
+
+        controller.addEventListener('connected', (event) => {
+          const source = event.data;
+          const side = source && source.handedness === 'left' ? 'left' : 'right';
+          const rec = this.hands[side];
+          rec.controller = controller;
+          rec.grip = grip;
+          rec.xrHand = xrHand;
+          rec.inputSource = source;
+          rec.connected = true;
+        });
+
+        controller.addEventListener('disconnected', () => {
+          ['left', 'right'].forEach((side) => {
+            if (this.hands[side].controller === controller) {
+              this.hands[side].connected = false;
+              this.hands[side].inputSource = null;
+            }
+          });
+        });
+      }
+    }
+
+    _readGamepad(rec) {
+      const b = rec.buttons;
+      b.prevTrigger = b.trigger;
+      b.prevGrip = b.grip;
+      b.prevAb = b.ab;
+
+      const gp = rec.inputSource && rec.inputSource.gamepad;
+      if (!gp) {
+        b.trigger = false;
+        b.triggerVal = 0;
+        b.grip = false;
+        b.gripVal = 0;
+        b.ab = false;
+        b.thumbstickX = 0;
+        b.thumbstickY = 0;
+        return;
+      }
+
+      const btns = gp.buttons || [];
+      b.triggerVal = btns[0] ? btns[0].value : 0;
+      b.trigger = btns[0] ? btns[0].pressed || b.triggerVal > 0.6 : false;
+
+      b.gripVal = btns[1] ? btns[1].value : 0;
+      b.grip = btns[1] ? btns[1].pressed || b.gripVal > 0.6 : false;
+
+      b.ab = Boolean((btns[4] && btns[4].pressed) || (btns[5] && btns[5].pressed));
+
+      const axes = gp.axes || [];
+      const rawX = axes.length >= 4 ? axes[2] : (axes[0] || 0);
+      const rawY = axes.length >= 4 ? axes[3] : (axes[1] || 0);
+      b.thumbstickX = Math.abs(rawX) > 0.14 ? rawX : 0;
+      b.thumbstickY = Math.abs(rawY) > 0.14 ? rawY : 0;
+    }
+
+    _animateFingers(rec, isHoldingFlashlight) {
+      const f = rec.fingers;
+      const trigCurl = rec.buttons.triggerVal;
+      const gripCurl = isHoldingFlashlight ? Math.max(0.68, rec.buttons.gripVal) : rec.buttons.gripVal;
+
+      if (rec.xrHand && rec.xrHand.joints && rec.xrHand.joints['index-finger-tip'] && rec.xrHand.joints['wrist']) {
+        const wristPos = rec.xrHand.joints['wrist'].position;
+        const idxTip = rec.xrHand.joints['index-finger-tip'].position;
+        if (wristPos && idxTip && wristPos.lengthSq() > 0) {
+          const dist = wristPos.distanceTo(idxTip);
+          const pinchCurl = THREE.MathUtils.clamp(1.0 - (dist - 0.08) / 0.1, 0, 1);
+          f.index.basePivot.rotation.x = pinchCurl * 1.15;
+          f.index.midPivot.rotation.x = pinchCurl * 1.0;
+        }
+      } else {
+        f.index.basePivot.rotation.x = trigCurl * 1.15;
+        f.index.midPivot.rotation.x = trigCurl * 1.05;
+      }
+
+      ['middle', 'ring', 'pinky'].forEach((name) => {
+        f[name].basePivot.rotation.x = gripCurl * 1.2;
+        f[name].midPivot.rotation.x = gripCurl * 1.1;
+      });
+      f.thumb.midPivot.rotation.x = gripCurl * 0.75;
+    }
+
+    _clampHandWorldPosition(worldPos) {
+      const margin = 0.055;
+      for (let i = 0; i < this.colliders.length; i++) {
+        const c = this.colliders[i];
+        if (
+          worldPos.x > c.minX - margin && worldPos.x < c.maxX + margin &&
+          worldPos.y > c.minY - margin && worldPos.y < c.maxY + margin &&
+          worldPos.z > c.minZ - margin && worldPos.z < c.maxZ + margin
+        ) {
+          const dxMin = Math.abs(worldPos.x - (c.minX - margin));
+          const dxMax = Math.abs((c.maxX + margin) - worldPos.x);
+          const dyMax = Math.abs((c.maxY + margin) - worldPos.y);
+          const dzMin = Math.abs(worldPos.z - (c.minZ - margin));
+          const dzMax = Math.abs((c.maxZ + margin) - worldPos.z);
+          const minD = Math.min(dxMin, dxMax, dyMax, dzMin, dzMax);
+
+          if (minD === dxMin) worldPos.x = c.minX - margin;
+          else if (minD === dxMax) worldPos.x = c.maxX + margin;
+          else if (minD === dyMax) worldPos.y = c.maxY + margin;
+          else if (minD === dzMin) worldPos.z = c.minZ - margin;
+          else worldPos.z = c.maxZ + margin;
+        }
+      }
+      if (worldPos.y < 0.06) worldPos.y = 0.06;
+    }
+
+    update(dt, isVRPresenting, showRays, flashlightHandSide, desktopCamera) {
+      const fwdOff = this.settings.get('handForwardOffset');
+      const vertOff = this.settings.get('handVerticalOffset');
+      const lerpAlpha = Math.min(1, dt * 26);
+
+      const sides = ['left', 'right'];
+      for (let s = 0; s < sides.length; s++) {
+        const side = sides[s];
+        const rec = this.hands[side];
+        rec.rayLine.visible = showRays && (isVRPresenting ? rec.connected : side === 'right');
+
+        if (isVRPresenting && rec.connected && rec.grip) {
+          this._readGamepad(rec);
+
+          this._tmpTargetPos.copy(rec.grip.position);
+          this._tmpTargetPos.y += vertOff;
+          this._tmpTargetPos.z -= fwdOff;
+
+          rec.smoothPos.lerp(this._tmpTargetPos, lerpAlpha);
+          rec.smoothQuat.slerp(rec.grip.quaternion, lerpAlpha);
+
+          rec.visualRoot.position.copy(rec.smoothPos);
+          rec.visualRoot.quaternion.copy(rec.smoothQuat);
+
+          rec.visualRoot.getWorldPosition(rec.worldPos);
+          this._clampHandWorldPosition(rec.worldPos);
+          this.playerRig.worldToLocal(rec.worldPos);
+          rec.visualRoot.position.copy(rec.worldPos);
+          rec.smoothPos.copy(rec.worldPos);
+
+          rec.visualRoot.getWorldPosition(rec.worldPos);
+          rec.visualRoot.getWorldQuaternion(rec.worldQuat);
+        } else if (!isVRPresenting && desktopCamera) {
+          const offsetX = side === 'left' ? -0.22 : 0.22;
+          this._tmpCamOffset.set(offsetX, -0.22 + vertOff, -0.42 - fwdOff);
+          this._tmpCamOffset.applyQuaternion(desktopCamera.quaternion);
+          this._tmpCamLocal.copy(desktopCamera.position).add(this._tmpCamOffset);
+
+          rec.visualRoot.position.lerp(this._tmpCamLocal, Math.min(1, dt * 18));
+          rec.visualRoot.quaternion.slerp(desktopCamera.quaternion, Math.min(1, dt * 18));
+          rec.visualRoot.getWorldPosition(rec.worldPos);
+          rec.visualRoot.getWorldQuaternion(rec.worldQuat);
+        }
+
+        this._animateFingers(rec, flashlightHandSide === side);
+      }
+    }
+
+    pulseHaptics(intensity, durationMs) {
+      ['left', 'right'].forEach((side) => {
+        const gp = this.hands[side].inputSource && this.hands[side].inputSource.gamepad;
+        if (gp && gp.hapticActuators && gp.hapticActuators.length > 0) {
+          gp.hapticActuators[0].pulse(intensity, durationMs).catch(() => {});
+        }
+      });
+    }
+
+    isActionJustPressed(side, actionName) {
+      const rec = this.hands[side];
+      if (!rec || !rec.connected) return false;
+      const b = rec.buttons;
+      if (actionName === 'trigger') return b.trigger && !b.prevTrigger;
+      if (actionName === 'grip') return b.grip && !b.prevGrip;
+      if (actionName === 'ab') return b.ab && !b.prevAb;
+      return false;
+    }
+
+    isActionHeld(side, actionName) {
+      const rec = this.hands[side];
+      if (!rec || !rec.connected) return false;
+      const b = rec.buttons;
+      if (actionName === 'trigger') return b.trigger;
+      if (actionName === 'grip') return b.grip;
+      if (actionName === 'ab') return b.ab;
+      return false;
+    }
+
+    getRaycaster(side) {
+      const rec = this.hands[side];
+      if (!rec) return null;
+      rec.visualRoot.getWorldPosition(this._tmpOrigin);
+      rec.visualRoot.getWorldQuaternion(this._tmpQuat);
+      this._tmpDir.set(0, 0, -1).applyQuaternion(this._tmpQuat).normalize();
+      this._raycaster.set(this._tmpOrigin, this._tmpDir);
+      return this._raycaster;
+    }
+  }
+
+  NS.VRHandsManager = VRHandsManager;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class Flashlight {
+    constructor(scene, settings, audio) {
+      this.scene = scene;
+      this.settings = settings;
+      this.audio = audio;
+      this.isOn = false;
+
+      this.root = new THREE.Group();
+      this.root.name = 'VR_Flashlight';
+
+      this._buildModel();
+      this._buildLight();
+      this.applyQualityAndOffsets();
+
+      this.settings.onChange(() => this.applyQualityAndOffsets());
+      this.scene.add(this.root);
+    }
+
+    _buildModel() {
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x1e2024,
+        roughness: 0.42,
+        metalness: 0.72
+      });
+      const gripMat = new THREE.MeshStandardMaterial({
+        color: 0x111215,
+        roughness: 0.85,
+        metalness: 0.2
+      });
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: 0xdde8ff,
+        emissive: 0x000000,
+        roughness: 0.15,
+        metalness: 0.1
+      });
+      this.lensMat = lensMat;
+
+      // Корпус ориентирован вдоль -Z
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 14), bodyMat);
+      tail.rotation.x = Math.PI / 2;
+      tail.position.z = 0.08;
+
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.13, 14), gripMat);
+      handle.rotation.x = Math.PI / 2;
+      handle.position.z = 0.0;
+
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.024, 0.055, 16), bodyMat);
+      head.rotation.x = Math.PI / 2;
+      head.position.z = -0.09;
+
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.032, 16), lensMat);
+      lens.rotation.y = Math.PI;
+      lens.position.z = -0.118;
+
+      const switchBtn = new THREE.Mesh(
+        new THREE.BoxGeometry(0.012, 0.008, 0.022),
+        new THREE.MeshStandardMaterial({ color: 0xa81d24, roughness: 0.5 })
+      );
+      switchBtn.position.set(0, 0.022, -0.045);
+
+      this.root.add(tail, handle, head, lens, switchBtn);
+    }
+
+    _buildLight() {
+      // Настоящий динамический SpotLight
+      this.spotLight = new THREE.SpotLight(0xfff1d6, 0, 13.5, THREE.MathUtils.degToRad(26), 0.58, 1.65);
+      this.spotLight.position.set(0, 0, -0.12);
+
+      this.target = new THREE.Object3D();
+      this.target.position.set(0, 0, -5.0);
+      this.root.add(this.target);
+      this.spotLight.target = this.target;
+
+      // Небольшой вспомогательный Fill Light у самого фонарика, чтобы освещать ближайшие предметы
+      this.nearGlow = new THREE.PointLight(0xffe6bd, 0, 1.6, 2);
+      this.nearGlow.position.set(0, 0, -0.2);
+
+      this.root.add(this.spotLight, this.nearGlow);
+    }
+
+    applyQualityAndOffsets() {
+      const q = this.settings.get('graphicsQuality');
+      if (q === 'high') {
+        this.spotLight.castShadow = true;
+        this.spotLight.shadow.mapSize.set(1024, 1024);
+      } else if (q === 'medium') {
+        this.spotLight.castShadow = true;
+        this.spotLight.shadow.mapSize.set(512, 512);
+      } else {
+        this.spotLight.castShadow = false;
+      }
+      this.spotLight.shadow.camera.near = 0.15;
+      this.spotLight.shadow.camera.far = 13.5;
+      this.spotLight.shadow.bias = -0.0012;
+
+      const pitchRad = THREE.MathUtils.degToRad(this.settings.get('flashlightPitchDeg'));
+      this.root.rotation.set(pitchRad, 0, 0);
+    }
+
+    toggle() {
+      this.setOn(!this.isOn);
+    }
+
+    setOn(state) {
+      if (this.isOn === state) return;
+      this.isOn = state;
+      this.spotLight.intensity = this.isOn ? 3.8 : 0;
+      this.nearGlow.intensity = this.isOn ? 0.32 : 0;
+      this.lensMat.emissive.setHex(this.isOn ? 0xfff0cc : 0x000000);
+      this.lensMat.emissiveIntensity = this.isOn ? 1.4 : 0;
+
+      const worldPos = new THREE.Vector3();
+      this.root.getWorldPosition(worldPos);
+      this.audio.playFlashlightClick(worldPos, this.isOn);
+    }
+
+    attachToParent(parentObj) {
+      if (this.root.parent !== parentObj) {
+        parentObj.add(this.root);
+        this.root.position.set(0, -0.015, -0.02);
+        this.applyQualityAndOffsets();
+      }
+    }
+
+    setVisible(visible) {
+      this.root.visible = visible;
+      if (!visible) {
+        this.spotLight.intensity = 0;
+        this.nearGlow.intensity = 0;
+      } else if (this.isOn) {
+        this.spotLight.intensity = 3.8;
+        this.nearGlow.intensity = 0.32;
+      }
+    }
+  }
+
+  NS.Flashlight = Flashlight;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class DoorsController {
+    constructor(scene, doorMounts, audio, settings) {
+      this.scene = scene;
+      this.audio = audio;
+      this.settings = settings;
+      this.doors = [];
+      this.group = new THREE.Group();
+      this.group.name = 'FNAF4_Doors';
+
+      this._tmpHandleWorld = new THREE.Vector3();
+      this._tmpDelta = new THREE.Vector3();
+      this._tmpCheckPos = new THREE.Vector3();
+
+      const darkWoodTex = NS.Textures.createDarkWood();
+      this.doorMat = new THREE.MeshStandardMaterial({
+        map: darkWoodTex,
+        color: 0x6e5446,
+        roughness: 0.72,
+        metalness: 0.08
+      });
+      this.handleMat = new THREE.MeshStandardMaterial({
+        color: 0xb89b5e,
+        roughness: 0.35,
+        metalness: 0.85
+      });
+      this.handleHighlightMat = new THREE.MeshStandardMaterial({
+        color: 0xffd57a,
+        emissive: 0x4a3510,
+        roughness: 0.3,
+        metalness: 0.85
+      });
+
+      this._createMainDoor('left', doorMounts.left);
+      this._createMainDoor('right', doorMounts.right);
+      this._createClosetDoor('closetLeft', doorMounts.closetLeft, -1);
+      this._createClosetDoor('closetRight', doorMounts.closetRight, 1);
+
+      this.scene.add(this.group);
+    }
+
+    _createMainDoor(id, mount) {
+      if (!mount) return;
+      const D = NS.CONFIG.DOOR;
+      const pivot = new THREE.Group();
+      pivot.position.copy(mount.hingePos);
+
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(D.THICKNESS, D.HEIGHT, D.WIDTH), this.doorMat);
+      panel.position.set(0, D.HEIGHT / 2, D.WIDTH / 2);
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      pivot.add(panel);
+
+      const insetMat = new THREE.MeshStandardMaterial({ color: 0x261812, roughness: 0.8 });
+      [0.62, 1.52].forEach((py) => {
+        const inset = new THREE.Mesh(new THREE.BoxGeometry(D.THICKNESS + 0.012, 0.58, D.WIDTH * 0.65), insetMat);
+        inset.position.set(0, py, D.WIDTH / 2);
+        pivot.add(inset);
+      });
+
+      const handleGroup = new THREE.Group();
+      handleGroup.position.set(-mount.side * (D.THICKNESS / 2 + 0.035), 1.02, D.WIDTH - 0.14);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), this.handleMat);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.022, 0.1), this.handleMat);
+      lever.position.z = -0.04;
+      handleGroup.add(knob, lever);
+      pivot.add(handleGroup);
+
+      this.group.add(pivot);
+
+      const openDir = mount.side < 0 ? 1 : -1;
+      const initAngle = openDir * 0.25;
+      pivot.rotation.y = initAngle;
+
+      this.doors.push({
+        id,
+        kind: 'main',
+        side: mount.side,
+        pivot,
+        panel,
+        handleMesh: handleGroup,
+        knobMesh: knob,
+        openDir,
+        angle: initAngle,
+        minAngle: openDir > 0 ? 0 : -D.MAX_ANGLE_RAD,
+        maxAngle: openDir > 0 ? D.MAX_ANGLE_RAD : 0,
+        grabbedBy: null,
+        grabStartAngle: 0,
+        grabStartHandPos: new THREE.Vector3(),
+        prevAngle: initAngle,
+        wasClosed: false
+      });
+    }
+
+    _createClosetDoor(id, mount, sideSign) {
+      if (!mount) return;
+      const pivot = new THREE.Group();
+      pivot.position.copy(mount.hingePos);
+
+      const w = mount.width;
+      const h = mount.height;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.045), this.doorMat);
+      panel.position.set(-sideSign * (w / 2), h / 2, 0);
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      pivot.add(panel);
+
+      const slatMat = new THREE.MeshStandardMaterial({ color: 0x1a100c, roughness: 0.85 });
+      for (let y = 0.28; y < h - 0.18; y += 0.14) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.04, 0.055), slatMat);
+        slat.position.set(-sideSign * (w / 2), y, 0);
+        pivot.add(slat);
+      }
+
+      const handleGroup = new THREE.Group();
+      handleGroup.position.set(-sideSign * (w - 0.09), 1.05, 0.045);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), this.handleMat);
+      handleGroup.add(knob);
+      pivot.add(handleGroup);
+
+      this.group.add(pivot);
+
+      const openDir = sideSign < 0 ? -1 : 1;
+      const initAngle = openDir * 0.14;
+      pivot.rotation.y = initAngle;
+
+      this.doors.push({
+        id,
+        kind: 'closet',
+        side: sideSign,
+        pivot,
+        panel,
+        handleMesh: handleGroup,
+        knobMesh: knob,
+        openDir,
+        angle: initAngle,
+        minAngle: openDir > 0 ? 0 : -THREE.MathUtils.degToRad(75),
+        maxAngle: openDir > 0 ? THREE.MathUtils.degToRad(75) : 0,
+        grabbedBy: null,
+        grabStartAngle: 0,
+        grabStartHandPos: new THREE.Vector3(),
+        prevAngle: initAngle,
+        wasClosed: false
+      });
+    }
+
+    isClosed(id) {
+      for (let i = 0; i < this.doors.length; i++) {
+        if (this.doors[i].id === id) {
+          return Math.abs(this.doors[i].angle) < 0.08;
+        }
+      }
+      return false;
+    }
+
+    resetAll() {
+      for (let i = 0; i < this.doors.length; i++) {
+        const d = this.doors[i];
+        d.grabbedBy = null;
+        d.angle = d.openDir * (d.kind === 'main' ? 0.25 : 0.14);
+        d.prevAngle = d.angle;
+        d.pivot.rotation.y = d.angle;
+        d.wasClosed = false;
+      }
+    }
+
+    update(dt, handsManager, grabButtonName, desktopGrabPos) {
+      const sens = this.settings.get('controlSensitivity');
+      const sides = ['left', 'right'];
+
+      for (let i = 0; i < this.doors.length; i++) {
+        const d = this.doors[i];
+        d.handleMesh.getWorldPosition(this._tmpHandleWorld);
+
+        let isNearAnyHand = false;
+        for (let s = 0; s < sides.length; s++) {
+          const side = sides[s];
+          const hand = handsManager.hands[side];
+          const dist = hand.worldPos.distanceTo(this._tmpHandleWorld);
+          if (dist < 0.24) isNearAnyHand = true;
+
+          const holding = handsManager.isActionHeld(side, grabButtonName);
+          if (d.grabbedBy === side) {
+            if (!holding || dist > 0.65) {
+              d.grabbedBy = null;
+            } else {
+              this._tmpDelta.copy(hand.worldPos).sub(d.grabStartHandPos);
+              let drive = 0;
+              if (d.kind === 'main') {
+                drive = -this._tmpDelta.x * d.side * 2.4 * sens;
+              } else {
+                drive = this._tmpDelta.z * 2.4 * sens;
+              }
+              const targetAngle = d.grabStartAngle + d.openDir * drive;
+              d.angle = THREE.MathUtils.clamp(targetAngle, d.minAngle, d.maxAngle);
+            }
+          } else if (!d.grabbedBy && dist < 0.22 && handsManager.isActionJustPressed(side, grabButtonName)) {
+            d.grabbedBy = side;
+            d.grabStartAngle = d.angle;
+            d.grabStartHandPos.copy(hand.worldPos);
+            this.audio.playDoorGrab(this._tmpHandleWorld);
+          }
+        }
+
+        d.knobMesh.material = (isNearAnyHand || d.grabbedBy) ? this.handleHighlightMat : this.handleMat;
+        d.pivot.rotation.y = d.angle;
+
+        const angularSpeed = Math.abs(d.angle - d.prevAngle) / Math.max(dt, 0.001);
+        if (angularSpeed > 0.18) {
+          this.audio.playDoorCreak(this._tmpHandleWorld, angularSpeed);
+        }
+
+        const isClosedNow = Math.abs(d.angle) < 0.025;
+        if (isClosedNow && !d.wasClosed && angularSpeed > 0.25) {
+          this.audio.playDoorThud(this._tmpHandleWorld, Math.min(1, angularSpeed / 3.0));
+          handsManager.pulseHaptics(0.35, 65);
+        }
+        d.wasClosed = isClosedNow;
+        d.prevAngle = d.angle;
+      }
+
+      if (desktopGrabPos) {
+        this._toggleNearestDoorDesktop(desktopGrabPos);
+      }
+    }
+
+    _toggleNearestDoorDesktop(camPos) {
+      let nearest = null;
+      let minDist = 2.1;
+      for (let i = 0; i < this.doors.length; i++) {
+        this.doors[i].handleMesh.getWorldPosition(this._tmpCheckPos);
+        const dist = this._tmpCheckPos.distanceTo(camPos);
+        if (dist < minDist) {
+          minDist = dist;
+          nearest = this.doors[i];
+        }
+      }
+      if (nearest) {
+        const isMostlyClosed = Math.abs(nearest.angle) < 0.2;
+        nearest.angle = isMostlyClosed ? nearest.openDir * 1.15 : 0;
+        nearest.pivot.rotation.y = nearest.angle;
+        nearest.handleMesh.getWorldPosition(this._tmpCheckPos);
+        this.audio.playDoorGrab(this._tmpCheckPos);
+        if (!isMostlyClosed) this.audio.playDoorThud(this._tmpCheckPos, 0.6);
+      }
+    }
+
+    getListenTarget(headWorldPos) {
+      for (let i = 0; i < this.doors.length; i++) {
+        const d = this.doors[i];
+        if (d.kind !== 'main') continue;
+        d.handleMesh.getWorldPosition(this._tmpCheckPos);
+        const dist = headWorldPos.distanceTo(this._tmpCheckPos);
+        if (dist < NS.CONFIG.DOOR.LISTEN_DISTANCE) {
+          return {
+            doorId: d.id,
+            corridorPos: { x: d.side * 3.8, y: 1.35, z: -0.55 }
+          };
+        }
+      }
+      return null;
+    }
+
+    setVisible(visible) {
+      this.group.visible = visible;
+    }
+  }
+
+  NS.DoorsController = DoorsController;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class AnimatronicsManager {
+    constructor(scene, audio, doors, hands, onJumpscareEnd) {
+      this.scene = scene;
+      this.audio = audio;
+      this.doors = doors;
+      this.hands = hands;
+      this.onJumpscareEnd = onJumpscareEnd;
+
+      this.group = new THREE.Group();
+      this.group.name = 'FNAF4_Animatronics';
+
+      this._tmpHeadPos = new THREE.Vector3();
+      this._tmpHeadQuat = new THREE.Quaternion();
+      this._tmpFwd = new THREE.Vector3();
+      this._tmpFlashPos = new THREE.Vector3();
+      this._tmpFlashDir = new THREE.Vector3();
+      this._tmpToAnim = new THREE.Vector3();
+
+      this.jumpscareActive = false;
+      this.jumpscareActor = null;
+      this.jumpscareTimer = 0;
+      this.jumpscareDuration = 1.65;
+
+      // Яркий строб-свет для скримера прямо в лицо
+      this.scareLight = new THREE.PointLight(0xff2b2b, 0, 2.8, 2);
+      this.group.add(this.scareLight);
+
+      this.actors = [
+        this._createActor('left_bonnie', -1, 0x262942, 0xc92626),
+        this._createActor('right_chica', 1, 0x6b5c22, 0xd46d1e)
+      ];
+
+      this.scene.add(this.group);
+      this.reset();
+    }
+
+    _createActor(id, side, bodyHex, eyeHex) {
+      const root = new THREE.Group();
+      const furMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.85, metalness: 0.12 });
+      const endoMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 0.45, metalness: 0.78 });
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c5, roughness: 0.35 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: eyeHex });
+
+      // Торс и плечи
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.28), furMat);
+      torso.position.y = 1.15;
+      root.add(torso);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.14, 8), endoMat);
+      neck.position.y = 1.51;
+      root.add(neck);
+
+      // Голова
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.66, 0);
+
+      const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.3), furMat);
+      cranium.position.y = 0.04;
+      headGroup.add(cranium);
+
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.16), furMat);
+      snout.position.set(0, -0.02, 0.16);
+      headGroup.add(snout);
+
+      // Глаза
+      [-0.072, 0.072].forEach((ex) => {
+        const socket = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), endoMat);
+        socket.position.set(ex, 0.07, 0.135);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), eyeMat);
+        pupil.position.set(ex, 0.07, 0.16);
+        headGroup.add(socket, pupil);
+      });
+
+      // Верхние зубы
+      for (let tx = -0.08; tx <= 0.081; tx += 0.04) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.045, 5), toothMat);
+        tooth.rotation.x = Math.PI;
+        tooth.position.set(tx, -0.08, 0.21);
+        headGroup.add(tooth);
+      }
+
+      // Нижняя челюсть (анимируется при скримере)
+      const jawPivot = new THREE.Group();
+      jawPivot.position.set(0, -0.08, 0.04);
+      const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.22), furMat);
+      jawMesh.position.set(0, -0.03, 0.1);
+      jawPivot.add(jawMesh);
+      for (let tx = -0.08; tx <= 0.081; tx += 0.04) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.045, 5), toothMat);
+        tooth.position.set(tx, 0.02, 0.18);
+        jawPivot.add(tooth);
+      }
+      headGroup.add(jawPivot);
+
+      // Уши для левого (кролик)
+      if (side < 0) {
+        [-0.09, 0.09].forEach((ex) => {
+          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.05), furMat);
+          ear.position.set(ex, 0.28, 0);
+          ear.rotation.z = ex < 0 ? 0.12 : -0.12;
+          headGroup.add(ear);
+        });
+      }
+
+      root.add(headGroup);
+
+      // Руки
+      [-0.31, 0.31].forEach((ax) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.56, 0.12), furMat);
+        arm.position.set(ax, 1.15, 0.12);
+        arm.rotation.x = -0.55;
+        root.add(arm);
+      });
+
+      this.group.add(root);
+
+      return {
+        id,
+        side,
+        doorId: side < 0 ? 'left' : 'right',
+        root,
+        headGroup,
+        jawPivot,
+        state: 'hidden', // 'hidden' | 'far' | 'at_door'
+        timer: 8 + Math.random() * 7,
+        doorWaitTimer: 0
+      };
+    }
+
+    reset() {
+      this.jumpscareActive = false;
+      this.jumpscareActor = null;
+      this.jumpscareTimer = 0;
+      this.scareLight.intensity = 0;
+
+      this.actors.forEach((a, idx) => {
+        a.state = 'hidden';
+        a.timer = 7 + idx * 5 + Math.random() * 5;
+        a.doorWaitTimer = 0;
+        a.root.visible = false;
+        a.jawPivot.rotation.x = 0.1;
+        a.headGroup.rotation.set(0, 0, 0);
+      });
+    }
+
+    setVisible(visible) {
+      this.group.visible = visible;
+    }
+
+    hasThreatNearDoor(doorId) {
+      for (let i = 0; i < this.actors.length; i++) {
+        const a = this.actors[i];
+        if (a.doorId === doorId && a.state === 'at_door') return true;
+      }
+      return false;
+    }
+
+    _triggerJumpscare(actor) {
+      if (this.jumpscareActive) return;
+      this.jumpscareActive = true;
+      this.jumpscareActor = actor;
+      this.jumpscareTimer = 0;
+      actor.root.visible = true;
+      this.audio.clearPending();
+      this.audio.playJumpscareScreech();
+      this.hands.pulseHaptics(0.95, 700);
+    }
+
+    update(dt, camera, flashlight) {
+      if (this.jumpscareActive && this.jumpscareActor) {
+        this.jumpscareTimer += dt;
+        camera.getWorldPosition(this._tmpHeadPos);
+        camera.getWorldQuaternion(this._tmpHeadQuat);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(this._tmpHeadQuat).normalize();
+
+        const a = this.jumpscareActor;
+        // Ставим аниматроника прямо перед лицом игрока
+        a.root.position.set(
+          this._tmpHeadPos.x + this._tmpFwd.x * 0.48,
+          this._tmpHeadPos.y - 1.66 + (Math.random() - 0.5) * 0.04,
+          this._tmpHeadPos.z + this._tmpFwd.z * 0.48
+        );
+        a.root.lookAt(this._tmpHeadPos.x, a.root.position.y, this._tmpHeadPos.z);
+
+        // Движение челюсти и тряска головы
+        const t = this.jumpscareTimer * 28;
+        a.jawPivot.rotation.x = 0.25 + Math.abs(Math.sin(t)) * 0.52;
+        a.headGroup.rotation.z = Math.sin(t * 1.3) * 0.22;
+        a.headGroup.rotation.x = Math.cos(t * 0.9) * 0.14;
+
+        // Строб-свет на лицо
+        this.scareLight.position.set(
+          this._tmpHeadPos.x + this._tmpFwd.x * 0.22,
+          this._tmpHeadPos.y + 0.05,
+          this._tmpHeadPos.z + this._tmpFwd.z * 0.22
+        );
+        this.scareLight.intensity = (Math.floor(this.jumpscareTimer * 24) % 2 === 0) ? 5.5 : 1.2;
+
+        if (this.jumpscareTimer >= this.jumpscareDuration) {
+          this.jumpscareActive = false;
+          this.scareLight.intensity = 0;
+          a.root.visible = false;
+          if (this.onJumpscareEnd) this.onJumpscareEnd();
+        }
+        return;
+      }
+
+      // Проверка луча фонарика
+      let flashActive = flashlight && flashlight.isOn;
+      if (flashActive) {
+        flashlight.root.getWorldPosition(this._tmpFlashPos);
+        flashlight.root.getWorldQuaternion(this._tmpHeadQuat);
+        this._tmpFlashDir.set(0, 0, -1).applyQuaternion(this._tmpHeadQuat).normalize();
+      }
+
+      for (let i = 0; i < this.actors.length; i++) {
+        const a = this.actors[i];
+        const doorClosed = this.doors.isClosed(a.doorId);
+
+        if (a.state === 'hidden') {
+          a.timer -= dt;
+          if (a.timer <= 0) {
+            a.state = 'far';
+            a.root.visible = true;
+            a.root.position.set(a.side * 6.4, 0, -0.55);
+            a.root.lookAt(0, 0, -0.55);
+            a.timer = 7 + Math.random() * 5;
+            this.audio.playDistantFootstep({ x: a.side * 5.8, y: 0.4, z: -0.55 });
+          }
+        } else if (a.state === 'far') {
+          // Если светить фонариком в дальний коридор — отступает
+          if (flashActive) {
+            this._tmpToAnim.copy(a.root.position).setY(1.4).sub(this._tmpFlashPos).normalize();
+            if (this._tmpFlashDir.dot(this._tmpToAnim) > 0.88 && this._tmpFlashPos.distanceTo(a.root.position) < 9.5) {
+              a.state = 'hidden';
+              a.root.visible = false;
+              a.timer = 9 + Math.random() * 6;
+              this.audio.playDistantFootstep({ x: a.side * 6.5, y: 0.4, z: -0.55 });
+              continue;
+            }
+          }
+
+          a.timer -= dt;
+          if (a.timer <= 0) {
+            a.state = 'at_door';
+            a.root.position.set(a.side * 3.15, 0, -0.55);
+            a.root.lookAt(0, 0, -0.55);
+            a.doorWaitTimer = 6.5 + Math.random() * 2.5;
+            this.audio.playDistantFootstep({ x: a.side * 3.1, y: 0.4, z: -0.55 });
+          }
+        } else if (a.state === 'at_door') {
+          if (doorClosed) {
+            // Дверь закрыта — ждёт немного и уходит
+            a.doorWaitTimer -= dt * 1.4;
+            if (a.doorWaitTimer <= 0) {
+              a.state = 'hidden';
+              a.root.visible = false;
+              a.timer = 10 + Math.random() * 6;
+              this.audio.playDistantFootstep({ x: a.side * 4.5, y: 0.4, z: -0.55 });
+            }
+          } else {
+            // Если игрок светит прямо на аниматроника у открытой двери — мгновенный скример!
+            if (flashActive) {
+              this._tmpToAnim.copy(a.root.position).setY(1.4).sub(this._tmpFlashPos).normalize();
+              if (this._tmpFlashDir.dot(this._tmpToAnim) > 0.91 && this._tmpFlashPos.distanceTo(a.root.position) < 4.5) {
+                this._triggerJumpscare(a);
+                return;
+              }
+            }
+
+            a.doorWaitTimer -= dt;
+            if (a.doorWaitTimer <= 0) {
+              this._triggerJumpscare(a);
+              return;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  NS.AnimatronicsManager = AnimatronicsManager;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class VRMenuSystem {
+    constructor(scene, settings, audio, callbacks) {
+      this.scene = scene;
+      this.settings = settings;
+      this.audio = audio;
+      this.callbacks = callbacks;
+
+      this.group = new THREE.Group();
+      this.group.name = 'FNAF4_VR_Menu';
+      this.group.position.set(0, 1.45, -2.05);
+
+      this.screen = 'main'; // 'main' | 'settings' | 'credits' | 'gameover'
+      this.inGameMode = false;
+      this.hoveredId = null;
+      this.hitZones = [];
+
+      this.canvas = document.createElement('canvas');
+      this.canvas.width = 1280;
+      this.canvas.height = 960;
+      this.ctx = this.canvas.getContext('2d');
+
+      this.texture = new THREE.CanvasTexture(this.canvas);
+      this.texture.encoding = THREE.sRGBEncoding;
+      this.texture.anisotropy = 2;
+
+      const panelGeo = new THREE.PlaneGeometry(2.25, 1.68);
+      const panelMat = new THREE.MeshBasicMaterial({
+        map: this.texture,
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+      this.panelMesh = new THREE.Mesh(panelGeo, panelMat);
+      this.group.add(this.panelMesh);
+
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.31, 1.74, 0.03),
+        new THREE.MeshStandardMaterial({ color: 0x120e11, roughness: 0.8, metalness: 0.25 })
+      );
+      frame.position.z = -0.022;
+      this.group.add(frame);
+
+      this.menuLight = new THREE.SpotLight(0x9e1b22, 1.8, 6.0, THREE.MathUtils.degToRad(38), 0.7, 1.5);
+      this.menuLight.position.set(0, 1.6, 1.8);
+      this.menuLight.target = this.panelMesh;
+      this.group.add(this.menuLight);
+
+      this.scene.add(this.group);
+      this.redraw();
+    }
+
+    setInGameMode(inGame) {
+      this.inGameMode = inGame;
+      this.screen = 'main';
+      this.redraw();
+    }
+
+    showGameOver() {
+      this.screen = 'gameover';
+      this.redraw();
+    }
+
+    setVisible(visible) {
+      this.group.visible = visible;
+    }
+
+    placeInFrontOf(worldPos, yawRad) {
+      const dist = 1.85;
+      this.group.position.set(
+        worldPos.x - Math.sin(yawRad) * dist,
+        Math.max(1.25, worldPos.y - 0.05),
+        worldPos.z - Math.cos(yawRad) * dist
+      );
+      this.group.rotation.set(0, yawRad, 0);
+    }
+
+    resetMenuPose() {
+      this.group.position.set(0, 1.45, -2.05);
+      this.group.rotation.set(0, 0, 0);
+    }
+
+    redraw() {
+      const ctx = this.ctx;
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      this.hitZones = [];
+
+      const grad = ctx.createRadialGradient(W / 2, H * 0.4, 80, W / 2, H / 2, W * 0.72);
+      grad.addColorStop(0, '#160b0e');
+      grad.addColorStop(1, '#040406');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = 'rgba(166, 23, 30, 0.5)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 18, W - 36, H - 36);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      for (let y = 0; y < H; y += 6) {
+        ctx.fillRect(0, y, W, 2);
+      }
+
+      if (this.screen === 'main') this._drawMain(ctx, W, H);
+      else if (this.screen === 'settings') this._drawSettings(ctx, W, H);
+      else if (this.screen === 'credits') this._drawCredits(ctx, W, H);
+      else if (this.screen === 'gameover') this._drawGameOver(ctx, W, H);
+
+      this.texture.needsUpdate = true;
+    }
+
+    _drawButton(id, x, y, w, h, label, disabled, action) {
+      const ctx = this.ctx;
+      const isHover = !disabled && this.hoveredId === id;
+
+      ctx.fillStyle = disabled
+        ? 'rgba(20, 18, 22, 0.55)'
+        : isHover
+          ? 'rgba(138, 18, 24, 0.78)'
+          : 'rgba(18, 14, 17, 0.88)';
+      ctx.fillRect(x, y, w, h);
+
+      ctx.strokeStyle = disabled ? '#2a262a' : isHover ? '#ff424c' : '#571e23';
+      ctx.lineWidth = isHover ? 3.5 : 2;
+      ctx.strokeRect(x, y, w, h);
+
+      ctx.fillStyle = disabled ? '#5a5552' : isHover ? '#ffffff' : '#e0dad2';
+      ctx.font = 'bold 34px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + w / 2, y + h / 2 + 2);
+
+      if (!disabled) {
+        this.hitZones.push({ id, x, y, w, h, action });
+      }
+    }
+
+    _drawMain(ctx, W, H) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ece6df';
+      ctx.font = '900 76px "Segoe UI", sans-serif';
+      ctx.fillText("FIVE NIGHTS AT FREDDY'S 4", W / 2, 148);
+
+      ctx.fillStyle = '#918781';
+      ctx.font = 'bold 26px "Segoe UI", sans-serif';
+      ctx.fillText('VR EDITION // QUEST 3S', W / 2, 206);
+
+      const hasSave = this.settings.hasSavedProgress();
+      const bw = 460;
+      const bh = 74;
+      const bx = (W - bw) / 2;
+
+      if (this.inGameMode) {
+        this._drawButton('resume', bx, 285, bw, bh, 'RESUME', false, () => this.callbacks.onResume());
+      } else {
+        this._drawButton('new_game', bx, 285, bw, bh, 'NEW GAME', false, () => this.callbacks.onNewGame());
+      }
+
+      this._drawButton('continue', bx, 381, bw, bh, 'CONTINUE', !hasSave && !this.inGameMode, () => {
+        this.callbacks.onContinue();
+      });
+
+      this._drawButton('settings', bx, 477, bw, bh, 'SETTINGS', false, () => {
+        this.screen = 'settings';
+        this.redraw();
+      });
+
+      this._drawButton('credits', bx, 573, bw, bh, 'CREDITS', false, () => {
+        this.screen = 'credits';
+        this.redraw();
+      });
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(90, H - 135);
+      ctx.lineTo(W - 90, H - 135);
+      ctx.stroke();
+
+      ctx.fillStyle = '#d4cbc2';
+      ctx.font = 'bold 28px "Segoe UI", sans-serif';
+      ctx.fillText(NS.CONFIG.PORT_CREDIT, W / 2, H - 92);
+
+      const ghText = NS.CONFIG.GITHUB_URL ? `GITHUB: ${NS.CONFIG.GITHUB_URL}` : NS.CONFIG.GITHUB_LABEL;
+      ctx.fillStyle = '#8c827b';
+      ctx.font = '600 22px "Segoe UI", sans-serif';
+      ctx.fillText(ghText, W / 2, H - 52);
+    }
+
+    _drawGameOver(ctx, W, H) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#b81d24';
+      ctx.font = '900 84px "Segoe UI", sans-serif';
+      ctx.fillText('YOU DIED', W / 2, 230);
+
+      ctx.fillStyle = '#9c928c';
+      ctx.font = 'bold 28px "Segoe UI", sans-serif';
+      ctx.fillText('СЛУШАЙ КОРИДОРЫ И ЗАКРЫВАЙ ДВЕРЬ', W / 2, 310);
+
+      const bw = 440;
+      const bh = 78;
+      const bx = (W - bw) / 2;
+
+      this._drawButton('retry', bx, 420, bw, bh, 'TRY AGAIN', false, () => {
+        this.callbacks.onNewGame();
+      });
+      this._drawButton('to_menu', bx, 524, bw, bh, 'MAIN MENU', false, () => {
+        this.inGameMode = false;
+        this.screen = 'main';
+        this.callbacks.onMainMenu();
+      });
+    }
+
+    _drawSettingRow(y, label, valueText, idMinus, onMinus, idPlus, onPlus) {
+      const ctx = this.ctx;
+      ctx.fillStyle = 'rgba(18, 15, 19, 0.8)';
+      ctx.fillRect(68, y, 1144, 62);
+      ctx.strokeStyle = '#33262a';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(68, y, 1144, 62);
+
+      ctx.fillStyle = '#e5ded7';
+      ctx.font = '600 26px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 92, y + 32);
+
+      const drawMiniBtn = (id, bx, text, fn) => {
+        const hover = this.hoveredId === id;
+        ctx.fillStyle = hover ? '#a81c24' : '#261f24';
+        ctx.fillRect(bx, y + 8, 72, 46);
+        ctx.strokeStyle = hover ? '#ff5963' : '#59363c';
+        ctx.strokeRect(bx, y + 8, 72, 46);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 28px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, bx + 36, y + 32);
+        this.hitZones.push({ id, x: bx, y: y + 8, w: 72, h: 46, action: fn });
+      };
+
+      drawMiniBtn(idMinus, 810, '<', onMinus);
+      drawMiniBtn(idPlus, 1118, '>', onPlus);
+
+      ctx.fillStyle = '#f5d29c';
+      ctx.font = 'bold 25px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(valueText, 1000, y + 32);
+    }
+
+    _drawSettings(ctx, W, H) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f2ede6';
+      ctx.font = '900 44px "Segoe UI", sans-serif';
+      ctx.fillText('SETTINGS', W / 2, 68);
+
+      const S = this.settings;
+      const stepNum = (key, delta, min, max, digits) => {
+        const next = Math.min(max, Math.max(min, Number((S.get(key) + delta).toFixed(digits || 2))));
+        S.set(key, next);
+        this.redraw();
+      };
+      const cycle = (key, arr, dir) => {
+        const idx = arr.indexOf(S.get(key));
+        const next = arr[(idx + dir + arr.length) % arr.length];
+        S.set(key, next);
+        this.redraw();
+      };
+
+      let y = 112;
+      const gap = 70;
+
+      this._drawSettingRow(y, 'Master Volume', `${Math.round(S.get('masterVolume') * 100)}%`,
+        'mv-', () => stepNum('masterVolume', -0.1, 0, 1, 2),
+        'mv+', () => stepNum('masterVolume', 0.1, 0, 1, 2));
+      y += gap;
+
+      this._drawSettingRow(y, 'SFX Volume', `${Math.round(S.get('sfxVolume') * 100)}%`,
+        'sv-', () => stepNum('sfxVolume', -0.1, 0, 1, 2),
+        'sv+', () => stepNum('sfxVolume', 0.1, 0, 1, 2));
+      y += gap;
+
+      this._drawSettingRow(y, 'Control Sensitivity', `${S.get('controlSensitivity').toFixed(1)}x`,
+        'cs-', () => stepNum('controlSensitivity', -0.1, 0.5, 2.0, 1),
+        'cs+', () => stepNum('controlSensitivity', 0.1, 0.5, 2.0, 1));
+      y += gap;
+
+      this._drawSettingRow(y, 'Hand Forward Offset', `${S.get('handForwardOffset').toFixed(2)} m`,
+        'hf-', () => stepNum('handForwardOffset', -0.02, -0.12, 0.12, 2),
+        'hf+', () => stepNum('handForwardOffset', 0.02, -0.12, 0.12, 2));
+      y += gap;
+
+      this._drawSettingRow(y, 'Flashlight Hand & Angle', `${S.get('flashlightHand').toUpperCase()} (${S.get('flashlightPitchDeg')}°)`,
+        'fh-', () => cycle('flashlightHand', ['left', 'right'], -1),
+        'fh+', () => stepNum('flashlightPitchDeg', -4, -36, 12, 0));
+      y += gap;
+
+      this._drawSettingRow(y, 'Flashlight Button', S.get('flashlightButton').toUpperCase(),
+        'fb-', () => cycle('flashlightButton', ['trigger', 'ab', 'grip'], -1),
+        'fb+', () => cycle('flashlightButton', ['trigger', 'ab', 'grip'], 1));
+      y += gap;
+
+      this._drawSettingRow(y, 'Grab Door Button', S.get('grabButton').toUpperCase(),
+        'gb-', () => cycle('grabButton', ['grip', 'trigger'], -1),
+        'gb+', () => cycle('grabButton', ['grip', 'trigger'], 1));
+      y += gap;
+
+      this._drawSettingRow(y, 'Turn Mode', S.get('turnMode').toUpperCase(),
+        'tm-', () => cycle('turnMode', ['snap', 'smooth'], -1),
+        'tm+', () => cycle('turnMode', ['snap', 'smooth'], 1));
+      y += gap;
+
+      this._drawSettingRow(y, 'Graphics Quality', S.get('graphicsQuality').toUpperCase(),
+        'gq-', () => cycle('graphicsQuality', ['low', 'medium', 'high'], -1),
+        'gq+', () => cycle('graphicsQuality', ['low', 'medium', 'high'], 1));
+
+      this._drawButton('reset_set', 140, H - 108, 360, 68, 'RESET DEFAULTS', false, () => {
+        S.reset();
+        this.redraw();
+      });
+      this._drawButton('back_set', W - 500, H - 108, 360, 68, 'BACK', false, () => {
+        this.screen = 'main';
+        this.redraw();
+      });
+    }
+
+    _drawCredits(ctx, W, H) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f2ede6';
+      ctx.font = '900 50px "Segoe UI", sans-serif';
+      ctx.fillText('CREDITS', W / 2, 120);
+
+      const lines = [
+        { title: 'PORT & CODE', value: 'BYSAFUL', color: '#e8dfd6' },
+        { title: 'REPOSITORY', value: NS.CONFIG.GITHUB_URL || NS.CONFIG.GITHUB_LABEL, color: '#d49d6a' },
+        { title: 'PLATFORM', value: 'META QUEST 3S / WEBXR', color: '#cfc7c0' },
+        { title: 'ORIGINAL GAME', value: "FIVE NIGHTS AT FREDDY'S 4", color: '#9c928c' }
+      ];
+
+      let y = 230;
+      lines.forEach((item) => {
+        ctx.fillStyle = '#993238';
+        ctx.font = 'bold 22px "Segoe UI", sans-serif';
+        ctx.fillText(item.title, W / 2, y);
+        ctx.fillStyle = item.color;
+        ctx.font = 'bold 34px "Segoe UI", sans-serif';
+        ctx.fillText(item.value, W / 2, y + 42);
+        y += 120;
+      });
+
+      this._drawButton('back_cred', (W - 380) / 2, H - 120, 380, 72, 'BACK', false, () => {
+        this.screen = 'main';
+        this.redraw();
+      });
+    }
+
+    updateRaycast(raycaster, isSelectPressed) {
+      if (!this.group.visible || !raycaster) return null;
+
+      const hits = raycaster.intersectObject(this.panelMesh, false);
+      if (hits.length === 0) {
+        if (this.hoveredId !== null) {
+          this.hoveredId = null;
+          this.redraw();
+        }
+        return null;
+      }
+
+      const hit = hits[0];
+      const uv = hit.uv;
+      const cx = uv.x * this.canvas.width;
+      const cy = (1 - uv.y) * this.canvas.height;
+
+      let matched = null;
+      for (let i = 0; i < this.hitZones.length; i++) {
+        const z = this.hitZones[i];
+        if (cx >= z.x && cx <= z.x + z.w && cy >= z.y && cy <= z.y + z.h) {
+          matched = z;
+          break;
+        }
+      }
+
+      const nextHover = matched ? matched.id : null;
+      if (nextHover !== this.hoveredId) {
+        this.hoveredId = nextHover;
+        if (nextHover) this.audio.playMenuHover();
+        this.redraw();
+      }
+
+      if (matched && isSelectPressed) {
+        this.audio.playMenuSelect();
+        matched.action();
+      }
+
+      return hit.point;
+    }
+
+    update() {
+      if (!this.group.visible) return;
+      const t = performance.now() * 0.004;
+      this.menuLight.intensity = 1.65 + Math.sin(t * 2.1) * 0.18 + (Math.random() < 0.02 ? -0.6 : 0);
+    }
+  }
+
+  NS.VRMenuSystem = VRMenuSystem;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAF4VR = global.FNAF4VR || {});
+
+  class FNAF4VRApp {
+    constructor() {
+      this.state = 'MENU'; // 'MENU' | 'BEDROOM' | 'PAUSED_MENU' | 'GAMEOVER'
+      this.clock = new THREE.Clock();
+      this.snapCooldown = 0;
+      this.playerYaw = 0;
+
+      this.desktopMode = false;
+      this.keys = {};
+      this.desktopYaw = 0;
+      this.desktopPitch = 0;
+      this.desktopClickPending = false;
+      this.desktopGrabPending = false;
+
+      // Предвыделенные векторы/кватернионы для _tick без аллокаций
+      this._moveVec = new THREE.Vector3();
+      this._headPos = new THREE.Vector3();
+      this._headQuat = new THREE.Quaternion();
+      this._headDir = new THREE.Vector3();
+      this._fwd = new THREE.Vector3();
+      this._right = new THREE.Vector3();
+      this._centerRay = new THREE.Raycaster();
+      this._centerNDC = new THREE.Vector2(0, 0);
+
+      this._initScene();
+      this._initSubsystems();
+      this._initDOM();
+      this._checkXRSupport();
+
+      this.renderer.setAnimationLoop((time, frame) => this._tick(time, frame));
+    }
+
+    _initScene() {
+      this.container = document.getElementById('webgl-container');
+      this.scene = new THREE.Scene();
+      this.scene.background = new THREE.Color(0x000000);
+      this.scene.fog = new THREE.FogExp2(0x020204, 0.045);
+
+      this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 30);
+
+      this.playerRig = new THREE.Group();
+      this.playerRig.name = 'PlayerRig';
+      this.playerRig.position.set(0, 0, 0.35);
+      this.playerRig.add(this.camera);
+      this.scene.add(this.playerRig);
+
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.outputEncoding = THREE.sRGBEncoding;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.xr.enabled = true;
+      this.renderer.xr.setReferenceSpaceType('local-floor');
+
+      this.container.appendChild(this.renderer.domElement);
+
+      window.addEventListener('resize', () => {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    _initSubsystems() {
+      this.settings = new NS.SettingsManager();
+      this.audio = new NS.SpatialAudioEngine(this.settings);
+
+      this.bedroom = new NS.BedroomBuilder(this.scene);
+      this.bedroom.build();
+      this.bedroom.setVisible(false);
+
+      this.hands = new NS.VRHandsManager(this.renderer, this.playerRig, this.settings, this.bedroom.colliders);
+      this.flashlight = new NS.Flashlight(this.scene, this.settings, this.audio);
+      this.flashlight.setVisible(false);
+      this.doors = new NS.DoorsController(this.scene, this.bedroom.doorMounts, this.audio, this.settings);
+      this.doors.setVisible(false);
+
+      this.animatronics = new NS.AnimatronicsManager(
+        this.scene,
+        this.audio,
+        this.doors,
+        this.hands,
+        () => this._onGameOver()
+      );
+      this.animatronics.setVisible(false);
+
+      this.menuVR = new NS.VRMenuSystem(this.scene, this.settings, this.audio, {
+        onNewGame: () => this._startBedroom(true),
+        onContinue: () => this._startBedroom(false),
+        onResume: () => this._resumeBedroom(),
+        onMainMenu: () => this._returnToMainMenu()
+      });
+
+      this._applyGraphicsQuality();
+      this.settings.onChange((key) => {
+        if (key === 'graphicsQuality' || key === '*') this._applyGraphicsQuality();
+        if (key === 'flashlightHand' || key === '*') this._attachFlashlightToHand();
+      });
+      this._attachFlashlightToHand();
+    }
+
+    _applyGraphicsQuality() {
+      const q = this.settings.get('graphicsQuality');
+      if (q === 'high') {
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      } else if (q === 'medium') {
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      } else {
+        this.renderer.setPixelRatio(1);
+        this.renderer.shadowMap.enabled = false;
+      }
+    }
+
+    _attachFlashlightToHand() {
+      const side = this.settings.get('flashlightHand');
+      const hand = this.hands.hands[side] || this.hands.hands.right;
+      this.flashlight.attachToParent(hand.socketAnchor);
+    }
+
+    _initDOM() {
+      this.overlay = document.getElementById('launch-overlay');
+      this.vrBtn = document.getElementById('enter-vr-btn');
+      this.debugBtn = document.getElementById('desktop-debug-btn');
+      this.xrBadge = document.getElementById('xr-badge');
+      this.xrDesc = document.getElementById('xr-desc');
+      this.desktopHud = document.getElementById('desktop-hud');
+      this.desktopCrosshair = document.getElementById('desktop-crosshair');
+
+      this.vrBtn.addEventListener('click', () => this._enterVRSession());
+      this.debugBtn.addEventListener('click', () => this._enterDesktopDebug());
+
+      window.addEventListener('keydown', (e) => {
+        this.keys[e.code] = true;
+        if (!this.desktopMode) return;
+        if (e.code === 'KeyF' && this.state === 'BEDROOM') {
+          this.flashlight.toggle();
+        } else if (e.code === 'KeyE' && this.state === 'BEDROOM') {
+          this.desktopGrabPending = true;
+        } else if (e.code === 'KeyM') {
+          if (this.state === 'BEDROOM') this._openPauseMenu();
+          else if (this.state === 'PAUSED_MENU') this._resumeBedroom();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        this.keys[e.code] = false;
+      });
+
+      this.renderer.domElement.addEventListener('mousedown', () => {
+        if (!this.desktopMode) return;
+        this.audio.init();
+        if (document.pointerLockElement !== this.renderer.domElement) {
+          this.renderer.domElement.requestPointerLock();
+        } else {
+          this.desktopClickPending = true;
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!this.desktopMode || document.pointerLockElement !== this.renderer.domElement) return;
+        const sens = 0.0022 * this.settings.get('controlSensitivity');
+        this.desktopYaw -= e.movementX * sens;
+        this.desktopPitch = THREE.MathUtils.clamp(this.desktopPitch - e.movementY * sens, -1.35, 1.35);
+      });
+    }
+
+    async _checkXRSupport() {
+      if (!navigator.xr) {
+        this.xrBadge.textContent = 'WEBXR NOT FOUND';
+        this.xrBadge.className = 'xr-status-line unavailable';
+        this.xrDesc.textContent = 'Откройте страницу в Meta Quest Browser на Quest 3S или используйте Desktop Mode.';
+        this.vrBtn.disabled = true;
+        return;
+      }
+
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        if (supported) {
+          this.xrBadge.textContent = 'WEBXR READY';
+          this.xrBadge.className = 'xr-status-line ready';
+          this.xrDesc.textContent = 'Гарнитура готова. Нажмите ENTER VR для запуска.';
+          this.vrBtn.disabled = false;
+        } else {
+          this.xrBadge.textContent = 'NO HEADSET DETECTED';
+          this.xrBadge.className = 'xr-status-line unavailable';
+          this.xrDesc.textContent = 'VR-гарнитура не обнаружена. Доступен Desktop Mode.';
+          this.vrBtn.disabled = true;
+        }
+      } catch (err) {
+        this.xrBadge.textContent = 'WEBXR CHECK FAILED';
+        this.xrBadge.className = 'xr-status-line unavailable';
+        this.xrDesc.textContent = 'Ошибка проверки WebXR. Используйте Desktop Mode или HTTPS.';
+        this.vrBtn.disabled = true;
+      }
+    }
+
+    async _enterVRSession() {
+      this.audio.init();
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        session.addEventListener('end', () => {
+          this.overlay.classList.remove('hidden');
+        });
+        await this.renderer.xr.setSession(session);
+        this.desktopMode = false;
+        this.overlay.classList.add('hidden');
+      } catch (err) {
+        this.xrDesc.textContent = 'Не удалось запустить VR-сессию: ' + (err && err.message ? err.message : 'WebXR error');
+      }
+    }
+
+    _enterDesktopDebug() {
+      this.audio.init();
+      this.desktopMode = true;
+      this.camera.position.set(0, NS.CONFIG.PLAYER.EYE_HEIGHT, 0);
+      this.overlay.classList.add('hidden');
+      this.desktopHud.classList.add('active');
+      this.desktopCrosshair.classList.add('active');
+    }
+
+    _startBedroom(isNew) {
+      if (isNew) this.settings.saveProgress({ night: 1 });
+      this.state = 'BEDROOM';
+      this.playerRig.position.set(0, 0, 0.25);
+      this.playerYaw = 0;
+      this.playerRig.rotation.y = 0;
+      this.bedroom.setVisible(true);
+      this.doors.resetAll();
+      this.doors.setVisible(true);
+      this.flashlight.setVisible(true);
+      this.animatronics.reset();
+      this.animatronics.setVisible(true);
+      this.menuVR.setInGameMode(true);
+      this.menuVR.setVisible(false);
+    }
+
+    _getActiveViewYaw(isVR) {
+      const cam = isVR ? this.renderer.xr.getCamera(this.camera) : this.camera;
+      cam.getWorldDirection(this._headDir);
+      return Math.atan2(-this._headDir.x, -this._headDir.z);
+    }
+
+    _openPauseMenu() {
+      this.state = 'PAUSED_MENU';
+      this.audio.clearPending();
+      const isVR = this.renderer.xr.isPresenting;
+      const cam = isVR ? this.renderer.xr.getCamera(this.camera) : this.camera;
+      cam.getWorldPosition(this._headPos);
+      this.menuVR.placeInFrontOf(this._headPos, this._getActiveViewYaw(isVR));
+      this.menuVR.setVisible(true);
+    }
+
+    _resumeBedroom() {
+      this.state = 'BEDROOM';
+      this.menuVR.setVisible(false);
+    }
+
+    _onGameOver() {
+      this.state = 'GAMEOVER';
+      this.flashlight.setOn(false);
+      const isVR = this.renderer.xr.isPresenting;
+      const cam = isVR ? this.renderer.xr.getCamera(this.camera) : this.camera;
+      cam.getWorldPosition(this._headPos);
+      this.menuVR.showGameOver();
+      this.menuVR.placeInFrontOf(this._headPos, this._getActiveViewYaw(isVR));
+      this.menuVR.setVisible(true);
+    }
+
+    _returnToMainMenu() {
+      this.state = 'MENU';
+      this.audio.clearPending();
+      this.bedroom.setVisible(false);
+      this.doors.setVisible(false);
+      this.flashlight.setVisible(false);
+      this.animatronics.setVisible(false);
+      this.menuVR.resetMenuPose();
+      this.menuVR.setVisible(true);
+    }
+
+    _resolvePlayerCollisions() {
+      const r = NS.CONFIG.PLAYER.RADIUS;
+      const colliders = this.bedroom.colliders;
+      const px = this.playerRig.position.x;
+      const pz = this.playerRig.position.z;
+
+      let nx = px;
+      let nz = pz;
+
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (c.maxY < 0.2 || c.minY > 1.85) continue;
+
+        const closestX = THREE.MathUtils.clamp(nx, c.minX, c.maxX);
+        const closestZ = THREE.MathUtils.clamp(nz, c.minZ, c.maxZ);
+        const dx = nx - closestX;
+        const dz = nz - closestZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < r * r) {
+          if (distSq > 0.00001) {
+            const dist = Math.sqrt(distSq);
+            const push = r - dist;
+            nx += (dx / dist) * push;
+            nz += (dz / dist) * push;
+          } else {
+            // Если центр оказался внутри AABB
+            const dLeft = Math.abs(nx - c.minX);
+            const dRight = Math.abs(c.maxX - nx);
+            const dTop = Math.abs(nz - c.minZ);
+            const dBot = Math.abs(c.maxZ - nz);
+            const m = Math.min(dLeft, dRight, dTop, dBot);
+            if (m === dLeft) nx = c.minX - r;
+            else if (m === dRight) nx = c.maxX + r;
+            else if (m === dTop) nz = c.minZ - r;
+            else nz = c.maxZ + r;
+          }
+        }
+      }
+
+      // Предотвращаем выход через дверной проём за пределы комнаты
+      const halfW = NS.CONFIG.ROOM.WIDTH / 2 - r - 0.1;
+      const halfD = NS.CONFIG.ROOM.DEPTH / 2 - r - 0.1;
+      this.playerRig.position.x = THREE.MathUtils.clamp(nx, -halfW, halfW);
+      this.playerRig.position.z = THREE.MathUtils.clamp(nz, -halfD, halfD);
+    }
+
+    _updateLocomotion(dt, isVR) {
+      if (this.state !== 'BEDROOM' || this.animatronics.jumpscareActive) return;
+
+      this._moveVec.set(0, 0, 0);
+      const speed = NS.CONFIG.PLAYER.MOVE_SPEED * this.settings.get('controlSensitivity');
+
+      if (isVR) {
+        const leftHand = this.hands.hands.left;
+        const rightHand = this.hands.hands.right;
+
+        const lx = leftHand.buttons.thumbstickX;
+        const ly = leftHand.buttons.thumbstickY;
+        if (Math.abs(lx) > 0 || Math.abs(ly) > 0) {
+          const xrCam = this.renderer.xr.getCamera(this.camera);
+          xrCam.getWorldQuaternion(this._headQuat);
+          this._fwd.set(0, 0, -1).applyQuaternion(this._headQuat);
+          this._fwd.y = 0;
+          if (this._fwd.lengthSq() > 0.0001) this._fwd.normalize();
+
+          this._right.set(1, 0, 0).applyQuaternion(this._headQuat);
+          this._right.y = 0;
+          if (this._right.lengthSq() > 0.0001) this._right.normalize();
+
+          this._moveVec.addScaledVector(this._fwd, -ly * speed * dt);
+          this._moveVec.addScaledVector(this._right, lx * speed * dt);
+        }
+
+        const rx = rightHand.buttons.thumbstickX;
+        if (this.settings.get('turnMode') === 'snap') {
+          this.snapCooldown = Math.max(0, this.snapCooldown - dt);
+          if (Math.abs(rx) > 0.65 && this.snapCooldown <= 0) {
+            const step = THREE.MathUtils.degToRad(NS.CONFIG.PLAYER.SNAP_ANGLE_DEG) * (rx > 0 ? -1 : 1);
+            this.playerYaw += step;
+            this.playerRig.rotation.y = this.playerYaw;
+            this.snapCooldown = 0.28;
+          }
+        } else if (Math.abs(rx) > 0.15) {
+          this.playerYaw -= rx * NS.CONFIG.PLAYER.SMOOTH_TURN_SPEED * dt;
+          this.playerRig.rotation.y = this.playerYaw;
+        }
+      } else if (this.desktopMode) {
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = this.desktopYaw;
+        this.camera.rotation.x = this.desktopPitch;
+
+        this._fwd.set(-Math.sin(this.desktopYaw), 0, -Math.cos(this.desktopYaw));
+        this._right.set(Math.cos(this.desktopYaw), 0, -Math.sin(this.desktopYaw));
+        if (this.keys['KeyW']) this._moveVec.addScaledVector(this._fwd, speed * dt);
+        if (this.keys['KeyS']) this._moveVec.addScaledVector(this._fwd, -speed * dt);
+        if (this.keys['KeyD']) this._moveVec.addScaledVector(this._right, speed * dt);
+        if (this.keys['KeyA']) this._moveVec.addScaledVector(this._right, -speed * dt);
+      }
+
+      if (this._moveVec.lengthSq() > 0) {
+        this.playerRig.position.add(this._moveVec);
+        this._resolvePlayerCollisions();
+      }
+    }
+
+    _tick() {
+      const dt = Math.min(0.05, this.clock.getDelta());
+      const isVR = this.renderer.xr.isPresenting;
+      const showRays = this.state !== 'BEDROOM';
+
+      this.hands.update(
+        dt,
+        isVR,
+        showRays,
+        this.settings.get('flashlightHand'),
+        this.desktopMode ? this.camera : null
+      );
+
+      if (isVR && this.hands.isActionJustPressed('left', 'ab') && !this.animatronics.jumpscareActive) {
+        if (this.state === 'BEDROOM') this._openPauseMenu();
+        else if (this.state === 'PAUSED_MENU') this._resumeBedroom();
+      }
+
+      if (this.state === 'BEDROOM') {
+        this._updateLocomotion(dt, isVR);
+        this.bedroom.update(dt);
+
+        if (!this.animatronics.jumpscareActive) {
+          const fHand = this.settings.get('flashlightHand');
+          const fBtn = this.settings.get('flashlightButton');
+          if (isVR && this.hands.isActionJustPressed(fHand, fBtn)) {
+            this.flashlight.toggle();
+          }
+
+          const grabBtn = this.settings.get('grabButton');
+          let desktopGrabPos = null;
+          if (this.desktopGrabPending) {
+            this.camera.getWorldPosition(this._headPos);
+            desktopGrabPos = this._headPos;
+            this.desktopGrabPending = false;
+          }
+          this.doors.update(dt, this.hands, grabBtn, desktopGrabPos);
+        }
+
+        const activeCam = isVR ? this.renderer.xr.getCamera(this.camera) : this.camera;
+        activeCam.getWorldPosition(this._headPos);
+        activeCam.getWorldQuaternion(this._headQuat);
+        this.audio.updateListener(this._headPos, this._headQuat);
+
+        this.animatronics.update(dt, activeCam, this.flashlight);
+
+        const listenInfo = this.doors.getListenTarget(this._headPos);
+        const threatNear = listenInfo ? this.animatronics.hasThreatNearDoor(listenInfo.doorId) : false;
+        this.audio.updateAmbient(dt, !this.animatronics.jumpscareActive, listenInfo ? listenInfo.corridorPos : null, threatNear);
+      } else {
+        this.menuVR.update();
+        if (isVR) {
+          const rightTrigger = this.hands.isActionJustPressed('right', 'trigger');
+          const leftTrigger = this.hands.isActionJustPressed('left', 'trigger');
+          this.menuVR.updateRaycast(this.hands.getRaycaster('right'), rightTrigger);
+          if (this.hands.hands.left.connected && leftTrigger) {
+            this.menuVR.updateRaycast(this.hands.getRaycaster('left'), leftTrigger);
+          }
+        } else if (this.desktopMode) {
+          this.camera.rotation.order = 'YXZ';
+          this.camera.rotation.y = this.desktopYaw;
+          this.camera.rotation.x = this.desktopPitch;
+          this._centerRay.setFromCamera(this._centerNDC, this.camera);
+          this.menuVR.updateRaycast(this._centerRay, this.desktopClickPending);
+          this.desktopClickPending = false;
+        }
+      }
+
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  window.addEventListener('load', () => {
+    new FNAF4VRApp();
+  });
+})(window);
+
+</script>
+</body>
+</html>

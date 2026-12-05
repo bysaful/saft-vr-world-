@@ -1,0 +1,4581 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SAFT: CODE PET — Mixed Reality Virtual Pet</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --saft-accent: #1E6BFF;
+      --saft-orange: #FF6B00;
+      --saft-bg: rgba(7, 11, 20, 0.84);
+      --saft-border: rgba(56, 189, 248, 0.25);
+      --saft-text: #F1F5F9;
+      --saft-muted: #94A3B8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #050508; color: var(--saft-text); user-select: none; }
+    #viewport { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    #hud-root { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 12px; z-index: 10; }
+
+    /* Верхняя компактная панель (не перекрывает комнату) */
+    .top-bar {
+      pointer-events: auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--saft-bg); backdrop-filter: blur(12px);
+      border: 1px solid var(--saft-border); border-radius: 14px; padding: 8px 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 30px; height: 26px; border-radius: 6px; background: #0946B4;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+      box-shadow: 0 0 12px rgba(30, 107, 255, 0.55);
+    }
+    .brand-eye { width: 4px; height: 10px; background: #05070E; border-radius: 1px; }
+    .brand-title { font-weight: 800; font-size: 14px; letter-spacing: 0.4px; }
+    .brand-sub { font-size: 11px; color: var(--saft-muted); }
+    .status-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+    .pill {
+      background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 999px; padding: 4px 10px; font-weight: 600;
+    }
+    .pill.accent { border-color: var(--saft-accent); color: #93C5FD; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    /* Кнопки SAFT (крупные для VR/Quest и удобные для мыши) */
+    .saft-btn {
+      pointer-events: auto; cursor: pointer;
+      background: rgba(30, 41, 59, 0.9); color: var(--saft-text);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px;
+      padding: 8px 12px; font-size: 12px; font-weight: 600;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .saft-btn:hover { background: rgba(51, 65, 85, 0.95); border-color: var(--saft-accent); }
+    .saft-btn:active { transform: scale(0.96); }
+    .saft-btn.primary { background: var(--saft-accent); border-color: #60A5FA; color: #FFFFFF; }
+    .saft-btn.primary:hover { filter: brightness(1.12); }
+    .saft-btn.accent { background: var(--saft-orange); border-color: #FDBA74; color: #FFFFFF; }
+
+    /* Выдвижная панель меню (справа, сворачивается одной кнопкой) */
+    .drawer-wrap {
+      display: flex; justify-content: flex-end; align-items: flex-start; flex: 1; min-height: 0; margin: 10px 0;
+    }
+    #saft-drawer {
+      pointer-events: auto;
+      width: min(370px, 94vw); max-height: calc(100vh - 150px);
+      display: flex; flex-direction: column;
+      background: var(--saft-bg); backdrop-filter: blur(14px);
+      border: 1px solid var(--saft-border); border-radius: 16px; overflow: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #saft-drawer.hidden-drawer { opacity: 0; pointer-events: none; transform: translateX(20px); }
+
+    .nav-tabs {
+      display: flex; flex-wrap: wrap; gap: 4px; padding: 8px;
+      background: rgba(15, 23, 42, 0.9); border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .nav-tab {
+      flex: 1 1 auto; cursor: pointer; background: transparent; color: var(--saft-muted);
+      border: 1px solid transparent; border-radius: 8px; padding: 6px 8px;
+      font-size: 11px; font-weight: 700; text-align: center;
+    }
+    .nav-tab.active { background: var(--saft-accent); color: #FFFFFF; }
+
+    #saft-drawer-body { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .section-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #93C5FD; margin-top: 2px; }
+    .btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .needs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; background: rgba(15, 23, 42, 0.75); padding: 8px; border-radius: 10px; font-size: 12px; }
+    .card-list { display: flex; flex-direction: column; gap: 7px; }
+    .saft-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px; padding: 8px 10px; font-size: 12px;
+    }
+    .saft-card.done { border-color: rgba(34, 197, 94, 0.5); }
+    .card-sub { font-size: 11px; color: var(--saft-muted); margin-top: 2px; }
+    .lock-badge { font-size: 11px; font-weight: 700; color: #CBD5E1; white-space: nowrap; }
+    .info-note { font-size: 11px; line-height: 1.45; color: #CBD5E1; background: rgba(15, 23, 42, 0.75); padding: 8px 10px; border-radius: 10px; }
+    .feat-list { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: #CBD5E1; max-height: 170px; overflow-y: auto; background: rgba(15, 23, 42, 0.7); padding: 8px; border-radius: 10px; }
+    .feat-cat b { color: #60A5FA; }
+
+    /* Нижний блок: речь питомца + HUD мини-игры + уведомления */
+    .bottom-area { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    #pet-speech-bubble {
+      pointer-events: none; max-width: min(560px, 92vw);
+      background: rgba(9, 70, 180, 0.92); color: #FFFFFF;
+      border: 1px solid rgba(147, 197, 253, 0.65); border-radius: 14px;
+      padding: 8px 14px; font-size: 13px; font-weight: 600; text-align: center;
+      opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s;
+    }
+    #pet-speech-bubble.visible { opacity: 1; transform: translateY(0); }
+
+    #minigame-hud {
+      pointer-events: auto; width: min(540px, 94vw);
+      background: rgba(7, 11, 20, 0.92); border: 1px solid var(--saft-accent);
+      border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #minigame-hud.hidden { display: none; }
+    .mg-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: #93C5FD; }
+    .mg-rules { font-size: 12px; color: #E2E8F0; }
+    .mg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .aim-bar { position: relative; flex: 1; min-width: 140px; height: 14px; background: #1E293B; border-radius: 999px; overflow: hidden; }
+    .aim-zone { position: absolute; left: 32%; width: 36%; height: 100%; background: #22C55E; opacity: 0.7; }
+    .aim-cursor { position: absolute; top: 0; width: 8px; height: 100%; background: #FFFFFF; transform: translateX(-50%); }
+    .dance-prompt { font-size: 14px; color: #FACC15; margin-right: 6px; }
+
+    #saft-toast {
+      position: fixed; left: 16px; bottom: 16px; z-index: 30;
+      background: rgba(15, 23, 42, 0.95); border: 1px solid #38BDF8;
+      color: #F8FAFC; border-radius: 10px; padding: 8px 14px; font-size: 12px; font-weight: 600;
+      opacity: 0; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s; pointer-events: none;
+    }
+    #saft-toast.visible { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <div id="hud-root">
+    <div class="top-bar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <div class="brand-eye"></div>
+          <div class="brand-eye"></div>
+        </div>
+        <div>
+          <div class="brand-title">SAFT: CODE PET</div>
+          <div class="brand-sub" id="hud-pet-state">Загрузка комнаты...</div>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span class="pill accent" id="hud-level">Ур. 1</span>
+        <span class="pill" id="hud-xp">0/100 XP</span>
+        <span class="pill" id="hud-mr-mode">MR Симулятор</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="saft-btn primary" id="btn-enter-mr">🥽 Войти в MR (Quest 3S)</button>
+        <button class="saft-btn" id="btn-voice-mic">🎙️ Голос</button>
+        <button class="saft-btn" id="btn-toggle-menu">✕ Скрыть меню</button>
+      </div>
+    </div>
+
+    <div class="drawer-wrap">
+      <aside id="saft-drawer">
+        <nav class="nav-tabs" aria-label="Главное меню SAFT">
+          <button class="nav-tab active" data-saft-tab="play">Играть</button>
+          <button class="nav-tab" data-saft-tab="pet">Питомец</button>
+          <button class="nav-tab" data-saft-tab="games">Игры</button>
+          <button class="nav-tab" data-saft-tab="toys">Игрушки</button>
+          <button class="nav-tab" data-saft-tab="custom">Кастомизация</button>
+          <button class="nav-tab" data-saft-tab="achievements">Достижения</button>
+          <button class="nav-tab" data-saft-tab="settings">Настройки</button>
+        </nav>
+        <div id="saft-drawer-body"></div>
+      </aside>
+    </div>
+
+    <div class="bottom-area">
+      <div id="pet-speech-bubble"></div>
+      <div id="minigame-hud" class="hidden"></div>
+    </div>
+  </div>
+
+  <div id="saft-toast"></div>
+
+  <script>
+// ===== MODULE: src/config/constants.js =====
+// SAFT: CODE PET — Модуль констант, реестра 100 функций, достижений, аксессуаров, коллекции и реплик
+window.SAFT = window.SAFT || {};
+
+SAFT.CONST = {
+  VERSION: '1.0.0',
+  STORAGE_KEY: 'saft_code_pet_save_v1',
+  COLORS: {
+    BLUE_PRIMARY: 0x0946B4,
+    BLUE_BRIGHT: 0x1E6BFF,
+    BLUE_DARK: 0x05286B,
+    DARK_BG: 0x050508,
+    ORANGE_ACCENT: 0xFF6B00,
+    CYAN_GLOW: 0x38BDF8,
+    EYE_BLACK: 0x060912,
+    FLOOR_SIM: 0x151A26,
+    WALL_SIM: 0x1D2433,
+    DESK_WOOD: 0x3B2F2F
+  },
+
+  // 100 функций, сгруппированных по 10 модулям (для проверки и трекера прогресса)
+  FEATURES_100: {
+    'Движение (10)': [
+      'Бег', 'Ходьба', 'Прыжки', 'Посадка', 'Сон',
+      'Кружение', 'Танцы', 'Спрыгивание с мебели', 'Отдых', 'Спотыкание'
+    ],
+    'Комната и MR (10)': [
+      'Обход препятствий', 'Использование поверхностей', 'Столы', 'Прятки за предметами', 'Выглядывание из-за монитора',
+      'Двери', 'Исследование углов', 'Реакция на игрока', 'Любимые места', 'Самостоятельное исследование'
+    ],
+    'Игрок (10)': [
+      'Реакция на прикосновения', 'Поглаживание', 'Щекотка', 'Поднятие', 'Перенос',
+      'Толчки', 'Вращение в руках', 'Посадка на стол', 'Голосовой вызов', 'Получение игрушек'
+    ],
+    'Физика (10)': [
+      'Столкновения', 'Отскок от мяча', 'Удары по виртуальным объектам', 'Разбивание виртуальных коробок', 'Толкание кубиков',
+      'Разрушение виртуальных башен', 'Катание', 'Пружины', 'Взаимодействие с виртуальными стенами', 'Смешная реакция на столкновения'
+    ],
+    'Общение (10)': [
+      'Голосовые реплики', 'Собственный голос', 'Реакция на имя', 'Простые голосовые команды', 'Приветствия',
+      'Прощания', 'Шутки', 'Вопросы', 'Комментарии', 'Привлечение внимания'
+    ],
+    'Эмоции (10)': [
+      'Радость', 'Грусть', 'Удивление', 'Мультяшная злость', 'Смущение',
+      'Сонливость', 'Испуг от игровых звуков', 'Любопытство', 'Восторг', 'Случайные реакции'
+    ],
+    'Мини-игры (10)': [
+      'Догонялки', 'Прятки', 'Апорт', 'Баскетбол', 'Настольный футбол',
+      'Строительство башен', 'Гонки', 'Препятствия', 'Поиск предметов', 'Танцевальные соревнования'
+    ],
+    'Компьютерный мир (10)': [
+      'Мини-компьютер', 'Сидение за компьютером', 'Виртуальная клавиатура', 'Пиксельные окна', 'Загрузка системы',
+      'Собственные мини-игры', 'Смешные ошибки', 'Обои', 'Уведомления', 'Фальшивые обновления'
+    ],
+    'Развитие (10)': [
+      'Уровни', 'Опыт', 'Новые анимации', 'Аксессуары', 'Оформление',
+      'Мини-игры', 'Коллекция предметов', 'Достижения', 'Оформление окружения', 'Праздничные стили'
+    ],
+    'Секреты (10)': [
+      'Случайные события', 'Редкие танцы', 'Секретные реакции', 'Ночной режим', 'Праздники',
+      'Пиксельные эффекты', 'Секретная мини-игра', 'Виртуальный портал', 'Особая анимация запуска', 'Коронная эмоция'
+    ]
+  },
+
+  ACCESSORIES: [
+    { id: 'none', name: 'Без аксессуара', minLevel: 1, icon: '🟦', desc: 'Классический оригинальный SAFT CODE' },
+    { id: 'shades', name: 'Пиксельные очки', minLevel: 1, icon: '🕶️', desc: 'Крутые чёрные очки прямо из референса' },
+    { id: 'quest', name: 'Мини-шлем Quest', minLevel: 2, icon: '🥽', desc: 'Собственный MR-шлем для питомца' },
+    { id: 'crown', name: 'Золотая корона', minLevel: 3, icon: '👑', desc: 'Корона короля пикселей' },
+    { id: 'halo', name: 'Пиксельный нимб', minLevel: 4, icon: '😇', desc: 'Когда SAFT ведёт себя идеально' },
+    { id: 'aura_cyan', name: 'Супер-аура SAFT', minLevel: 5, icon: '⚡', desc: 'Голубая пиксельная энергия вокруг тела' },
+    { id: 'santa', name: 'Праздничный колпак', minLevel: 1, icon: '🎅', desc: 'Новогоднее настроение в комнате' }
+  ],
+
+  THEMES: [
+    { id: 'saft_classic', name: 'SAFT Классика', accent: '#1E6BFF', bg: '#090D16', particle: 0x1E6BFF, minLevel: 1 },
+    { id: 'saft_orange', name: 'SAFT Неон-Оранж', accent: '#FF6B00', bg: '#120A06', particle: 0xFF6B00, minLevel: 2 },
+    { id: 'night_mode', name: 'Ночной режим', accent: '#6366F1', bg: '#04060E', particle: 0x818CF8, minLevel: 1 },
+    { id: 'holiday_newyear', name: 'Новый год', accent: '#22D3EE', bg: '#07131D', particle: 0xE0F2FE, minLevel: 1 },
+    { id: 'holiday_halloween', name: 'Хэллоуин', accent: '#A855F7', bg: '#13081C', particle: 0xF97316, minLevel: 1 },
+    { id: 'holiday_coder', name: 'День Пикселя', accent: '#10B981', bg: '#05140E', particle: 0x34D399, minLevel: 3 }
+  ],
+
+  COLLECTION_ITEMS: [
+    { id: 'floppy', name: 'Синяя дискета 3.5"', icon: '💾', rarity: 'Обычный', hint: 'Найди в «Поиске предметов» или разбей коробку' },
+    { id: 'pixel_cube', name: 'Воксельный куб', icon: '🧊', rarity: 'Обычный', hint: 'Построй башню или потолкай кубики' },
+    { id: 'golden_ball', name: 'Мяч SAFT Pro', icon: '⚽', rarity: 'Редкий', hint: 'Забей гол в настольном футболе или баскетболе' },
+    { id: 'mini_keycap', name: 'Кейкап ENTER', icon: '⌨️', rarity: 'Обычный', hint: 'Посиди с SAFT за мини-компьютером' },
+    { id: 'spring_coil', name: 'Турбо-пружина', icon: '🌀', rarity: 'Редкий', hint: 'Подпрыгни на пружине 3 раза' },
+    { id: 'star_badge', name: 'Звезда танцпола', icon: '⭐', rarity: 'Редкий', hint: 'Выиграй танцевальное соревнование' },
+    { id: 'glitch_shard', name: 'Осколок Глитча', icon: '👾', rarity: 'Эпический', hint: 'Сыграй в секретную игру «Портал Глитчей»' },
+    { id: 'rubber_duck', name: 'Пиксельная уточка', icon: '🦆', rarity: 'Обычный', hint: 'Погладь и пощекочи SAFT' },
+    { id: 'portal_ring', name: 'Кольцо Портала', icon: '⭕', rarity: 'Эпический', hint: 'Активируй виртуальный портал' },
+    { id: 'crown_gem', name: 'Кристалл SAFT', icon: '💎', rarity: 'Легендарный', hint: 'Достигни 5 уровня и вызови коронную эмоцию' }
+  ],
+
+  ACHIEVEMENTS: [
+    { id: 'first_pet', name: 'Первый контакт', desc: 'Погладь или пощекочи SAFT CODE', xp: 30, icon: '💙' },
+    { id: 'voice_friend', name: 'Разговор по душам', desc: 'Позови SAFT по имени или отдай голосовую команду', xp: 40, icon: '🎙️' },
+    { id: 'box_smasher', name: 'Крушитель коробок', desc: 'Разбей 5 виртуальных коробок', xp: 50, icon: '📦' },
+    { id: 'table_climber', name: 'Царь стола', desc: 'Посади SAFT на стол или дождись, пока он запрыгнет сам', xp: 40, icon: '🪑' },
+    { id: 'pc_geek', name: 'Мастер SAFT OS', desc: 'Посмотри синий экран или фейк-обновление на мини-ПК', xp: 45, icon: '🖥️' },
+    { id: 'mini_gamer', name: 'Игроман', desc: 'Заверши 3 разные мини-игры', xp: 80, icon: '🎮' },
+    { id: 'dancer', name: 'Король танца', desc: 'Увидеть редкий танец или победить в Dance Battle', xp: 60, icon: '🕺' },
+    { id: 'spring_flyer', name: 'Космонавт', desc: 'Запусти SAFT или мяч на пружине', xp: 35, icon: '🚀' },
+    { id: 'portal_walker', name: 'Сквозь портал', desc: 'Открой виртуальный портал в комнате', xp: 75, icon: '🌀' },
+    { id: 'secret_hunter', name: 'Охотник за секретами', desc: 'Пройди секретную мини-игру «Портал Глитчей»', xp: 100, icon: '👾' },
+    { id: 'level_5', name: 'Легенда SAFT', desc: 'Прокачай питомца до 5 уровня', xp: 120, icon: '🏆' },
+    { id: 'collector_5', name: 'Коллекционер', desc: 'Собери 5 предметов коллекции', xp: 90, icon: '🎒' }
+  ],
+
+  DIALOGUES: {
+    greetings: [
+      'Бип-буп! Я SAFT CODE! Комната классная, побегаем?',
+      'Привет-привет! Я только что вылез из портала прямо к тебе!',
+      'О, ты вернулся! Мои пиксели уже соскучились!'
+    ],
+    farewells: [
+      'До встречи! Я сохраню все очки и спрячусь до следующего запуска!',
+      'Пока-пока! Не забывай заходить в комнату, я тут скучаю!'
+    ],
+    petted: [
+      'Хи-хи, приятно! Мои пиксели прямо светятся!',
+      'Ещё погладь! Я сегодня очень хороший кубик!',
+      'Мур-бип! Это лучше любого апгрейда!'
+    ],
+    tickled: [
+      'Ахаха, щекотно! У меня ножки дёргаются!',
+      'Ой-ой-ой, хватит щекотать, я сейчас рассыплюсь на воксели!'
+    ],
+    pickedUp: [
+      'Ого, я лечу! Высоко сижу, всю комнату гляжу!',
+      'Эй, аккуратнее, я пиксельный и очень лёгкий!'
+    ],
+    spun: [
+      'Уууиии! Комната кружится! Глазки в спиральки!',
+      'Стоп-стоп, я не стиральная машина, бип!'
+    ],
+    poked: [
+      'Эй! Ты чего толкаешься? Я же маленький!',
+      'Буп! Отвечаю грозным пиксельным взглядом!'
+    ],
+    collision: [
+      'Ой! Эта виртуальная стена взялась из ниоткуда!',
+      'Бум! Хорошо, что я мягкий пиксельный маскот!',
+      'Туньк! Кажется, я споткнулся о собственный пиксель!'
+    ],
+    jokes: [
+      'Почему у меня нет рук? Чтобы не ронять бутерброды маслом вниз!',
+      'Я хотел навести порядок в комнате, но случайно разбил все виртуальные коробки!',
+      'Мой мини-ПК загрузился на 103%. Настоящая магия SAFT OS!',
+      'Спорт — это жизнь! Особенно когда можно подпрыгнуть на пружине!'
+    ],
+    questions: [
+      'Во что сыграем — в баскетбол, догонялки или попрячемся?',
+      'Как тебе моя новая поза? Похож на короля пикселей?',
+      'Может, кинешь мне мячик? Обещаю поймать!'
+    ],
+    comments: [
+      'У тебя тут отличный стол — идеальная обзорная башня!',
+      'Люблю исследовать углы, там всегда прячутся секретики.',
+      'Слышишь? Мой мини-компьютер опять прислал уведомление!'
+    ],
+    attention: [
+      'Эй! Посмотри на меня! Я тут новый танец выучил!',
+      'Псс! Поиграй со мной, а то я сам пойду за свой мини-ПК!',
+      'Бип-бип! Я машу тебе… ну, вообще-то я подпрыгиваю, рук-то нет!'
+    ],
+    nameReact: [
+      'Я здесь! SAFT CODE на связи, бегу к тебе!',
+      'Звал меня? Уже мчусь на всех четырёх ножках!'
+    ],
+    scared: [
+      'ААА! Что это так громко бахнуло?! Мои пиксели дрожат!',
+      'Ой! Страшный звук! Прячусь за монитор!'
+    ],
+    crown: [
+      'РЕЖИМ ЛЕГЕНДЫ SAFT АКТИВИРОВАН! Смотри, как я сияю!'
+    ]
+  }
+};
+
+
+// ===== MODULE: src/systems/saveSystem.js =====
+// SAFT: CODE PET — Система сохранений (localStorage, без сохранения фото/данных комнаты)
+window.SAFT = window.SAFT || {};
+
+SAFT.SaveSystem = (function () {
+  function getDefaultState() {
+    return {
+      level: 1,
+      xp: 0,
+      xpToNext: 100,
+      accessory: 'none',
+      unlockedAccessories: ['none', 'shades', 'santa'],
+      theme: 'saft_classic',
+      unlockedThemes: ['saft_classic', 'night_mode', 'holiday_newyear', 'holiday_halloween'],
+      achievements: [],
+      collection: [],
+      miniGameStats: {
+        playedGames: [],
+        bestScores: {},
+        totalWins: 0
+      },
+      stats: {
+        boxesBroken: 0,
+        petCount: 0,
+        springBounces: 0,
+        voiceCommands: 0,
+        portalsOpened: 0,
+        pcErrorsSeen: 0,
+        secretFound: 0
+      },
+      settings: {
+        soundEnabled: true,
+        voiceEnabled: true,
+        volume: 0.75,
+        nightMode: false,
+        autonomyEnabled: true,
+        showDebugPlanes: false,
+        favoriteSpot: { x: 0.85, y: 0.78, z: -1.15 }
+      },
+      pcWallpaper: 0,
+      lastSavedAt: Date.now()
+    };
+  }
+
+  let data = getDefaultState();
+
+  function load() {
+    try {
+      const raw = window.localStorage.getItem(SAFT.CONST.STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const def = getDefaultState();
+        data = Object.assign({}, def, parsed);
+        data.miniGameStats = Object.assign({}, def.miniGameStats, parsed.miniGameStats || {});
+        data.stats = Object.assign({}, def.stats, parsed.stats || {});
+        data.settings = Object.assign({}, def.settings, parsed.settings || {});
+      }
+    } catch (e) {
+      data = getDefaultState();
+    }
+    return data;
+  }
+
+  function save() {
+    data.lastSavedAt = Date.now();
+    try {
+      window.localStorage.setItem(SAFT.CONST.STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function reset() {
+    data = getDefaultState();
+    save();
+    return data;
+  }
+
+  function get() {
+    return data;
+  }
+
+  return { load, save, reset, get, getDefaultState };
+})();
+
+
+// ===== MODULE: src/systems/audioVoice.js =====
+// SAFT: CODE PET — Процедурный голосовой движок (Web Audio API) + распознавание голосовых команд (Web Speech API)
+window.SAFT = window.SAFT || {};
+
+SAFT.AudioVoice = (function () {
+  let ctx = null;
+  let recognition = null;
+  let isListening = false;
+  let speechSupported = false;
+  let onCommandCallback = null;
+  let onSpeechTextCallback = null;
+
+  function ensureContext() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        ctx = new AudioCtx();
+      }
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(function () {});
+    }
+    return ctx;
+  }
+
+  function getVolume() {
+    const s = SAFT.SaveSystem.get().settings;
+    return s.soundEnabled ? (s.volume || 0.7) : 0;
+  }
+
+  function playTone(freq, duration, type, volScale, slideTo) {
+    const vol = getVolume();
+    if (vol <= 0.001) return;
+    const ac = ensureContext();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.14 * vol * (volScale || 1), now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  // Собственный процедурный «чиптюн-голос» SAFT CODE с эмоциональными интонациями
+  function speakVoicePattern(emotion) {
+    const s = SAFT.SaveSystem.get().settings;
+    if (!s.soundEnabled || !s.voiceEnabled) return;
+    const patterns = {
+      happy: [[520, 0.08, 660], [680, 0.09, 880], [820, 0.11, 980]],
+      excited: [[600, 0.07, 900], [750, 0.07, 1100], [920, 0.12, 1320]],
+      sad: [[420, 0.14, 330], [320, 0.18, 220]],
+      surprised: [[480, 0.07, 980], [980, 0.09, 1150]],
+      angry: [[260, 0.09, 180], [240, 0.09, 150], [280, 0.1, 160]],
+      shy: [[540, 0.08, 620], [500, 0.1, 580]],
+      sleepy: [[340, 0.18, 260], [250, 0.22, 200]],
+      scared: [[700, 0.05, 520], [740, 0.05, 500], [680, 0.08, 420]],
+      curious: [[460, 0.09, 540], [560, 0.12, 760]],
+      love: [[587, 0.09, 740], [740, 0.1, 880], [880, 0.14, 1046]],
+      crown: [[523, 0.08, 659], [659, 0.08, 784], [784, 0.09, 1046], [1046, 0.18, 1318]],
+      neutral: [[480, 0.07, 560], [540, 0.08, 500]]
+    };
+    const seq = patterns[emotion] || patterns.neutral;
+    let delay = 0;
+    seq.forEach(function (step) {
+      setTimeout(function () {
+        playTone(step[0], step[1], emotion === 'angry' ? 'sawtooth' : 'square', 0.75, step[2]);
+      }, delay);
+      delay += Math.round(step[1] * 1000) + 25;
+    });
+  }
+
+  function playSFX(name) {
+    switch (name) {
+      case 'step':
+        playTone(220 + Math.random() * 60, 0.04, 'triangle', 0.35, 140);
+        break;
+      case 'jump':
+        playTone(300, 0.14, 'square', 0.7, 740);
+        break;
+      case 'bounce':
+        playTone(240, 0.11, 'sine', 0.85, 420);
+        break;
+      case 'spring':
+        playTone(180, 0.28, 'sawtooth', 0.9, 980);
+        break;
+      case 'smash':
+        playTone(160, 0.12, 'sawtooth', 0.95, 55);
+        setTimeout(function () { playTone(290, 0.08, 'square', 0.6, 90); }, 45);
+        break;
+      case 'bonk':
+        playTone(190, 0.12, 'triangle', 0.9, 95);
+        break;
+      case 'portal':
+        playTone(220, 0.35, 'sine', 0.8, 880);
+        setTimeout(function () { playTone(440, 0.3, 'triangle', 0.7, 1180); }, 100);
+        break;
+      case 'pc_key':
+        playTone(620 + Math.random() * 240, 0.03, 'square', 0.25, 500);
+        break;
+      case 'pc_error':
+        playTone(150, 0.22, 'sawtooth', 0.8, 120);
+        setTimeout(function () { playTone(120, 0.25, 'sawtooth', 0.8, 95); }, 230);
+        break;
+      case 'pc_boot':
+        playTone(330, 0.1, 'square', 0.5, 440);
+        setTimeout(function () { playTone(554, 0.1, 'square', 0.5, 659); }, 110);
+        setTimeout(function () { playTone(880, 0.18, 'square', 0.6, 880); }, 220);
+        break;
+      case 'win':
+        [523, 659, 784, 1046].forEach(function (f, i) {
+          setTimeout(function () { playTone(f, 0.14, 'square', 0.75, f * 1.04); }, i * 110);
+        });
+        break;
+      case 'loud_boom':
+        playTone(95, 0.35, 'sawtooth', 1.2, 35);
+        break;
+      case 'ui':
+        playTone(640, 0.045, 'triangle', 0.45, 780);
+        break;
+      case 'levelup':
+        [440, 554, 659, 880, 1108].forEach(function (f, i) {
+          setTimeout(function () { playTone(f, 0.12, 'square', 0.8, f * 1.05); }, i * 90);
+        });
+        break;
+    }
+  }
+
+  function say(text, emotion) {
+    speakVoicePattern(emotion || 'neutral');
+    if (onSpeechTextCallback) {
+      onSpeechTextCallback(text, emotion || 'neutral');
+    }
+  }
+
+  function initVoiceCommands(onCommand, onSpeechText) {
+    onCommandCallback = onCommand;
+    onSpeechTextCallback = onSpeechText;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      speechSupported = true;
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = 'ru-RU';
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.onresult = function (evt) {
+          isListening = false;
+          const transcript = (evt.results && evt.results[0] && evt.results[0][0])
+            ? evt.results[0][0].transcript.toLowerCase().trim()
+            : '';
+          if (transcript) {
+            processVoiceCommandText(transcript);
+          }
+        };
+        recognition.onerror = function () {
+          isListening = false;
+        };
+        recognition.onend = function () {
+          isListening = false;
+        };
+      } catch (e) {
+        speechSupported = false;
+        recognition = null;
+      }
+    }
+  }
+
+  function processVoiceCommandText(text) {
+    const t = text.toLowerCase();
+    let cmd = 'unknown';
+    if (t.includes('сафт') || t.includes('saft') || t.includes('ко мне') || t.includes('сюда')) cmd = 'call';
+    else if (t.includes('танц') || t.includes('dance')) cmd = 'dance';
+    else if (t.includes('прыг') || t.includes('jump')) cmd = 'jump';
+    else if (t.includes('сид') || t.includes('sit')) cmd = 'sit';
+    else if (t.includes('спат') || t.includes('сон') || t.includes('sleep')) cmd = 'sleep';
+    else if (t.includes('комп') || t.includes('пк') || t.includes('pc')) cmd = 'pc';
+    else if (t.includes('шутк') || t.includes('joke')) cmd = 'joke';
+    else if (t.includes('привет') || t.includes('hello')) cmd = 'hello';
+    else if (t.includes('пока') || t.includes('bye')) cmd = 'bye';
+    else if (t.includes('портал') || t.includes('portal')) cmd = 'portal';
+    else if (t.includes('корон') || t.includes('супер')) cmd = 'crown';
+    else if (t.includes('мяч') || t.includes('апорт') || t.includes('игра')) cmd = 'play';
+    else if (t.includes('круж') || t.includes('spin')) cmd = 'spin';
+
+    if (onCommandCallback) {
+      onCommandCallback(cmd, text);
+    }
+    return cmd;
+  }
+
+  function startListening() {
+    ensureContext();
+    if (!speechSupported || !recognition) {
+      return { ok: false, reason: 'Web Speech API недоступен в этом браузере. Используй быстрые голосовые команды в меню.' };
+    }
+    if (isListening) return { ok: true, listening: true };
+    try {
+      recognition.start();
+      isListening = true;
+      return { ok: true, listening: true };
+    } catch (e) {
+      isListening = false;
+      return { ok: false, reason: 'Не удалось запустить микрофон (требуется HTTPS и разрешение).' };
+    }
+  }
+
+  return {
+    ensureContext,
+    playSFX,
+    speakVoicePattern,
+    say,
+    initVoiceCommands,
+    processVoiceCommandText,
+    startListening,
+    isSpeechSupported: function () { return speechSupported; },
+    isListening: function () { return isListening; }
+  };
+})();
+
+
+// ===== MODULE: src/systems/mrSystem.js =====
+// SAFT: CODE PET — Модуль Mixed Reality (WebXR immersive-ar для Meta Quest 3S + Room Simulator Fallback)
+window.SAFT = window.SAFT || {};
+
+SAFT.MRSystem = (function () {
+  const capabilities = {
+    webxrAvailable: false,
+    immersiveArSupported: false,
+    inXRSession: false,
+    planeDetectionActive: false,
+    meshDetectionActive: false,
+    anchorsSupported: false,
+    handTrackingSupported: false,
+    hitTestSupported: false,
+    roomCaptureCalled: false,
+    modeLabel: 'MR-симулятор комнаты (Desktop / Fallback)'
+  };
+
+  let renderer = null;
+  let scene = null;
+  let xrSession = null;
+  let xrRefSpace = null;
+  let roomGroup = null;
+  let debugPlaneGroup = null;
+  let controllers = [];
+  let hands = [];
+  let hitTestSource = null;
+
+  // Игровая область и поверхности (заполняются либо из симулятора, либо обновляются из XRPlane/XRMesh)
+  const roomBounds = { minX: -2.4, maxX: 2.4, minZ: -2.4, maxZ: 2.2, floorY: 0 };
+
+  // Список поверхностей (пол, столы, тумбы) и препятствий (мебель, монитор, дверь, углы)
+  const surfaces = [
+    { id: 'floor', name: 'Пол', type: 'floor', x: 0, y: 0, z: 0, w: 4.8, d: 4.6, isReal: false },
+    { id: 'desk', name: 'Рабочий стол', type: 'table', x: 0.9, y: 0.76, z: -1.15, w: 1.5, d: 0.78, isReal: false },
+    { id: 'coffee_table', name: 'Журнальный столик', type: 'table', x: -1.15, y: 0.44, z: -0.55, w: 0.85, d: 0.65, isReal: false }
+  ];
+
+  const obstacles = [
+    { id: 'desk_body', name: 'Стол', x: 0.9, z: -1.15, halfW: 0.78, halfD: 0.42, height: 0.76, hideSpot: { x: 0.9, y: 0, z: -1.65 } },
+    { id: 'coffee_body', name: 'Столик', x: -1.15, z: -0.55, halfW: 0.45, halfD: 0.35, height: 0.44, hideSpot: { x: -1.65, y: 0, z: -0.55 } },
+    { id: 'shelf', name: 'Стеллаж', x: -1.9, z: -1.7, halfW: 0.45, halfD: 0.35, height: 1.4, hideSpot: { x: -1.35, y: 0, z: -1.95 } }
+  ];
+
+  const landmarks = {
+    monitor: { x: 1.25, y: 0.76, z: -1.32, peekPos: { x: 1.52, y: 0.76, z: -1.32 } },
+    door: { x: -2.3, y: 0, z: 0.9 },
+    corners: [
+      { name: 'Левый дальний угол', x: -2.05, y: 0, z: -2.05 },
+      { name: 'Правый дальний угол', x: 2.05, y: 0, z: -2.05 },
+      { name: 'Правый ближний угол', x: 2.05, y: 0, z: 1.75 },
+      { name: 'Левый ближний угол', x: -2.05, y: 0, z: 1.75 }
+    ],
+    anchors: []
+  };
+
+  let monitorMeshRef = null;
+  let doorMeshRef = null;
+  let roomLights = {};
+
+  async function init(threeRenderer, threeScene) {
+    renderer = threeRenderer;
+    scene = threeScene;
+    roomGroup = new THREE.Group();
+    roomGroup.name = 'MRSimulatorRoom';
+    scene.add(roomGroup);
+
+    debugPlaneGroup = new THREE.Group();
+    debugPlaneGroup.name = 'XRDebugPlanes';
+    debugPlaneGroup.visible = SAFT.SaveSystem.get().settings.showDebugPlanes;
+    scene.add(debugPlaneGroup);
+
+    buildSimulatorRoom();
+    setupLights();
+    await checkWebXRCapabilities();
+    return capabilities;
+  }
+
+  function setupLights() {
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95);
+    scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xffffff, 1.05);
+    dir.position.set(2.5, 4.5, 2.2);
+    dir.castShadow = true;
+    dir.shadow.mapSize.width = 1024;
+    dir.shadow.mapSize.height = 1024;
+    dir.shadow.camera.near = 0.5;
+    dir.shadow.camera.far = 12;
+    dir.shadow.camera.left = -3.2;
+    dir.shadow.camera.right = 3.2;
+    dir.shadow.camera.top = 3.2;
+    dir.shadow.camera.bottom = -3.2;
+    scene.add(dir);
+
+    const accent = new THREE.PointLight(0x1E6BFF, 0.65, 6);
+    accent.position.set(0.9, 1.8, -0.8);
+    scene.add(accent);
+
+    roomLights = { hemi, dir, accent };
+  }
+
+  function applyThemeLighting(themeId, isNight) {
+    if (!roomLights.hemi) return;
+    if (isNight || themeId === 'night_mode') {
+      roomLights.hemi.intensity = 0.38;
+      roomLights.dir.intensity = 0.45;
+      roomLights.accent.color.setHex(0x6366F1);
+      roomLights.accent.intensity = 1.25;
+    } else if (themeId === 'saft_orange') {
+      roomLights.hemi.intensity = 0.9;
+      roomLights.dir.intensity = 1.0;
+      roomLights.accent.color.setHex(0xFF6B00);
+      roomLights.accent.intensity = 0.9;
+    } else if (themeId === 'holiday_newyear') {
+      roomLights.hemi.intensity = 0.85;
+      roomLights.dir.intensity = 0.95;
+      roomLights.accent.color.setHex(0x22D3EE);
+      roomLights.accent.intensity = 1.0;
+    } else if (themeId === 'holiday_halloween') {
+      roomLights.hemi.intensity = 0.5;
+      roomLights.dir.intensity = 0.55;
+      roomLights.accent.color.setHex(0xA855F7);
+      roomLights.accent.intensity = 1.2;
+    } else if (themeId === 'holiday_coder') {
+      roomLights.hemi.intensity = 0.85;
+      roomLights.dir.intensity = 0.95;
+      roomLights.accent.color.setHex(0x10B981);
+      roomLights.accent.intensity = 0.95;
+    } else {
+      roomLights.hemi.intensity = 0.95;
+      roomLights.dir.intensity = 1.05;
+      roomLights.accent.color.setHex(0x1E6BFF);
+      roomLights.accent.intensity = 0.7;
+    }
+  }
+
+  // Симулятор реальной комнаты (виден на ПК/в Canvas и скрывается при входе в Passthrough на Quest 3S)
+  function buildSimulatorRoom() {
+    // Пол с аккуратной сеткой MR-сканирования
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x161B26, roughness: 0.88, metalness: 0.08 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.0), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    roomGroup.add(floor);
+
+    const grid = new THREE.GridHelper(5.0, 20, 0x1E6BFF, 0x243047);
+    grid.position.y = 0.003;
+    grid.material.opacity = 0.32;
+    grid.material.transparent = true;
+    roomGroup.add(grid);
+
+    // Задняя и боковые полупрозрачные стены комнаты
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1C2333, roughness: 0.92, side: THREE.DoubleSide });
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.7), wallMat);
+    backWall.position.set(0, 1.35, -2.5);
+    backWall.receiveShadow = true;
+    roomGroup.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 2.7), wallMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-2.6, 1.35, 0);
+    roomGroup.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 2.7), wallMat);
+    rightWall.rotation.y = -Math.PI / 2;
+    rightWall.position.set(2.6, 1.35, 0);
+    roomGroup.add(rightWall);
+
+    // Дверь на левой стене (для функции «Двери»)
+    const doorFrame = new THREE.Group();
+    const doorPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 2.05, 0.86),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+    );
+    doorPanel.position.set(-2.55, 1.025, 0.9);
+    doorFrame.add(doorPanel);
+    const doorHandle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xCBD5E1, metalness: 0.7, roughness: 0.25 })
+    );
+    doorHandle.position.set(-2.49, 0.98, 1.22);
+    doorFrame.add(doorHandle);
+    doorMeshRef = doorFrame;
+    roomGroup.add(doorFrame);
+
+    // Рабочий стол (реальная поверхность в симуляторе)
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x3A2E2A, roughness: 0.75 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x1E293B, metalness: 0.5, roughness: 0.4 });
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.78), deskMat);
+    deskTop.position.set(0.9, 0.735, -1.15);
+    deskTop.castShadow = true;
+    deskTop.receiveShadow = true;
+    roomGroup.add(deskTop);
+
+    [[-0.68, -0.32], [0.68, -0.32], [-0.68, 0.32], [0.68, 0.32]].forEach(function (off) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.71, 0.05), legMat);
+      leg.position.set(0.9 + off[0], 0.355, -1.15 + off[1]);
+      leg.castShadow = true;
+      roomGroup.add(leg);
+    });
+
+    // Монитор пользователя на столе (за ним SAFT CODE может выглядывать!)
+    const monGroup = new THREE.Group();
+    const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.14), legMat);
+    monStand.position.set(1.25, 0.77, -1.32);
+    monGroup.add(monStand);
+    const monNeck = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.04), legMat);
+    monNeck.position.set(1.25, 0.84, -1.34);
+    monGroup.add(monNeck);
+    const monBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.34, 0.03),
+      new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.4 })
+    );
+    monBody.position.set(1.25, 1.02, -1.32);
+    monBody.castShadow = true;
+    monGroup.add(monBody);
+    const monScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.52, 0.30),
+      new THREE.MeshBasicMaterial({ color: 0x0B2559 })
+    );
+    monScreen.position.set(1.25, 1.02, -1.302);
+    monGroup.add(monScreen);
+    monitorMeshRef = monGroup;
+    roomGroup.add(monGroup);
+
+    // Журнальный столик слева
+    const cTop = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.04, 0.65), deskMat);
+    cTop.position.set(-1.15, 0.42, -0.55);
+    cTop.castShadow = true;
+    cTop.receiveShadow = true;
+    roomGroup.add(cTop);
+    [[-0.36, -0.26], [0.36, -0.26], [-0.36, 0.26], [0.36, 0.26]].forEach(function (off) {
+      const cLeg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.40, 0.04), legMat);
+      cLeg.position.set(-1.15 + off[0], 0.20, -0.55 + off[1]);
+      roomGroup.add(cLeg);
+    });
+
+    // Стеллаж в углу (препятствие для обхода и пряток)
+    const shelf = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 1.38, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x263145, roughness: 0.8 })
+    );
+    shelf.position.set(-1.9, 0.69, -1.7);
+    shelf.castShadow = true;
+    shelf.receiveShadow = true;
+    roomGroup.add(shelf);
+  }
+
+  async function checkWebXRCapabilities() {
+    if (navigator.xr) {
+      capabilities.webxrAvailable = true;
+      try {
+        capabilities.immersiveArSupported = await navigator.xr.isSessionSupported('immersive-ar');
+      } catch (e) {
+        capabilities.immersiveArSupported = false;
+      }
+    } else {
+      capabilities.webxrAvailable = false;
+      capabilities.immersiveArSupported = false;
+    }
+    return capabilities;
+  }
+
+  async function enterMixedReality(onSessionStateChange) {
+    if (!navigator.xr) {
+      return { ok: false, message: 'WebXR недоступен в этом браузере. Работает MR-симулятор комнаты.' };
+    }
+    try {
+      const supported = await navigator.xr.isSessionSupported('immersive-ar');
+      if (!supported) {
+        return { ok: false, message: 'Режим immersive-ar (Passthrough) поддерживается только на Meta Quest 3S / Quest 3 в Meta Quest Browser.' };
+      }
+      const sessionInit = {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: ['plane-detection', 'mesh-detection', 'anchors', 'hit-test', 'hand-tracking', 'dom-overlay']
+      };
+      if (document.getElementById('hud-root')) {
+        sessionInit.domOverlay = { root: document.getElementById('hud-root') };
+      }
+      xrSession = await navigator.xr.requestSession('immersive-ar', sessionInit);
+      capabilities.inXRSession = true;
+      capabilities.modeLabel = 'Meta Quest 3S Mixed Reality (Passthrough)';
+
+      renderer.xr.enabled = true;
+      if (renderer.xr.setFoveation) {
+        try { renderer.xr.setFoveation(1); } catch (e) {}
+      }
+      await renderer.xr.setSession(xrSession);
+      renderer.setClearAlpha(0);
+      roomGroup.visible = false; // В Passthrough скрываем стены симулятора, оставляем реальную комнату!
+
+      xrRefSpace = await xrSession.requestReferenceSpace('local-floor');
+
+      // Проверка доступности hit-test
+      if (xrSession.requestHitTestSource) {
+        try {
+          const viewerSpace = await xrSession.requestReferenceSpace('viewer');
+          hitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+          capabilities.hitTestSupported = true;
+        } catch (e) {
+          capabilities.hitTestSupported = false;
+        }
+      }
+
+      setupXRInput(renderer);
+
+      // Если через 2.5 сек нет плоскостей — аккуратно предлагаем системное сканирование комнаты
+      setTimeout(function () {
+        if (xrSession && !capabilities.planeDetectionActive && !capabilities.roomCaptureCalled && typeof xrSession.initiateRoomCapture === 'function') {
+          capabilities.roomCaptureCalled = true;
+          xrSession.initiateRoomCapture().catch(function () {});
+        }
+      }, 2500);
+
+      xrSession.addEventListener('end', function () {
+        capabilities.inXRSession = false;
+        capabilities.modeLabel = 'MR-симулятор комнаты (Desktop / Fallback)';
+        xrSession = null;
+        hitTestSource = null;
+        renderer.setClearAlpha(1);
+        roomGroup.visible = true;
+        if (onSessionStateChange) onSessionStateChange(false);
+      });
+
+      if (onSessionStateChange) onSessionStateChange(true);
+      return { ok: true, message: 'Passthrough MR активирован!' };
+    } catch (err) {
+      return { ok: false, message: 'Не удалось запустить MR-сессию: ' + (err && err.message ? err.message : String(err)) };
+    }
+  }
+
+  function setupXRInput(threeRenderer) {
+    controllers = [];
+    hands = [];
+    for (let i = 0; i < 2; i++) {
+      const ctrl = threeRenderer.xr.getController(i);
+      const rayGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -2.5)
+      ]);
+      const rayLine = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.7 }));
+      ctrl.add(rayLine);
+      scene.add(ctrl);
+      controllers.push(ctrl);
+
+      if (threeRenderer.xr.getHand) {
+        const hand = threeRenderer.xr.getHand(i);
+        scene.add(hand);
+        hands.push(hand);
+        capabilities.handTrackingSupported = true;
+      }
+    }
+  }
+
+  function triggerHaptic(handIndex, intensity, durationMs) {
+    if (!xrSession || !xrSession.inputSources) return;
+    let idx = 0;
+    for (const src of xrSession.inputSources) {
+      if (src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators.length > 0) {
+        if (handIndex === undefined || idx === handIndex) {
+          try {
+            src.gamepad.hapticActuators[0].pulse(intensity || 0.5, durationMs || 60);
+          } catch (e) {}
+        }
+      }
+      idx++;
+    }
+  }
+
+  // Синхронизация реальных плоскостей из WebXR (frame.detectedPlanes)
+  function updateXRFrame(frame) {
+    if (!frame || !xrRefSpace) return;
+    if (frame.detectedPlanes && frame.detectedPlanes.size > 0) {
+      capabilities.planeDetectionActive = true;
+      let planeIdx = 0;
+      frame.detectedPlanes.forEach(function (plane) {
+        const pose = frame.getPose(plane.planeSpace, xrRefSpace);
+        if (!pose) return;
+        const pos = pose.transform.position;
+        if (plane.orientation === 'horizontal' && pos.y > 0.35 && pos.y < 1.25) {
+          // Обновляем поверхность стола реальными данными из комнаты Quest 3S
+          const id = 'xr_table_' + planeIdx;
+          const existing = surfaces.find(function (s) { return s.id === id; });
+          if (!existing) {
+            surfaces.push({
+              id: id,
+              name: 'Реальный стол (XR)',
+              type: 'table',
+              x: pos.x,
+              y: pos.y,
+              z: pos.z,
+              w: 1.0,
+              d: 0.7,
+              isReal: true
+            });
+          } else {
+            existing.x = pos.x;
+            existing.y = pos.y;
+            existing.z = pos.z;
+          }
+        }
+        planeIdx++;
+      });
+    }
+    if (frame.detectedMeshes && frame.detectedMeshes.size > 0) {
+      capabilities.meshDetectionActive = true;
+    }
+  }
+
+  // Пространственные якоря (с фолбэком в симуляторе)
+  function createSpatialAnchor(pos, label) {
+    const anchor = {
+      id: 'anchor_' + Date.now(),
+      label: label || 'Точка SAFT',
+      x: pos.x,
+      y: pos.y,
+      z: pos.z
+    };
+    landmarks.anchors.push(anchor);
+    if (landmarks.anchors.length > 8) landmarks.anchors.shift(); // Лимит Quest Browser = 8 постоянных якорей
+    return anchor;
+  }
+
+  // Получить высоту поверхности в точке (x, z)
+  function getSurfaceHeightAt(x, z, currentY) {
+    let bestY = roomBounds.floorY;
+    for (let i = 0; i < surfaces.length; i++) {
+      const s = surfaces[i];
+      if (s.type === 'floor') continue;
+      if (Math.abs(x - s.x) <= s.w * 0.5 && Math.abs(z - s.z) <= s.d * 0.5) {
+        if (currentY === undefined || currentY >= s.y - 0.12) {
+          if (s.y > bestY) bestY = s.y;
+        }
+      }
+    }
+    return bestY;
+  }
+
+  // Проверка столкновения с препятствиями на полу (обход мебели)
+  function resolveObstacleCollision(pos, radius) {
+    let hit = false;
+    // Границы комнаты
+    if (pos.x < roomBounds.minX + radius) { pos.x = roomBounds.minX + radius; hit = true; }
+    if (pos.x > roomBounds.maxX - radius) { pos.x = roomBounds.maxX - radius; hit = true; }
+    if (pos.z < roomBounds.minZ + radius) { pos.z = roomBounds.minZ + radius; hit = true; }
+    if (pos.z > roomBounds.maxZ - radius) { pos.z = roomBounds.maxZ - radius; hit = true; }
+
+    for (let i = 0; i < obstacles.length; i++) {
+      const ob = obstacles[i];
+      if (pos.y >= ob.height - 0.08) continue; // Сверху на столе — не сталкиваемся со стенками стола
+      const dx = pos.x - ob.x;
+      const dz = pos.z - ob.z;
+      const overlapX = ob.halfW + radius - Math.abs(dx);
+      const overlapZ = ob.halfD + radius - Math.abs(dz);
+      if (overlapX > 0 && overlapZ > 0) {
+        hit = true;
+        if (overlapX < overlapZ) {
+          pos.x += dx >= 0 ? overlapX : -overlapX;
+        } else {
+          pos.z += dz >= 0 ? overlapZ : -overlapZ;
+        }
+      }
+    }
+    return hit;
+  }
+
+  function setDebugPlanesVisible(v) {
+    if (debugPlaneGroup) debugPlaneGroup.visible = !!v;
+  }
+
+  return {
+    init,
+    enterMixedReality,
+    updateXRFrame,
+    triggerHaptic,
+    createSpatialAnchor,
+    getSurfaceHeightAt,
+    resolveObstacleCollision,
+    applyThemeLighting,
+    setDebugPlanesVisible,
+    getCapabilities: function () { return capabilities; },
+    getSurfaces: function () { return surfaces; },
+    getObstacles: function () { return obstacles; },
+    getLandmarks: function () { return landmarks; },
+    getRoomBounds: function () { return roomBounds; },
+    getControllers: function () { return controllers; },
+    getHands: function () { return hands; }
+  };
+})();
+
+
+// ===== MODULE: src/entities/saftPet.js =====
+// SAFT: CODE PET — Оригинальный 3D воксельный маскот SAFT CODE (по референсу 1000008297.png)
+// Синий пиксельный силуэт, 2 чёрных вертикальных глаза, 4 маленькие ножки, без рук, без бровей!
+window.SAFT = window.SAFT || {};
+
+SAFT.PetEntity = (function () {
+  const VOXEL = 0.026; // размер одного пикселя-вокселя в метрах (~39 см ширина, ~31 см высота)
+
+  // Точная пиксельная матрица тела (15x10 без ножек — ножки строятся отдельно для анимации!)
+  const BODY_GRID = [
+    '......###......',
+    '......###......',
+    '...#########...',
+    '...#########...',
+    '.#############.',
+    '###############',
+    '###############',
+    '.#############.',
+    '..###########..',
+    '..###########..'
+  ];
+
+  let root = null;
+  let bodyPivot = null;
+  let faceMesh = null;
+  let faceCanvas = null;
+  let faceCtx = null;
+  let faceTexture = null;
+  let legs = [];
+  let accessoryGroup = null;
+  let effectGroup = null;
+  let auraMesh = null;
+  let portalRing = null;
+
+  let currentEmotion = 'neutral';
+  let emotionTimer = 0;
+  let currentAction = 'launch_portal';
+  let actionTime = 0;
+  let blinkTimer = 2.5;
+  let isBlinking = false;
+  let equippedAccessory = 'none';
+  let isGrabbed = false;
+  let spinVelocity = 0;
+
+  const state = {
+    pos: new THREE.Vector3(0, 0, -0.55),
+    vel: new THREE.Vector3(0, 0, 0),
+    rotY: 0,
+    targetRotY: 0,
+    onGround: true,
+    scaleBounce: 1,
+    radius: 0.21
+  };
+
+  function create(scene) {
+    root = new THREE.Group();
+    root.name = 'SAFT_CODE_PET';
+    bodyPivot = new THREE.Group();
+    root.add(bodyPivot);
+
+    // Воксельное тело (#0946B4 — точный цвет из референса 1000008297.png)
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: SAFT.CONST.COLORS.BLUE_PRIMARY,
+      roughness: 0.42,
+      metalness: 0.08
+    });
+    const bodyEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0x073896,
+      roughness: 0.48,
+      metalness: 0.08
+    });
+
+    const voxelGeo = new THREE.BoxGeometry(VOXEL * 1.01, VOXEL * 1.01, VOXEL * 1.01);
+    const voxels = [];
+
+    for (let r = 0; r < BODY_GRID.length; r++) {
+      const row = BODY_GRID[r];
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] !== '#') continue;
+        // Глубина 4 вокселя с лёгким пиксельным скруглением по краям
+        const isOuterEdge = (c === 0 || c === row.length - 1 || r === 0 || r === BODY_GRID.length - 1);
+        const depthLayers = isOuterEdge ? [-1, 0, 1] : [-2, -1, 0, 1, 2];
+        for (let d = 0; d < depthLayers.length; d++) {
+          const zLayer = depthLayers[d];
+          voxels.push({
+            x: (c - 7) * VOXEL,
+            y: (11 - r) * VOXEL,
+            z: zLayer * VOXEL * 0.85,
+            edge: Math.abs(zLayer) === 2
+          });
+        }
+      }
+    }
+
+    const instMain = new THREE.InstancedMesh(voxelGeo, bodyMat, voxels.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < voxels.length; i++) {
+      dummy.position.set(voxels[i].x, voxels[i].y, voxels[i].z);
+      dummy.updateMatrix();
+      instMain.setMatrixAt(i, dummy.matrix);
+    }
+    instMain.castShadow = true;
+    instMain.receiveShadow = true;
+    bodyPivot.add(instMain);
+
+    // 4 маленькие пиксельные ножки (строго как в референсе, без рук!)
+    const legSpecs = [
+      { x: -4.8 * VOXEL, z: 0, phase: 0, flare: -0.6 },
+      { x: -2.0 * VOXEL, z: 0.4 * VOXEL, phase: Math.PI, flare: 0 },
+      { x: 2.0 * VOXEL, z: 0.4 * VOXEL, phase: 0, flare: 0 },
+      { x: 4.8 * VOXEL, z: 0, phase: Math.PI, flare: 0.6 }
+    ];
+    legs = [];
+    legSpecs.forEach(function (ls) {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(ls.x, 2.2 * VOXEL, ls.z);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(VOXEL * 1.4, VOXEL * 1.4, VOXEL * 2.2), bodyEdgeMat);
+      upper.position.set(0, -0.5 * VOXEL, 0);
+      upper.castShadow = true;
+      legGroup.add(upper);
+
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(VOXEL * 1.6, VOXEL * 1.1, VOXEL * 2.4), bodyMat);
+      foot.position.set(ls.flare * VOXEL * 0.6, -1.55 * VOXEL, 0.2 * VOXEL);
+      foot.castShadow = true;
+      legGroup.add(foot);
+
+      legGroup.userData = { baseY: 2.2 * VOXEL, phase: ls.phase };
+      bodyPivot.add(legGroup);
+      legs.push(legGroup);
+    });
+
+    // Пиксельный экран лица (2 чёрных вертикальных глаза + эмоции без бровей)
+    faceCanvas = document.createElement('canvas');
+    faceCanvas.width = 64;
+    faceCanvas.height = 40;
+    faceCtx = faceCanvas.getContext('2d');
+    faceTexture = new THREE.CanvasTexture(faceCanvas);
+    faceTexture.magFilter = THREE.NearestFilter;
+    faceTexture.minFilter = THREE.NearestFilter;
+
+    const faceMat = new THREE.MeshBasicMaterial({ map: faceTexture, transparent: true });
+    faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(VOXEL * 11.5, VOXEL * 7.2), faceMat);
+    faceMesh.position.set(0, 6.2 * VOXEL, 2.35 * VOXEL);
+    bodyPivot.add(faceMesh);
+
+    // Группа аксессуаров и группа эмоциональных 3D-эффектов
+    accessoryGroup = new THREE.Group();
+    bodyPivot.add(accessoryGroup);
+
+    effectGroup = new THREE.Group();
+    bodyPivot.add(effectGroup);
+
+    // Пиксельная аура (для коронной эмоции / аксессуара)
+    const auraGeo = new THREE.SphereGeometry(0.27, 12, 10);
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: 0x38BDF8,
+      transparent: true,
+      opacity: 0.0,
+      wireframe: true
+    });
+    auraMesh = new THREE.Mesh(auraGeo, auraMat);
+    auraMesh.position.set(0, 0.17, 0);
+    bodyPivot.add(auraMesh);
+
+    // Виртуальный портал запуска (пиксельное кольцо)
+    const portalGeo = new THREE.TorusGeometry(0.32, 0.035, 8, 24);
+    const portalMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.9 });
+    portalRing = new THREE.Mesh(portalGeo, portalMat);
+    portalRing.rotation.x = Math.PI / 2;
+    portalRing.position.set(state.pos.x, 0.03, state.pos.z);
+    scene.add(portalRing);
+
+    root.position.copy(state.pos);
+    scene.add(root);
+
+    drawFace('neutral', false);
+    equipAccessory(SAFT.SaveSystem.get().accessory || 'none');
+    return root;
+  }
+
+  // Рисование пиксельного лица (строго 2 вертикальных чёрных глаза + эмоции из референса, БЕЗ бровей)
+  function drawFace(emotion, blinking) {
+    if (!faceCtx) return;
+    faceCtx.clearRect(0, 0, 64, 40);
+
+    if (blinking && emotion !== 'sleepy' && emotion !== 'love' && emotion !== 'excited') {
+      faceCtx.fillStyle = '#05070E';
+      faceCtx.fillRect(16, 18, 8, 3);
+      faceCtx.fillRect(40, 18, 8, 3);
+      faceTexture.needsUpdate = true;
+      return;
+    }
+
+    switch (emotion) {
+      case 'happy':
+        // Дуги ^ ^ как во 2-й ячейке референса
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(15, 16, 3, 5); faceCtx.fillRect(18, 13, 4, 3); faceCtx.fillRect(22, 16, 3, 5);
+        faceCtx.fillRect(39, 16, 3, 5); faceCtx.fillRect(42, 13, 4, 3); faceCtx.fillRect(46, 16, 3, 5);
+        break;
+      case 'sad':
+        // Вертикальные глаза + голубые слёзы
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(17, 11, 6, 13);
+        faceCtx.fillRect(41, 11, 6, 13);
+        faceCtx.fillStyle = '#38BDF8';
+        faceCtx.fillRect(16, 24, 5, 11);
+        faceCtx.fillRect(43, 24, 5, 11);
+        break;
+      case 'surprised':
+        // Глаза + открытый пиксельный рот
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(17, 10, 6, 13);
+        faceCtx.fillRect(41, 10, 6, 13);
+        faceCtx.fillRect(28, 25, 8, 9);
+        break;
+      case 'angry':
+        // Прищур + открытый рот (мультяшная злость без бровей)
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(16, 14, 8, 8);
+        faceCtx.fillRect(40, 14, 8, 8);
+        faceCtx.fillRect(27, 25, 10, 7);
+        faceCtx.fillStyle = '#EF4444';
+        faceCtx.fillRect(51, 3, 3, 9);
+        faceCtx.fillRect(48, 6, 9, 3);
+        break;
+      case 'shy':
+        // Вертикальные глаза + розовый румянец как в 4-м ряду референса
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(18, 11, 5, 13);
+        faceCtx.fillRect(41, 11, 5, 13);
+        faceCtx.fillStyle = '#F472B6';
+        faceCtx.fillRect(11, 24, 7, 4);
+        faceCtx.fillRect(46, 24, 7, 4);
+        break;
+      case 'sleepy':
+        // Закрытые сонные глаза
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(16, 18, 9, 4);
+        faceCtx.fillRect(39, 18, 9, 4);
+        break;
+      case 'scared':
+        // Широкие белые блики + испуганный рот
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(16, 10, 8, 14);
+        faceCtx.fillRect(40, 10, 8, 14);
+        faceCtx.fillStyle = '#FFFFFF';
+        faceCtx.fillRect(18, 12, 3, 4);
+        faceCtx.fillRect(42, 12, 3, 4);
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(28, 26, 8, 6);
+        break;
+      case 'curious':
+        // Один глаз чуть выше/крупнее
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(17, 10, 6, 15);
+        faceCtx.fillRect(41, 13, 6, 11);
+        break;
+      case 'excited':
+        // Золотые звёзды в глазах (как в 4-м ряду референса!)
+        faceCtx.fillStyle = '#FACC15';
+        // Левая звезда
+        faceCtx.fillRect(18, 10, 4, 14); faceCtx.fillRect(14, 15, 12, 4);
+        // Правая звезда
+        faceCtx.fillRect(42, 10, 4, 14); faceCtx.fillRect(38, 15, 12, 4);
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(27, 26, 10, 7);
+        break;
+      case 'love':
+        // Розовые пиксельные сердечки в глазах
+        faceCtx.fillStyle = '#EC4899';
+        [15, 39].forEach(function (ox) {
+          faceCtx.fillRect(ox, 12, 4, 4); faceCtx.fillRect(ox + 6, 12, 4, 4);
+          faceCtx.fillRect(ox, 15, 10, 4); faceCtx.fillRect(ox + 2, 19, 6, 3);
+          faceCtx.fillRect(ox + 4, 22, 2, 2);
+        });
+        break;
+      case 'dizzy':
+        // Спиральные/крестиковые глаза (при вращении в руках или столкновении)
+        faceCtx.fillStyle = '#05070E';
+        [15, 39].forEach(function (ox) {
+          faceCtx.fillRect(ox, 12, 3, 3); faceCtx.fillRect(ox + 6, 12, 3, 3);
+          faceCtx.fillRect(ox + 3, 15, 3, 3);
+          faceCtx.fillRect(ox, 18, 3, 3); faceCtx.fillRect(ox + 6, 18, 3, 3);
+        });
+        break;
+      case 'glitch':
+        // Красные глитч-кресты (как в 4-м ряду референса!)
+        faceCtx.fillStyle = '#EF4444';
+        [15, 39].forEach(function (ox) {
+          faceCtx.fillRect(ox, 11, 3, 3); faceCtx.fillRect(ox + 6, 11, 3, 3);
+          faceCtx.fillRect(ox + 3, 14, 3, 3);
+          faceCtx.fillRect(ox, 17, 3, 3); faceCtx.fillRect(ox + 6, 17, 3, 3);
+        });
+        faceCtx.fillStyle = '#22D3EE';
+        faceCtx.fillRect(8, 25, 14, 2);
+        faceCtx.fillRect(42, 8, 16, 2);
+        break;
+      case 'crown':
+        // Светящиеся белые глаза супер-режима (как во 2-м ряду референса)
+        faceCtx.fillStyle = '#FFFFFF';
+        faceCtx.fillRect(17, 10, 6, 15);
+        faceCtx.fillRect(41, 10, 6, 15);
+        break;
+      default:
+        // Классические 2 чёрных вертикальных глаза SAFT CODE
+        faceCtx.fillStyle = '#05070E';
+        faceCtx.fillRect(17, 10, 6, 15);
+        faceCtx.fillRect(41, 10, 6, 15);
+        break;
+    }
+    faceTexture.needsUpdate = true;
+  }
+
+  function rebuildEmotionEffects(emotion) {
+    while (effectGroup.children.length > 0) {
+      effectGroup.remove(effectGroup.children[0]);
+    }
+    if (emotion === 'surprised' || emotion === 'scared') {
+      const m = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.08, 0.025), m);
+      b1.position.set(0.16, 0.38, 0);
+      const d1 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.025), m);
+      d1.position.set(0.16, 0.31, 0);
+      effectGroup.add(b1, d1);
+    } else if (emotion === 'curious') {
+      const m = new THREE.MeshBasicMaterial({ color: 0xFACC15 });
+      const q = new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), m);
+      q.position.set(0.15, 0.38, 0);
+      effectGroup.add(q);
+    } else if (emotion === 'sleepy') {
+      const m = new THREE.MeshBasicMaterial({ color: 0x93C5FD });
+      for (let i = 0; i < 3; i++) {
+        const zBox = new THREE.Mesh(new THREE.BoxGeometry(0.025 + i * 0.008, 0.025 + i * 0.008, 0.015), m);
+        zBox.position.set(0.1 + i * 0.055, 0.34 + i * 0.055, 0);
+        effectGroup.add(zBox);
+      }
+    } else if (emotion === 'love' || emotion === 'happy' || emotion === 'excited') {
+      const color = emotion === 'love' ? 0xEC4899 : 0xFACC15;
+      const m = new THREE.MeshBasicMaterial({ color: color });
+      for (let i = 0; i < 3; i++) {
+        const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.025, 0), m);
+        sp.position.set((i - 1) * 0.13, 0.36 + (i % 2) * 0.04, 0.04);
+        effectGroup.add(sp);
+      }
+    }
+  }
+
+  function setEmotion(emotion, durationSec) {
+    currentEmotion = emotion || 'neutral';
+    emotionTimer = durationSec || 4.5;
+    drawFace(currentEmotion, false);
+    rebuildEmotionEffects(currentEmotion);
+  }
+
+  function equipAccessory(accId) {
+    equippedAccessory = accId || 'none';
+    while (accessoryGroup.children.length > 0) {
+      accessoryGroup.remove(accessoryGroup.children[0]);
+    }
+    if (accId === 'shades') {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.2, metalness: 0.6 });
+      const leftLens = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.025), mat);
+      leftLens.position.set(-0.075, 0.17, 0.085);
+      const rightLens = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.025), mat);
+      rightLens.position.set(0.075, 0.17, 0.085);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.025), mat);
+      bridge.position.set(0, 0.19, 0.085);
+      accessoryGroup.add(leftLens, rightLens, bridge);
+    } else if (accId === 'quest') {
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.095, 0.09),
+        new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.35 })
+      );
+      body.position.set(0, 0.17, 0.09);
+      const strap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.035, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.6 })
+      );
+      strap.position.set(0, 0.17, 0.01);
+      accessoryGroup.add(body, strap);
+    } else if (accId === 'crown') {
+      const gold = new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.65, roughness: 0.25 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.12), gold);
+      base.position.set(0, 0.34, 0);
+      accessoryGroup.add(base);
+      [-0.055, 0, 0.055].forEach(function (px) {
+        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.045, 0.032), gold);
+        tip.position.set(px, 0.375, 0.03);
+        accessoryGroup.add(tip);
+      });
+    } else if (accId === 'halo') {
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.11, 0.016, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0xFEF08A })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.set(0, 0.39, 0);
+      accessoryGroup.add(halo);
+    } else if (accId === 'santa') {
+      const red = new THREE.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.7 });
+      const white = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.8 });
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.18), white);
+      brim.position.set(0, 0.33, 0);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.16, 6), red);
+      cone.position.set(0.01, 0.42, 0);
+      cone.rotation.z = -0.18;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), white);
+      pom.position.set(0.05, 0.49, 0);
+      accessoryGroup.add(brim, cone, pom);
+    }
+  }
+
+  function setAction(action) {
+    if (currentAction !== action) {
+      currentAction = action;
+      actionTime = 0;
+    }
+  }
+
+  function jump(power) {
+    if (state.onGround || power > 3.6) {
+      state.vel.y = power || 3.4;
+      state.onGround = false;
+      state.scaleBounce = 1.25;
+      SAFT.AudioVoice.playSFX('jump');
+    }
+  }
+
+  function triggerPortalAnimation(pos) {
+    if (pos) {
+      state.pos.copy(pos);
+    }
+    setAction('launch_portal');
+    setEmotion('excited', 3.5);
+    SAFT.AudioVoice.playSFX('portal');
+    if (portalRing) {
+      portalRing.visible = true;
+      portalRing.position.set(state.pos.x, Math.max(0.03, state.pos.y + 0.02), state.pos.z);
+    }
+  }
+
+  function setGrabbed(grabbed) {
+    isGrabbed = grabbed;
+    if (grabbed) {
+      state.vel.set(0, 0, 0);
+      setAction('grabbed');
+      setEmotion('surprised', 3);
+    } else {
+      spinVelocity = 0;
+      setAction('idle');
+    }
+  }
+
+  function addSpinInHands() {
+    spinVelocity = 11.5;
+    setEmotion('dizzy', 3.5);
+    SAFT.AudioVoice.say(
+      SAFT.CONST.DIALOGUES.spun[Math.floor(Math.random() * SAFT.CONST.DIALOGUES.spun.length)],
+      'surprised'
+    );
+  }
+
+  function update(dt) {
+    if (!root) return;
+    actionTime += dt;
+
+    // Моргание
+    blinkTimer -= dt;
+    if (blinkTimer <= 0) {
+      isBlinking = !isBlinking;
+      blinkTimer = isBlinking ? 0.13 : (2.2 + Math.random() * 2.8);
+      drawFace(currentEmotion, isBlinking);
+    }
+
+    // Возврат эмоции к нейтральной
+    if (emotionTimer > 0) {
+      emotionTimer -= dt;
+      if (emotionTimer <= 0 && currentEmotion !== 'neutral' && currentAction !== 'sleep') {
+        setEmotion('neutral', 0);
+      }
+    }
+
+    // Физика гравитации и столкновений питомца (если не в руках)
+    if (!isGrabbed) {
+      const groundY = SAFT.MRSystem.getSurfaceHeightAt(state.pos.x, state.pos.z, state.pos.y);
+      if (state.pos.y > groundY + 0.005 || state.vel.y > 0) {
+        state.vel.y -= 9.8 * dt;
+        state.pos.y += state.vel.y * dt;
+        state.onGround = false;
+        if (state.pos.y <= groundY) {
+          state.pos.y = groundY;
+          if (state.vel.y < -2.2) {
+            state.scaleBounce = 0.78;
+            SAFT.AudioVoice.playSFX('step');
+          }
+          state.vel.y = 0;
+          state.onGround = true;
+        }
+      } else {
+        state.pos.y = groundY;
+        state.onGround = true;
+      }
+
+      // Горизонтальное движение и затухание инерции
+      state.pos.x += state.vel.x * dt;
+      state.pos.z += state.vel.z * dt;
+      state.vel.x *= Math.max(0, 1 - 6 * dt);
+      state.vel.z *= Math.max(0, 1 - 6 * dt);
+
+      const hitObstacle = SAFT.MRSystem.resolveObstacleCollision(state.pos, state.radius);
+      if (hitObstacle && (Math.abs(state.vel.x) > 1.2 || Math.abs(state.vel.z) > 1.2)) {
+        state.vel.x *= -0.5;
+        state.vel.z *= -0.5;
+        setEmotion('dizzy', 2.5);
+        setAction('stumble');
+        SAFT.AudioVoice.playSFX('bonk');
+      }
+    }
+
+    // Плавный поворот
+    if (spinVelocity > 0.1) {
+      state.rotY += spinVelocity * dt;
+      spinVelocity *= Math.max(0, 1 - 2.2 * dt);
+    } else {
+      let diff = state.targetRotY - state.rotY;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      state.rotY += diff * Math.min(1, dt * 8);
+    }
+
+    // Сглаживание squash & stretch
+    state.scaleBounce += (1 - state.scaleBounce) * Math.min(1, dt * 10);
+
+    // Анимации тела и ножек по текущему действию
+    bodyPivot.position.set(0, 0, 0);
+    bodyPivot.rotation.set(0, 0, 0);
+    bodyPivot.scale.set(1 / Math.sqrt(state.scaleBounce), state.scaleBounce, 1 / Math.sqrt(state.scaleBounce));
+
+    const t = actionTime;
+    let legSwing = 0;
+    let legSpeed = 8;
+
+    if (currentAction === 'launch_portal') {
+      const p = Math.min(1, t / 1.35);
+      bodyPivot.position.y = Math.sin(p * Math.PI) * 0.45 - (1 - p) * 0.25;
+      bodyPivot.rotation.y = (1 - p) * Math.PI * 4;
+      if (portalRing) {
+        portalRing.scale.setScalar(Math.sin(p * Math.PI) * 1.15 + 0.01);
+        portalRing.rotation.z += dt * 4;
+        if (p >= 1) portalRing.visible = false;
+      }
+      if (p >= 1) setAction('idle');
+    } else if (currentAction === 'walk' || currentAction === 'run') {
+      legSpeed = currentAction === 'run' ? 16 : 9;
+      legSwing = currentAction === 'run' ? 0.55 : 0.3;
+      bodyPivot.position.y = Math.abs(Math.sin(t * legSpeed)) * (currentAction === 'run' ? 0.045 : 0.02);
+      bodyPivot.rotation.z = Math.sin(t * legSpeed * 0.5) * 0.07;
+    } else if (currentAction === 'sit' || currentAction === 'rest') {
+      bodyPivot.position.y = -0.04;
+      bodyPivot.scale.set(1.08, 0.88, 1.06);
+    } else if (currentAction === 'sleep') {
+      bodyPivot.position.y = -0.05;
+      const breath = 1 + Math.sin(t * 2.2) * 0.04;
+      bodyPivot.scale.set(1.12 * breath, 0.82 / breath, 1.1);
+    } else if (currentAction === 'spin') {
+      bodyPivot.rotation.y = t * 10;
+      bodyPivot.position.y = Math.abs(Math.sin(t * 6)) * 0.08;
+    } else if (currentAction === 'dance') {
+      bodyPivot.position.y = Math.abs(Math.sin(t * 9)) * 0.09;
+      bodyPivot.rotation.z = Math.sin(t * 4.5) * 0.22;
+      bodyPivot.rotation.y = Math.sin(t * 3) * 0.45;
+      legSwing = 0.5;
+      legSpeed = 14;
+    } else if (currentAction === 'rare_dance') {
+      // Редкий супер-танец с сальто и вращением!
+      bodyPivot.position.y = 0.08 + Math.abs(Math.sin(t * 10)) * 0.16;
+      bodyPivot.rotation.y = t * 7;
+      bodyPivot.rotation.x = Math.sin(t * 5) * 0.35;
+      legSwing = 0.7;
+      legSpeed = 18;
+    } else if (currentAction === 'stumble') {
+      bodyPivot.rotation.x = Math.min(0.65, Math.sin(Math.min(Math.PI, t * 4)) * 0.65);
+      bodyPivot.position.y = -0.02;
+      if (t > 0.9) setAction('idle');
+    } else if (currentAction === 'peek') {
+      bodyPivot.rotation.z = -0.25;
+      bodyPivot.position.x = Math.sin(t * 2.5) * 0.04;
+    } else if (currentAction === 'pc_type') {
+      bodyPivot.position.y = -0.03 + Math.abs(Math.sin(t * 14)) * 0.015;
+      bodyPivot.rotation.x = 0.08;
+    } else if (currentAction === 'grabbed') {
+      bodyPivot.rotation.z = Math.sin(t * 12) * 0.12;
+      legSwing = 0.6;
+      legSpeed = 18;
+    } else {
+      // Живое дыхание в idle
+      bodyPivot.position.y = Math.sin(t * 2.8) * 0.008;
+    }
+
+    // Анимация 4 ножек
+    for (let i = 0; i < legs.length; i++) {
+      const leg = legs[i];
+      leg.rotation.x = Math.sin(t * legSpeed + leg.userData.phase) * legSwing;
+    }
+
+    // Анимация эффектов и ауры
+    effectGroup.position.y = Math.sin(t * 4.5) * 0.02;
+    const showAura = (equippedAccessory === 'aura_cyan' || currentEmotion === 'crown' || currentAction === 'rare_dance');
+    auraMesh.material.opacity = showAura ? (0.28 + Math.sin(t * 8) * 0.14) : 0;
+    auraMesh.rotation.y += dt * 2.2;
+    auraMesh.rotation.x += dt * 1.1;
+
+    root.position.copy(state.pos);
+    root.rotation.y = state.rotY;
+  }
+
+  return {
+    create,
+    update,
+    setEmotion,
+    setAction,
+    equipAccessory,
+    jump,
+    triggerPortalAnimation,
+    setGrabbed,
+    addSpinInHands,
+    getState: function () { return state; },
+    getRoot: function () { return root; },
+    getEmotion: function () { return currentEmotion; },
+    getAction: function () { return currentAction; },
+    isGrabbed: function () { return isGrabbed; }
+  };
+})();
+
+
+// ===== MODULE: src/systems/petAI.js =====
+// SAFT: CODE PET — Автономный ИИ поведения (FSM + потребности + приоритеты + исследование комнаты)
+window.SAFT = window.SAFT || {};
+
+SAFT.PetAI = (function () {
+  const needs = {
+    energy: 86,
+    fun: 78,
+    curiosity: 74,
+    social: 80
+  };
+
+  let mode = 'autonomous'; // 'autonomous' | 'minigame' | 'command'
+  let currentGoal = null;
+  let goalTimer = 0;
+  let lastGoalType = '';
+  let stepSoundTimer = 0;
+  let chatterTimer = 16;
+
+  function setMode(newMode) {
+    mode = newMode;
+    if (newMode !== 'autonomous') {
+      currentGoal = null;
+    }
+  }
+
+  function pickNextGoal(playerPos) {
+    const save = SAFT.SaveSystem.get();
+    const landmarks = SAFT.MRSystem.getLandmarks();
+    const surfaces = SAFT.MRSystem.getSurfaces();
+    const obstacles = SAFT.MRSystem.getObstacles();
+    const candidates = [];
+
+    // Приоритеты по потребностям
+    if (needs.energy < 32) {
+      candidates.push({ type: 'sleep', weight: 60 });
+      candidates.push({ type: 'rest', weight: 40 });
+    }
+    if (needs.social < 50) {
+      candidates.push({ type: 'approach_player', weight: 45 });
+      candidates.push({ type: 'attract_attention', weight: 35 });
+    }
+    if (needs.curiosity > 55) {
+      candidates.push({ type: 'explore_corner', weight: 25 });
+      candidates.push({ type: 'explore_door', weight: 18 });
+      candidates.push({ type: 'peek_monitor', weight: 26 });
+      candidates.push({ type: 'hide_behind_furniture', weight: 22 });
+    }
+    if (needs.fun < 68) {
+      candidates.push({ type: 'use_mini_pc', weight: 28 });
+      candidates.push({ type: 'play_toy', weight: 30 });
+      candidates.push({ type: 'dance', weight: 20 });
+      candidates.push({ type: 'jump_table', weight: 24 });
+    }
+
+    // Всегда доступные базовые действия для разнообразия
+    candidates.push({ type: 'wander', weight: 26 });
+    candidates.push({ type: 'sit', weight: 16 });
+    candidates.push({ type: 'favorite_spot', weight: 18 });
+    candidates.push({ type: 'spin', weight: 12 });
+
+    // Исключаем бесконечный повтор одного и того же действия
+    const filtered = candidates.filter(function (c) { return c.type !== lastGoalType; });
+    const pool = filtered.length > 0 ? filtered : candidates;
+    let totalW = 0;
+    pool.forEach(function (c) { totalW += c.weight; });
+    let r = Math.random() * totalW;
+    let chosen = pool[0].type;
+    for (let i = 0; i < pool.length; i++) {
+      r -= pool[i].weight;
+      if (r <= 0) { chosen = pool[i].type; break; }
+    }
+
+    lastGoalType = chosen;
+    const target = new THREE.Vector3(0, 0, -0.5);
+    let duration = 4 + Math.random() * 4;
+    let speed = 0.72;
+
+    if (chosen === 'wander') {
+      target.set((Math.random() - 0.5) * 3.4, 0, -1.8 + Math.random() * 2.8);
+      speed = Math.random() > 0.5 ? 1.15 : 0.65;
+    } else if (chosen === 'explore_corner') {
+      const corner = landmarks.corners[Math.floor(Math.random() * landmarks.corners.length)];
+      target.set(corner.x, 0, corner.z);
+    } else if (chosen === 'explore_door') {
+      target.set(landmarks.door.x + 0.35, 0, landmarks.door.z);
+    } else if (chosen === 'peek_monitor') {
+      target.set(landmarks.monitor.peekPos.x, landmarks.monitor.peekPos.y, landmarks.monitor.peekPos.z);
+      duration = 5.5;
+    } else if (chosen === 'hide_behind_furniture') {
+      const ob = obstacles[Math.floor(Math.random() * obstacles.length)];
+      target.set(ob.hideSpot.x, 0, ob.hideSpot.z);
+      duration = 5.0;
+    } else if (chosen === 'jump_table') {
+      const tables = surfaces.filter(function (s) { return s.type === 'table'; });
+      const tbl = tables[Math.floor(Math.random() * tables.length)] || surfaces[0];
+      target.set(tbl.x + (Math.random() - 0.5) * 0.4, tbl.y, tbl.z + (Math.random() - 0.5) * 0.25);
+    } else if (chosen === 'favorite_spot') {
+      const fav = save.settings.favoriteSpot || { x: 0.85, y: 0.76, z: -1.15 };
+      target.set(fav.x, fav.y, fav.z);
+    } else if (chosen === 'use_mini_pc') {
+      const pcSeat = SAFT.MiniPC ? SAFT.MiniPC.getSeatPosition() : new THREE.Vector3(0.45, 0.76, -1.05);
+      target.copy(pcSeat);
+      duration = 7.5;
+    } else if (chosen === 'approach_player' || chosen === 'attract_attention') {
+      const px = playerPos ? playerPos.x : 0;
+      const pz = playerPos ? Math.max(-1.2, playerPos.z - 0.95) : 0.3;
+      target.set(px, 0, pz);
+      speed = 1.05;
+    } else if (chosen === 'play_toy') {
+      const toys = SAFT.PhysicsToys ? SAFT.PhysicsToys.getToys() : [];
+      if (toys.length > 0) {
+        const toy = toys[Math.floor(Math.random() * toys.length)];
+        target.set(toy.pos.x, toy.pos.y, toy.pos.z);
+        speed = 1.25;
+      } else {
+        target.set((Math.random() - 0.5) * 2.2, 0, -0.6);
+      }
+    } else {
+      const pState = SAFT.PetEntity.getState();
+      target.copy(pState.pos);
+    }
+
+    currentGoal = {
+      type: chosen,
+      target: target,
+      speed: speed,
+      arrived: false,
+      duration: duration
+    };
+    goalTimer = duration;
+  }
+
+  function commandAction(cmd, playerPos) {
+    const pState = SAFT.PetEntity.getState();
+    lastGoalType = cmd;
+    if (cmd === 'call') {
+      const px = playerPos ? playerPos.x : 0;
+      const pz = playerPos ? Math.max(-1.2, playerPos.z - 0.9) : 0.4;
+      currentGoal = { type: 'approach_player', target: new THREE.Vector3(px, 0, pz), speed: 1.45, arrived: false, duration: 4.5 };
+      SAFT.PetEntity.setEmotion('excited', 3.5);
+    } else if (cmd === 'dance') {
+      const isRare = Math.random() < 0.25;
+      currentGoal = { type: isRare ? 'rare_dance' : 'dance', target: pState.pos.clone(), speed: 0, arrived: true, duration: 5.0 };
+      SAFT.PetEntity.setAction(isRare ? 'rare_dance' : 'dance');
+      SAFT.PetEntity.setEmotion('excited', 5);
+      if (isRare && SAFT.Progression) SAFT.Progression.unlockAchievement('dancer');
+    } else if (cmd === 'sit') {
+      currentGoal = { type: 'sit', target: pState.pos.clone(), speed: 0, arrived: true, duration: 6.0 };
+      SAFT.PetEntity.setAction('sit');
+      SAFT.PetEntity.setEmotion('happy', 3);
+    } else if (cmd === 'sleep') {
+      currentGoal = { type: 'sleep', target: pState.pos.clone(), speed: 0, arrived: true, duration: 8.0 };
+      SAFT.PetEntity.setAction('sleep');
+      SAFT.PetEntity.setEmotion('sleepy', 8);
+    } else if (cmd === 'jump') {
+      SAFT.PetEntity.jump(4.0);
+      SAFT.PetEntity.setEmotion('happy', 2.5);
+    } else if (cmd === 'spin') {
+      currentGoal = { type: 'spin', target: pState.pos.clone(), speed: 0, arrived: true, duration: 3.0 };
+      SAFT.PetEntity.setAction('spin');
+      SAFT.PetEntity.setEmotion('excited', 3);
+    } else if (cmd === 'pc') {
+      const pcSeat = SAFT.MiniPC ? SAFT.MiniPC.getSeatPosition() : new THREE.Vector3(0.45, 0.76, -1.05);
+      currentGoal = { type: 'use_mini_pc', target: pcSeat, speed: 1.2, arrived: false, duration: 8.0 };
+    } else if (cmd === 'table') {
+      const desk = SAFT.MRSystem.getSurfaces().find(function (s) { return s.type === 'table'; });
+      const tPos = desk ? new THREE.Vector3(desk.x, desk.y, desk.z) : new THREE.Vector3(0.9, 0.76, -1.15);
+      currentGoal = { type: 'jump_table', target: tPos, speed: 1.25, arrived: false, duration: 5.5 };
+    }
+    goalTimer = currentGoal ? currentGoal.duration : 4;
+  }
+
+  function update(dt, playerPos) {
+    // Потребности плавно меняются
+    needs.energy = Math.max(0, Math.min(100, needs.energy - dt * 0.45));
+    needs.fun = Math.max(0, Math.min(100, needs.fun - dt * 0.55));
+    needs.social = Math.max(0, Math.min(100, needs.social - dt * 0.35));
+    needs.curiosity = Math.max(0, Math.min(100, needs.curiosity + dt * 0.25));
+
+    if (SAFT.PetEntity.isGrabbed() || mode === 'minigame') return;
+    if (!SAFT.SaveSystem.get().settings.autonomyEnabled && !currentGoal) return;
+
+    const pState = SAFT.PetEntity.getState();
+    const act = SAFT.PetEntity.getAction();
+    if (act === 'launch_portal' || act === 'stumble') return;
+
+    // Периодические живые реплики и привлечение внимания
+    chatterTimer -= dt;
+    if (chatterTimer <= 0) {
+      chatterTimer = 18 + Math.random() * 14;
+      const pools = [SAFT.CONST.DIALOGUES.comments, SAFT.CONST.DIALOGUES.questions, SAFT.CONST.DIALOGUES.attention];
+      const list = pools[Math.floor(Math.random() * pools.length)];
+      SAFT.AudioVoice.say(list[Math.floor(Math.random() * list.length)], 'curious');
+    }
+
+    if (!currentGoal) {
+      pickNextGoal(playerPos);
+    }
+
+    if (!currentGoal.arrived) {
+      const dx = currentGoal.target.x - pState.pos.x;
+      const dz = currentGoal.target.z - pState.pos.z;
+      const dist = Math.hypot(dx, dz);
+
+      // Если цель на столе выше питомца — совершаем прыжок на мебель!
+      if (currentGoal.target.y > pState.pos.y + 0.15 && dist < 0.85 && pState.onGround) {
+        SAFT.PetEntity.jump(4.4);
+        pState.vel.x = (dx / Math.max(0.1, dist)) * 1.6;
+        pState.vel.z = (dz / Math.max(0.1, dist)) * 1.6;
+        if (SAFT.Progression) SAFT.Progression.unlockAchievement('table_climber');
+      }
+
+      if (dist > 0.16) {
+        const vx = (dx / dist) * currentGoal.speed;
+        const vz = (dz / dist) * currentGoal.speed;
+        pState.pos.x += vx * dt;
+        pState.pos.z += vz * dt;
+        pState.targetRotY = Math.atan2(dx, dz);
+        SAFT.PetEntity.setAction(currentGoal.speed > 1.0 ? 'run' : 'walk');
+
+        // Иногда забавно спотыкается на бегу!
+        if (currentGoal.speed > 1.1 && Math.random() < dt * 0.04) {
+          SAFT.PetEntity.setAction('stumble');
+          SAFT.PetEntity.setEmotion('surprised', 1.8);
+          SAFT.AudioVoice.playSFX('bonk');
+        }
+
+        stepSoundTimer -= dt;
+        if (stepSoundTimer <= 0 && pState.onGround) {
+          stepSoundTimer = currentGoal.speed > 1.0 ? 0.24 : 0.38;
+          SAFT.AudioVoice.playSFX('step');
+        }
+      } else {
+        currentGoal.arrived = true;
+        onArriveAtGoal(currentGoal, playerPos);
+      }
+    } else {
+      goalTimer -= dt;
+      if (currentGoal.type === 'sleep') {
+        needs.energy = Math.min(100, needs.energy + dt * 8);
+      } else if (currentGoal.type === 'rest') {
+        needs.energy = Math.min(100, needs.energy + dt * 4);
+      } else if (currentGoal.type === 'use_mini_pc') {
+        needs.fun = Math.min(100, needs.fun + dt * 5);
+        if (Math.random() < dt * 4) SAFT.AudioVoice.playSFX('pc_key');
+      }
+      if (goalTimer <= 0) {
+        if (currentGoal.type === 'use_mini_pc' && SAFT.MiniPC) {
+          SAFT.MiniPC.setPetUsing(false);
+        }
+        currentGoal = null;
+      }
+    }
+  }
+
+  function onArriveAtGoal(goal, playerPos) {
+    const pState = SAFT.PetEntity.getState();
+    const lookAtPlayer = function () {
+      if (!playerPos) return;
+      pState.targetRotY = Math.atan2(playerPos.x - pState.pos.x, playerPos.z - pState.pos.z);
+    };
+
+    switch (goal.type) {
+      case 'sleep':
+        SAFT.PetEntity.setAction('sleep');
+        SAFT.PetEntity.setEmotion('sleepy', goal.duration);
+        break;
+      case 'sit':
+      case 'rest':
+        SAFT.PetEntity.setAction(goal.type);
+        SAFT.PetEntity.setEmotion('happy', 3);
+        lookAtPlayer();
+        break;
+      case 'dance':
+      case 'rare_dance':
+        SAFT.PetEntity.setAction(goal.type);
+        SAFT.PetEntity.setEmotion('excited', goal.duration);
+        needs.fun = Math.min(100, needs.fun + 20);
+        break;
+      case 'spin':
+        SAFT.PetEntity.setAction('spin');
+        SAFT.PetEntity.setEmotion('happy', 3);
+        break;
+      case 'peek_monitor':
+        SAFT.PetEntity.setAction('peek');
+        SAFT.PetEntity.setEmotion('curious', 4.5);
+        lookAtPlayer();
+        SAFT.AudioVoice.say('Ку-ку! Я выглядываю из-за монитора!', 'curious');
+        break;
+      case 'hide_behind_furniture':
+        SAFT.PetEntity.setAction('sit');
+        SAFT.PetEntity.setEmotion('shy', 4);
+        SAFT.AudioVoice.say('Тссс! Я спрятался за мебелью!', 'shy');
+        break;
+      case 'use_mini_pc':
+        SAFT.PetEntity.setAction('pc_type');
+        SAFT.PetEntity.setEmotion('curious', 6);
+        pState.targetRotY = Math.PI;
+        if (SAFT.MiniPC) SAFT.MiniPC.setPetUsing(true);
+        break;
+      case 'play_toy':
+        if (SAFT.PhysicsToys) SAFT.PhysicsToys.kickNearestToy(pState.pos);
+        SAFT.PetEntity.setEmotion('happy', 3);
+        needs.fun = Math.min(100, needs.fun + 18);
+        break;
+      case 'approach_player':
+      case 'attract_attention':
+        lookAtPlayer();
+        SAFT.PetEntity.jump(2.6);
+        SAFT.PetEntity.setEmotion('happy', 3.5);
+        needs.social = Math.min(100, needs.social + 22);
+        break;
+      case 'jump_table':
+        lookAtPlayer();
+        SAFT.PetEntity.setAction('sit');
+        SAFT.PetEntity.setEmotion('excited', 3);
+        if (SAFT.Progression) SAFT.Progression.unlockAchievement('table_climber');
+        break;
+      default:
+        SAFT.PetEntity.setAction('idle');
+        SAFT.PetEntity.setEmotion('curious', 2.5);
+        needs.curiosity = Math.max(20, needs.curiosity - 15);
+        break;
+    }
+  }
+
+  function boostNeed(key, amount) {
+    if (needs[key] !== undefined) {
+      needs[key] = Math.max(0, Math.min(100, needs[key] + amount));
+    }
+  }
+
+  return {
+    update,
+    setMode,
+    commandAction,
+    boostNeed,
+    getNeeds: function () { return needs; },
+    getCurrentGoalLabel: function () {
+      if (mode === 'minigame') return 'Играет в мини-игру';
+      if (!currentGoal) return 'Выбирает занятие...';
+      const labels = {
+        wander: 'Гуляет по комнате',
+        explore_corner: 'Исследует угол',
+        explore_door: 'Смотрит на дверь',
+        peek_monitor: 'Выглядывает из-за монитора',
+        hide_behind_furniture: 'Прячется за мебелью',
+        jump_table: 'Запрыгивает на стол',
+        favorite_spot: 'Идёт на любимое место',
+        use_mini_pc: 'Сидит за мини-компьютером',
+        approach_player: 'Бежит к тебе',
+        attract_attention: 'Привлекает внимание',
+        play_toy: 'Играет с игрушкой',
+        sleep: 'Спит (Zzz)',
+        sit: 'Сидит и отдыхает',
+        rest: 'Отдыхает',
+        dance: 'Танцует!',
+        rare_dance: 'РЕДКИЙ СУПЕР-ТАНЕЦ!',
+        spin: 'Кружится!'
+      };
+      return labels[currentGoal.type] || 'Исследует комнату';
+    }
+  };
+})();
+
+
+// ===== MODULE: src/systems/physicsToys.js =====
+// SAFT: CODE PET — Физический движок, игрушки, разрушаемые коробки/башни, пружина и взаимодействие с игроком
+window.SAFT = window.SAFT || {};
+
+SAFT.PhysicsToys = (function () {
+  let scene = null;
+  const toys = [];
+  const particles = [];
+  let springPad = null;
+  let virtualWall = null;
+  let basketHoop = null;
+  let footballGoal = null;
+
+  function init(threeScene) {
+    scene = threeScene;
+    createSpringPad(new THREE.Vector3(-0.35, 0, -1.25));
+    createVirtualWall(new THREE.Vector3(1.85, 0, -0.1));
+    spawnToy('ball', new THREE.Vector3(0.4, 0.25, -0.35));
+    spawnToy('cube', new THREE.Vector3(-0.5, 0.14, -0.35));
+    spawnToy('box', new THREE.Vector3(-0.85, 0.16, -0.8));
+  }
+
+  function createSpringPad(pos) {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.26, 0.04, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1E293B, metalness: 0.4, roughness: 0.5 })
+    );
+    base.position.y = 0.02;
+    const coil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.025, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xFF6B00, metalness: 0.5, roughness: 0.3 })
+    );
+    coil.rotation.x = Math.PI / 2;
+    coil.position.y = 0.06;
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.22, 0.035, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1E6BFF, roughness: 0.35 })
+    );
+    pad.position.y = 0.10;
+    group.add(base, coil, pad);
+    group.position.copy(pos);
+    scene.add(group);
+    springPad = { group: group, pad: pad, pos: pos.clone(), radius: 0.26, compress: 0 };
+  }
+
+  function createVirtualWall(pos) {
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.85, 1.1),
+      new THREE.MeshStandardMaterial({
+        color: 0x38BDF8,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.2
+      })
+    );
+    wall.position.set(pos.x, 0.425, pos.z);
+    scene.add(wall);
+    virtualWall = { mesh: wall, pos: pos.clone(), halfW: 0.08, halfD: 0.55, height: 0.85 };
+  }
+
+  function spawnToy(type, pos) {
+    const p = pos ? pos.clone() : new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.65, -0.6 + (Math.random() - 0.5) * 0.8);
+    let mesh = null;
+    let radius = 0.11;
+    let bounce = 0.72;
+    let breakable = false;
+
+    if (type === 'ball') {
+      mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xFF6B00, roughness: 0.4 })
+      );
+      radius = 0.11;
+      bounce = 0.84;
+    } else if (type === 'box') {
+      mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.24, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0xD97706, roughness: 0.75 })
+      );
+      radius = 0.13;
+      bounce = 0.35;
+      breakable = true;
+    } else if (type === 'cube') {
+      const palette = [0x1E6BFF, 0x22C55E, 0xEAB308, 0xEC4899, 0x38BDF8];
+      const col = palette[Math.floor(Math.random() * palette.length)];
+      mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.18, 0.18),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
+      );
+      radius = 0.095;
+      bounce = 0.42;
+    } else if (type === 'token') {
+      mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.1, 0),
+        new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.5, roughness: 0.25 })
+      );
+      radius = 0.1;
+      bounce = 0.65;
+    }
+
+    if (!mesh) return null;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.position.copy(p);
+    scene.add(mesh);
+
+    const toy = {
+      id: 'toy_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+      type: type,
+      mesh: mesh,
+      pos: p,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4),
+      radius: radius,
+      bounce: bounce,
+      breakable: breakable,
+      grabbed: false
+    };
+    toys.push(toy);
+    if (toys.length > 26) {
+      const oldest = toys.shift();
+      scene.remove(oldest.mesh);
+    }
+    return toy;
+  }
+
+  function spawnTower(centerPos) {
+    const c = centerPos || new THREE.Vector3(-0.3, 0, -0.75);
+    for (let i = 0; i < 4; i++) {
+      const t = spawnToy('cube', new THREE.Vector3(c.x, 0.1 + i * 0.19, c.z));
+      if (t) t.vel.set(0, 0, 0);
+    }
+    SAFT.AudioVoice.say('Ого, башня из кубиков! Можно достроить или смешно её сломать!', 'excited');
+  }
+
+  function spawnBreakParticles(pos, colorHex, count) {
+    const n = count || 12;
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex || 0xF59E0B });
+    const geo = new THREE.BoxGeometry(0.045, 0.045, 0.045);
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      scene.add(m);
+      particles.push({
+        mesh: m,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 3.2, 1.5 + Math.random() * 2.4, (Math.random() - 0.5) * 3.2),
+        life: 0.7 + Math.random() * 0.5
+      });
+    }
+  }
+
+  function smashToy(toy) {
+    const idx = toys.indexOf(toy);
+    if (idx === -1) return;
+    toys.splice(idx, 1);
+    scene.remove(toy.mesh);
+    spawnBreakParticles(toy.pos, toy.type === 'box' ? 0xD97706 : 0x38BDF8, 14);
+    SAFT.AudioVoice.playSFX('smash');
+    if (SAFT.Progression) {
+      SAFT.Progression.recordBoxBroken();
+    }
+  }
+
+  function kickNearestToy(fromPos) {
+    let best = null;
+    let bestD = 999;
+    for (let i = 0; i < toys.length; i++) {
+      const d = toys[i].pos.distanceTo(fromPos);
+      if (d < bestD) { bestD = d; best = toys[i]; }
+    }
+    if (best && bestD < 1.2) {
+      const dir = best.pos.clone().sub(fromPos);
+      dir.y = 0;
+      if (dir.lengthSq() < 0.001) dir.set(1, 0, 0);
+      dir.normalize();
+      best.vel.set(dir.x * 2.8, 1.8, dir.z * 2.8);
+      SAFT.AudioVoice.playSFX('bounce');
+      if (best.breakable) {
+        smashToy(best);
+      }
+      return best;
+    }
+    return null;
+  }
+
+  function setSportProps(mode) {
+    if (basketHoop) { scene.remove(basketHoop.group); basketHoop = null; }
+    if (footballGoal) { scene.remove(footballGoal.group); footballGoal = null; }
+
+    if (mode === 'basketball') {
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.45, 0.06), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      pole.position.set(0, 0.725, -0.18);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.04), new THREE.MeshStandardMaterial({ color: 0xE2E8F0 }));
+      board.position.set(0, 1.38, -0.14);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.018, 8, 20), new THREE.MeshStandardMaterial({ color: 0xFF6B00 }));
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(0, 1.24, 0.05);
+      g.add(pole, board, rim);
+      g.position.set(0, 0, -1.75);
+      scene.add(g);
+      basketHoop = { group: g, rimWorld: new THREE.Vector3(0, 1.24, -1.70), radius: 0.24 };
+    } else if (mode === 'football') {
+      const g = new THREE.Group();
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC });
+      const left = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.55, 0.05), postMat);
+      left.position.set(-0.52, 0.275, 0);
+      const right = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.55, 0.05), postMat);
+      right.position.set(0.52, 0.275, 0);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.09, 0.05, 0.05), postMat);
+      top.position.set(0, 0.55, 0);
+      const net = new THREE.Mesh(
+        new THREE.BoxGeometry(1.04, 0.52, 0.26),
+        new THREE.MeshBasicMaterial({ color: 0x38BDF8, wireframe: true, transparent: true, opacity: 0.5 })
+      );
+      net.position.set(0, 0.26, -0.14);
+      g.add(left, right, top, net);
+      g.position.set(0, 0, -1.85);
+      scene.add(g);
+      footballGoal = { group: g, center: new THREE.Vector3(0, 0.25, -1.85), halfW: 0.52, height: 0.55 };
+    }
+  }
+
+  function update(dt) {
+    const pState = SAFT.PetEntity.getState();
+
+    // Пружина-батут
+    if (springPad) {
+      if (springPad.compress > 0) {
+        springPad.compress = Math.max(0, springPad.compress - dt * 5);
+        springPad.pad.position.y = 0.10 - springPad.compress * 0.05;
+      }
+      const dPet = Math.hypot(pState.pos.x - springPad.pos.x, pState.pos.z - springPad.pos.z);
+      if (!SAFT.PetEntity.isGrabbed() && dPet < springPad.radius + 0.08 && pState.pos.y < 0.22 && pState.vel.y <= 0.2) {
+        SAFT.PetEntity.jump(5.4);
+        SAFT.PetEntity.setEmotion('excited', 3);
+        SAFT.AudioVoice.playSFX('spring');
+        springPad.compress = 1;
+        if (SAFT.Progression) SAFT.Progression.recordSpringBounce();
+      }
+    }
+
+    // Обновление игрушек и физики
+    for (let i = toys.length - 1; i >= 0; i--) {
+      const t = toys[i];
+      if (t.grabbed) continue;
+
+      t.vel.y -= 9.8 * dt;
+      t.pos.x += t.vel.x * dt;
+      t.pos.y += t.vel.y * dt;
+      t.pos.z += t.vel.z * dt;
+
+      // Катание (вращение мяча/кубика)
+      t.mesh.rotation.x += t.vel.z * dt * 2.5;
+      t.mesh.rotation.z -= t.vel.x * dt * 2.5;
+
+      // Поверхность (пол или стол)
+      const groundY = SAFT.MRSystem.getSurfaceHeightAt(t.pos.x, t.pos.z, t.pos.y) + t.radius;
+      if (t.pos.y < groundY) {
+        t.pos.y = groundY;
+        if (Math.abs(t.vel.y) > 1.0) {
+          t.vel.y = -t.vel.y * t.bounce;
+          SAFT.AudioVoice.playSFX('bounce');
+          if (t.breakable && Math.abs(t.vel.y) > 1.8) {
+            smashToy(t);
+            continue;
+          }
+        } else {
+          t.vel.y = 0;
+        }
+        t.vel.x *= Math.max(0, 1 - 2.2 * dt);
+        t.vel.z *= Math.max(0, 1 - 2.2 * dt);
+      }
+
+      // Коллизия с виртуальной стенкой
+      if (virtualWall) {
+        if (Math.abs(t.pos.x - virtualWall.pos.x) < virtualWall.halfW + t.radius &&
+            Math.abs(t.pos.z - virtualWall.pos.z) < virtualWall.halfD + t.radius &&
+            t.pos.y < virtualWall.height + t.radius) {
+          t.vel.x = -t.vel.x * 0.85;
+          t.pos.x += t.pos.x < virtualWall.pos.x ? -0.05 : 0.05;
+          SAFT.AudioVoice.playSFX('bounce');
+          if (t.breakable && Math.abs(t.vel.x) > 1.4) {
+            smashToy(t);
+            continue;
+          }
+        }
+      }
+
+      // Пружина для игрушек
+      if (springPad) {
+        const dSpring = Math.hypot(t.pos.x - springPad.pos.x, t.pos.z - springPad.pos.z);
+        if (dSpring < springPad.radius + t.radius && t.pos.y < 0.24 && t.vel.y <= 0.1) {
+          t.vel.y = 5.2;
+          springPad.compress = 1;
+          SAFT.AudioVoice.playSFX('spring');
+          if (SAFT.Progression) SAFT.Progression.recordSpringBounce();
+        }
+      }
+
+      // Границы комнаты и мебель
+      const hitWall = SAFT.MRSystem.resolveObstacleCollision(t.pos, t.radius);
+      if (hitWall) {
+        t.vel.x *= -0.65;
+        t.vel.z *= -0.65;
+      }
+
+      // Столкновение игрушки с питомцем SAFT CODE (отскок от мяча, толкание кубиков, смешная реакция)
+      const petCenter = new THREE.Vector3(pState.pos.x, pState.pos.y + 0.16, pState.pos.z);
+      const distPet = t.pos.distanceTo(petCenter);
+      if (distPet < t.radius + pState.radius) {
+        const push = t.pos.clone().sub(petCenter).normalize();
+        const speed = t.vel.length();
+        if (speed > 2.2) {
+          if (t.breakable) {
+            smashToy(t);
+            SAFT.PetEntity.setEmotion('excited', 2.5);
+            continue;
+          }
+          // Смешная реакция питомца на прилетевший мяч!
+          pState.vel.x -= push.x * 1.4;
+          pState.vel.z -= push.z * 1.4;
+          SAFT.PetEntity.setEmotion('surprised', 2.2);
+          SAFT.AudioVoice.playSFX('bonk');
+          SAFT.AudioVoice.say(
+            SAFT.CONST.DIALOGUES.collision[Math.floor(Math.random() * SAFT.CONST.DIALOGUES.collision.length)],
+            'surprised'
+          );
+        }
+        t.vel.x += push.x * 2.0;
+        t.vel.z += push.z * 2.0;
+        t.vel.y = Math.max(t.vel.y, 0.9);
+      }
+
+      // Столкновение игрушек между собой (разрушение башен!)
+      for (let j = i - 1; j >= 0; j--) {
+        const other = toys[j];
+        if (other.grabbed) continue;
+        const d = t.pos.distanceTo(other.pos);
+        const minD = t.radius + other.radius;
+        if (d < minD && d > 0.0001) {
+          const n = t.pos.clone().sub(other.pos).divideScalar(d);
+          const overlap = (minD - d) * 0.5;
+          t.pos.addScaledVector(n, overlap);
+          other.pos.addScaledVector(n, -overlap);
+          const rel = t.vel.clone().sub(other.vel);
+          const sepVel = rel.dot(n);
+          if (sepVel < 0) {
+            const imp = -sepVel * 0.7;
+            t.vel.addScaledVector(n, imp);
+            other.vel.addScaledVector(n, -imp);
+          }
+        }
+      }
+
+      t.mesh.position.copy(t.pos);
+    }
+
+    // Обновление пиксельных осколков
+    for (let k = particles.length - 1; k >= 0; k--) {
+      const pt = particles[k];
+      pt.life -= dt;
+      pt.vel.y -= 9.8 * dt;
+      pt.mesh.position.addScaledVector(pt.vel, dt);
+      pt.mesh.rotation.x += dt * 6;
+      pt.mesh.rotation.y += dt * 5;
+      pt.mesh.scale.setScalar(Math.max(0.01, pt.life));
+      if (pt.life <= 0) {
+        scene.remove(pt.mesh);
+        particles.splice(k, 1);
+      }
+    }
+  }
+
+  function clearToys() {
+    while (toys.length > 0) {
+      const t = toys.pop();
+      scene.remove(t.mesh);
+    }
+  }
+
+  return {
+    init,
+    update,
+    spawnToy,
+    spawnTower,
+    smashToy,
+    kickNearestToy,
+    setSportProps,
+    clearToys,
+    spawnBreakParticles,
+    getToys: function () { return toys; },
+    getBasketHoop: function () { return basketHoop; },
+    getFootballGoal: function () { return footballGoal; }
+  };
+})();
+
+
+// ===== MODULE: src/systems/miniPC.js =====
+// SAFT: CODE PET — Компьютерный мир SAFT (3D мини-ПК, SAFT OS, окна, клавиатура, ошибки, обои, уведомления, фейк-обновления, микро-игры)
+window.SAFT = window.SAFT || {};
+
+SAFT.MiniPC = (function () {
+  let group = null;
+  let screenCanvas = null;
+  let screenCtx = null;
+  let screenTex = null;
+  let keys = [];
+
+  const seatPos = new THREE.Vector3(0.45, 0.76, -0.96);
+  let petUsing = false;
+  let screenMode = 'desktop'; // boot | desktop | error | update | minigame_catch | minigame_dodge
+  let modeTimer = 0;
+  let updatePercent = 0;
+  let notificationText = 'SAFT OS v2.6: Добро пожаловать!';
+  let notifTimer = 5;
+  let miniGameScore = 0;
+  let miniGamePlayerX = 128;
+  let miniGameTargetX = 100;
+  let miniGameTargetY = 20;
+
+  const WALLPAPERS = [
+    { name: 'SAFT Синий', bg1: '#071B4A', bg2: '#0946B4', grid: '#1E6BFF' },
+    { name: 'Кибер-Оранж', bg1: '#1A0B05', bg2: '#7C2D12', grid: '#FF6B00' },
+    { name: 'Ночной Космос', bg1: '#050614', bg2: '#1E1B4B', grid: '#818CF8' },
+    { name: 'Матрица Пикселей', bg1: '#03140A', bg2: '#064E3B', grid: '#10B981' }
+  ];
+
+  function create(scene) {
+    group = new THREE.Group();
+    group.name = 'SAFT_MINI_PC';
+    // Располагаем мини-компьютер SAFT на левой стороне рабочего стола
+    group.position.set(0.45, 0.76, -1.26);
+
+    const caseMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.4, metalness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x1E6BFF, roughness: 0.35 });
+
+    // Мини-монитор
+    const monFrame = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.25, 0.04), caseMat);
+    monFrame.position.set(0, 0.16, 0);
+    monFrame.castShadow = true;
+    group.add(monFrame);
+
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.09), accentMat);
+    stand.position.set(0, 0.02, 0);
+    group.add(stand);
+
+    // CanvasTexture для SAFT OS (пиксельная графика)
+    screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 256;
+    screenCanvas.height = 170;
+    screenCtx = screenCanvas.getContext('2d');
+    screenTex = new THREE.CanvasTexture(screenCanvas);
+    screenTex.magFilter = THREE.NearestFilter;
+    screenTex.minFilter = THREE.NearestFilter;
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.21),
+      new THREE.MeshBasicMaterial({ map: screenTex })
+    );
+    screenMesh.position.set(0, 0.16, 0.022);
+    group.add(screenMesh);
+
+    // Виртуальная мини-клавиатура перед монитором
+    const kbBase = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.018, 0.11), caseMat);
+    kbBase.position.set(0, 0.009, 0.12);
+    group.add(kbBase);
+
+    keys = [];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 8; c++) {
+        const keyMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.028, 0.012, 0.024),
+          new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.5 })
+        );
+        keyMesh.position.set(-0.115 + c * 0.033, 0.022, 0.09 + r * 0.03);
+        group.add(keyMesh);
+        keys.push(keyMesh);
+      }
+    }
+
+    scene.add(group);
+    triggerAction('boot');
+    return group;
+  }
+
+  function triggerAction(action) {
+    modeTimer = 0;
+    if (action === 'boot') {
+      screenMode = 'boot';
+      SAFT.AudioVoice.playSFX('pc_boot');
+    } else if (action === 'desktop') {
+      screenMode = 'desktop';
+      pushNotification('Открыто пиксельное окно SAFT Notes');
+    } else if (action === 'error') {
+      screenMode = 'error';
+      SAFT.AudioVoice.playSFX('pc_error');
+      SAFT.AudioVoice.say('Ой! На мини-ПК смешная ошибка: ERR_TOO_CUTE_PIXELS!', 'surprised');
+      if (SAFT.Progression) SAFT.Progression.recordPCError();
+    } else if (action === 'update') {
+      screenMode = 'update';
+      updatePercent = 12;
+      SAFT.AudioVoice.say('Запускаю фальшивое обновление SAFT OS! Сейчас будет 105%!', 'happy');
+      if (SAFT.Progression) SAFT.Progression.recordPCError();
+    } else if (action === 'wallpaper') {
+      const save = SAFT.SaveSystem.get();
+      save.pcWallpaper = ((save.pcWallpaper || 0) + 1) % WALLPAPERS.length;
+      SAFT.SaveSystem.save();
+      screenMode = 'desktop';
+      pushNotification('Обои: ' + WALLPAPERS[save.pcWallpaper].name);
+      SAFT.AudioVoice.playSFX('ui');
+    } else if (action === 'minigame') {
+      screenMode = (screenMode === 'minigame_catch') ? 'minigame_dodge' : 'minigame_catch';
+      miniGameScore = 0;
+      miniGamePlayerX = 128;
+      miniGameTargetX = 40 + Math.random() * 176;
+      miniGameTargetY = 20;
+      SAFT.AudioVoice.playSFX('pc_boot');
+      SAFT.AudioVoice.say('Смотри! Я запустил собственную пиксельную игру на мини-ПК!', 'excited');
+    } else if (action === 'notify') {
+      const msgs = [
+        'Новое сообщение от Коробки #4: Не ломай меня!',
+        'Напоминание: Погладить SAFT CODE!',
+        'Прогноз: 100% вероятность весёлых прыжков!',
+        'Батарея пикселей заряжена на 999%!'
+      ];
+      pushNotification(msgs[Math.floor(Math.random() * msgs.length)]);
+      SAFT.AudioVoice.playSFX('ui');
+    }
+    renderScreen();
+  }
+
+  function pushNotification(text) {
+    notificationText = text;
+    notifTimer = 5.5;
+  }
+
+  function setPetUsing(v) {
+    petUsing = v;
+    if (v) {
+      if (SAFT.Progression) SAFT.Progression.collectItem('mini_keycap');
+      const r = Math.random();
+      if (r < 0.35) triggerAction('minigame');
+      else if (r < 0.6) triggerAction('update');
+      else if (r < 0.8) triggerAction('error');
+      else triggerAction('notify');
+    }
+  }
+
+  function renderScreen() {
+    if (!screenCtx) return;
+    const ctx = screenCtx;
+    const wpIdx = (SAFT.SaveSystem.get().pcWallpaper || 0) % WALLPAPERS.length;
+    const wp = WALLPAPERS[wpIdx];
+
+    if (screenMode === 'boot') {
+      ctx.fillStyle = '#05070E';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#1E6BFF';
+      ctx.fillRect(98, 42, 60, 44);
+      ctx.fillStyle = '#05070E';
+      ctx.fillRect(114, 54, 8, 16);
+      ctx.fillRect(134, 54, 8, 16);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('SAFT OS BOOT...', 66, 114);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(48, 128, 160, 12);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(48, 128, Math.min(160, Math.floor((modeTimer / 3.0) * 160)), 12);
+    } else if (screenMode === 'error') {
+      ctx.fillStyle = '#0946B4';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText(':(', 18, 42);
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('SAFT_PET_BSOD_ERROR', 18, 68);
+      ctx.font = '10px monospace';
+      ctx.fillText('Питомец нажал на пробел', 18, 92);
+      ctx.fillText('сразу четырьмя ножками!', 18, 108);
+      ctx.fillStyle = '#93C5FD';
+      ctx.fillText('Перезагрузка через: ' + Math.max(0, Math.ceil(6 - modeTimer)) + 'с', 18, 142);
+    } else if (screenMode === 'update') {
+      ctx.fillStyle = '#0B1120';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText('ОБНОВЛЕНИЕ SAFT OS', 46, 48);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(Math.floor(updatePercent) + '%', 102, 92);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(36, 108, 184, 14);
+      ctx.fillStyle = updatePercent > 100 ? '#FF6B00' : '#1E6BFF';
+      ctx.fillRect(36, 108, Math.min(184, Math.floor((updatePercent / 100) * 184)), 14);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '10px monospace';
+      ctx.fillText(updatePercent > 100 ? 'Ой, скачали лишние пиксели!' : 'Загрузка новых танцев...', 46, 144);
+    } else if (screenMode === 'minigame_catch' || screenMode === 'minigame_dodge') {
+      ctx.fillStyle = '#050814';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText((screenMode === 'minigame_catch' ? 'PIXEL CATCH' : 'BYTE DODGE') + ' | Очки: ' + miniGameScore, 10, 18);
+      // Падающий пиксель
+      ctx.fillStyle = screenMode === 'minigame_catch' ? '#FACC15' : '#EF4444';
+      ctx.fillRect(miniGameTargetX - 8, miniGameTargetY - 8, 16, 16);
+      // Мини-SAFT игрок внизу экрана
+      ctx.fillStyle = '#1E6BFF';
+      ctx.fillRect(miniGamePlayerX - 16, 138, 32, 18);
+      ctx.fillStyle = '#050505';
+      ctx.fillRect(miniGamePlayerX - 8, 143, 4, 8);
+      ctx.fillRect(miniGamePlayerX + 4, 143, 4, 8);
+    } else {
+      // Пиксельный рабочий стол + окна + обои + уведомления
+      const grad = ctx.createLinearGradient(0, 0, 256, 170);
+      grad.addColorStop(0, wp.bg1);
+      grad.addColorStop(1, wp.bg2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 170);
+
+      // Пиксельная сетка обоев
+      ctx.strokeStyle = wp.grid;
+      ctx.globalAlpha = 0.22;
+      for (let x = 0; x < 256; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 170); ctx.stroke(); }
+      for (let y = 0; y < 170; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+
+      // Пиксельное окно
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(20, 22, 166, 98);
+      ctx.fillStyle = wp.grid;
+      ctx.fillRect(20, 22, 166, 16);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText('SAFT_PET.EXE', 26, 33);
+      ctx.fillStyle = '#93C5FD';
+      ctx.fillText('> Mood: ' + SAFT.PetEntity.getEmotion(), 28, 56);
+      ctx.fillText('> LVL: ' + SAFT.SaveSystem.get().level, 28, 74);
+      ctx.fillText('> Toys: ' + SAFT.PhysicsToys.getToys().length, 28, 92);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillText('> Status: HAPPY', 28, 110);
+
+      // Уведомление
+      if (notifTimer > 0) {
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(14, 128, 228, 22);
+        ctx.strokeStyle = '#38BDF8';
+        ctx.strokeRect(14, 128, 228, 22);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '9px monospace';
+        ctx.fillText(notificationText.slice(0, 34), 20, 142);
+      }
+
+      // Панель задач
+      ctx.fillStyle = '#05070E';
+      ctx.fillRect(0, 154, 256, 16);
+      ctx.fillStyle = '#1E6BFF';
+      ctx.fillRect(4, 156, 42, 12);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText('SAFT', 12, 165);
+    }
+    screenTex.needsUpdate = true;
+  }
+
+  function update(dt) {
+    modeTimer += dt;
+    if (notifTimer > 0) notifTimer -= dt;
+
+    if (screenMode === 'boot' && modeTimer > 3.2) {
+      screenMode = 'desktop';
+    } else if (screenMode === 'error' && modeTimer > 6.0) {
+      screenMode = 'desktop';
+    } else if (screenMode === 'update') {
+      updatePercent += dt * 16;
+      if (updatePercent > 112) {
+        screenMode = 'desktop';
+        pushNotification('Обновление завершено на 112%!');
+      }
+    } else if (screenMode === 'minigame_catch' || screenMode === 'minigame_dodge') {
+      miniGameTargetY += dt * 78;
+      // SAFT сам играет на своём мини-ПК!
+      const desiredX = (screenMode === 'minigame_catch') ? miniGameTargetX : (miniGameTargetX > 128 ? 55 : 200);
+      miniGamePlayerX += (desiredX - miniGamePlayerX) * Math.min(1, dt * 6);
+      if (miniGameTargetY > 142) {
+        const hit = Math.abs(miniGamePlayerX - miniGameTargetX) < 26;
+        if ((screenMode === 'minigame_catch' && hit) || (screenMode === 'minigame_dodge' && !hit)) {
+          miniGameScore++;
+        }
+        miniGameTargetY = 22;
+        miniGameTargetX = 30 + Math.random() * 196;
+      }
+    }
+
+    // Анимация нажатия клавиш виртуальной клавиатуры, когда SAFT за ПК
+    if (petUsing && keys.length > 0) {
+      const kIdx = Math.floor(Math.random() * keys.length);
+      keys.forEach(function (k, i) {
+        k.position.y = (i === kIdx) ? 0.017 : 0.022;
+        k.material.color.setHex(i === kIdx ? 0x38BDF8 : 0x1E293B);
+      });
+    }
+
+    if (Math.floor(modeTimer * 10) !== Math.floor((modeTimer - dt) * 10)) {
+      renderScreen();
+    }
+  }
+
+  return {
+    create,
+    update,
+    triggerAction,
+    setPetUsing,
+    pushNotification,
+    getSeatPosition: function () { return seatPos.clone(); },
+    getMode: function () { return screenMode; }
+  };
+})();
+
+
+// ===== MODULE: src/systems/miniGames.js =====
+// SAFT: CODE PET — 10 полноценных мини-игр + секретная мини-игра «Портал Глитчей»
+window.SAFT = window.SAFT || {};
+
+SAFT.MiniGames = (function () {
+  const CATALOG = [
+    {
+      id: 'tag',
+      name: 'Догонялки',
+      icon: '🏃',
+      rules: 'SAFT CODE носится по комнате! Коснись (кликни) питомца 5 раз за 25 секунд.',
+      controls: 'Клик / касание по SAFT CODE',
+      targetScore: 5,
+      timeLimit: 25
+    },
+    {
+      id: 'hide',
+      name: 'Прятки',
+      icon: '🙈',
+      rules: 'SAFT прячется за мебелью или за монитором. Найди его и кликни 3 раза!',
+      controls: 'Осматривай комнату (ПКМ/перетаскивание) и кликни по SAFT',
+      targetScore: 3,
+      timeLimit: 35
+    },
+    {
+      id: 'fetch',
+      name: 'Апорт',
+      icon: '🎾',
+      rules: 'Кидай мяч в комнату — SAFT CODE будет приносить его обратно! Сделай 4 приноса.',
+      controls: 'Кнопка «Бросить мяч» в панели игры или клик по полу',
+      targetScore: 4,
+      timeLimit: 35
+    },
+    {
+      id: 'basketball',
+      name: 'Баскетбол',
+      icon: '🏀',
+      rules: 'Забрось мяч в виртуальное кольцо SAFT 3 раза за 30 секунд!',
+      controls: 'Кнопка «Бросок в кольцо» (лови момент по шкале точности)',
+      targetScore: 3,
+      timeLimit: 30
+    },
+    {
+      id: 'football',
+      name: 'Настольный футбол',
+      icon: '⚽',
+      rules: 'SAFT стоит на воротах! Забей 3 гола мимо вратаря за 30 секунд.',
+      controls: 'Кнопки «Удар влево / центр / вправо»',
+      targetScore: 3,
+      timeLimit: 30
+    },
+    {
+      id: 'tower',
+      name: 'Строительство башен',
+      icon: '🧱',
+      rules: 'Построй башню из 5 кубиков! Нажимай «Сбросить блок», когда он над центром.',
+      controls: 'Кнопка «Сбросить блок» или клавиша Пробел',
+      targetScore: 5,
+      timeLimit: 30
+    },
+    {
+      id: 'race',
+      name: 'Гонки',
+      icon: '🏁',
+      rules: 'Проведи SAFT CODE через 6 светящихся чекпоинтов по комнате за 25 секунд!',
+      controls: 'Кликай по зелёному кольцу-чекпоинту или жми «К чекпоинту!»',
+      targetScore: 6,
+      timeLimit: 25
+    },
+    {
+      id: 'obstacles',
+      name: 'Полоса препятствий',
+      icon: '🚧',
+      rules: 'Перепрыгивай движущиеся виртуальные барьеры! Перепрыгни 6 барьеров.',
+      controls: 'Кнопка «Прыжок!» или клавиша Пробел',
+      targetScore: 6,
+      timeLimit: 28
+    },
+    {
+      id: 'hunt',
+      name: 'Поиск предметов',
+      icon: '🔍',
+      rules: 'В комнате спрятаны 5 золотых пиксельных токенов (на полу, столе и в углах). Найди все!',
+      controls: 'Кликай по золотым кристаллам в комнате',
+      targetScore: 5,
+      timeLimit: 35
+    },
+    {
+      id: 'dance',
+      name: 'Танцевальные соревнования',
+      icon: '💃',
+      rules: 'Повторяй танцевальные стрелки вместе с SAFT CODE! Набери 6 точных движений.',
+      controls: 'Нажимай показанную стрелку ⬅️ ⬆️ ➡️ ⬇️',
+      targetScore: 6,
+      timeLimit: 25
+    },
+    {
+      id: 'secret_glitch',
+      name: 'СЕКРЕТ: Портал Глитчей',
+      icon: '👾',
+      secret: true,
+      rules: 'Из виртуального портала вылетают глитч-кубы! Лопай их кликом — 8 штук за 25 сек!',
+      controls: 'Кликай по красным глитч-кубам в воздухе',
+      targetScore: 8,
+      timeLimit: 25
+    }
+  ];
+
+  let scene = null;
+  let active = null; // { def, score, timeLeft, phase, objects, extra, result }
+  let onStateChange = null;
+  let propGroup = null;
+
+  function init(threeScene, stateCallback) {
+    scene = threeScene;
+    onStateChange = stateCallback;
+    propGroup = new THREE.Group();
+    propGroup.name = 'MiniGameProps';
+    scene.add(propGroup);
+  }
+
+  function clearProps() {
+    while (propGroup.children.length > 0) {
+      propGroup.remove(propGroup.children[0]);
+    }
+    SAFT.PhysicsToys.setSportProps(null);
+  }
+
+  function start(gameId) {
+    const def = CATALOG.find(function (g) { return g.id === gameId; });
+    if (!def) return;
+    stop(true);
+
+    SAFT.PetAI.setMode('minigame');
+    SAFT.AudioVoice.playSFX('pc_boot');
+
+    active = {
+      def: def,
+      score: 0,
+      timeLeft: def.timeLimit,
+      phase: 'playing', // playing | finished
+      objects: [],
+      extra: {},
+      won: false
+    };
+
+    const pState = SAFT.PetEntity.getState();
+
+    if (gameId === 'tag') {
+      pState.pos.set(0, 0, -0.8);
+      pickTagTarget();
+      SAFT.AudioVoice.say('Догоняй меня, если сможешь! Хи-хи!', 'excited');
+    } else if (gameId === 'hide') {
+      movePetToHideSpot();
+      SAFT.AudioVoice.say('Я спрятался! Попробуй найти меня в комнате!', 'shy');
+    } else if (gameId === 'fetch') {
+      pState.pos.set(0, 0, -0.6);
+      active.extra.stage = 'wait_throw';
+      SAFT.AudioVoice.say('Кидай мячик! Я самый быстрый приноситель!', 'happy');
+    } else if (gameId === 'basketball') {
+      SAFT.PhysicsToys.setSportProps('basketball');
+      pState.pos.set(-0.7, 0, -1.1);
+      active.extra.meter = 0;
+      active.extra.dir = 1;
+      SAFT.AudioVoice.say('Баскетбол! Лови зелёную зону и бросай в кольцо!', 'excited');
+    } else if (gameId === 'football') {
+      SAFT.PhysicsToys.setSportProps('football');
+      pState.pos.set(0, 0, -1.55);
+      active.extra.keeperDir = 1;
+      SAFT.AudioVoice.say('Я встал на ворота! Попробуй забить гол!', 'angry');
+    } else if (gameId === 'tower') {
+      pState.pos.set(0.8, 0, -0.5);
+      active.extra.swingX = 0;
+      active.extra.dir = 1;
+      active.extra.stackCount = 0;
+      const moving = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.16, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x38BDF8, roughness: 0.4 })
+      );
+      moving.position.set(0, 0.65, -0.9);
+      propGroup.add(moving);
+      active.extra.movingBlock = moving;
+      SAFT.AudioVoice.say('Строим супер-башню! Бросай кубик точно по центру!', 'curious');
+    } else if (gameId === 'race') {
+      pState.pos.set(0, 0, 0.4);
+      spawnRaceCheckpoint();
+      SAFT.AudioVoice.say('На старт, внимание, пиксельный марш!', 'excited');
+    } else if (gameId === 'obstacles') {
+      pState.pos.set(0, 0, -0.7);
+      pState.targetRotY = 0;
+      active.extra.spawnTimer = 0.6;
+      active.extra.barriers = [];
+      SAFT.AudioVoice.say('Прыгай через барьеры! Жми Пробел или «Прыжок»!', 'excited');
+    } else if (gameId === 'hunt') {
+      spawnHuntTokens();
+      SAFT.AudioVoice.say('Ищи золотые пиксельные кристаллы по всей комнате!', 'curious');
+    } else if (gameId === 'dance') {
+      pState.pos.set(0, 0, -0.75);
+      pState.targetRotY = 0;
+      pickNextDanceArrow();
+      SAFT.AudioVoice.say('Танцевальный баттл! Повторяй движения за мной!', 'excited');
+    } else if (gameId === 'secret_glitch') {
+      pState.pos.set(-0.9, 0, -0.8);
+      active.extra.spawnTimer = 0.2;
+      active.extra.glitches = [];
+      const portal = new THREE.Mesh(
+        new THREE.TorusGeometry(0.45, 0.05, 10, 24),
+        new THREE.MeshBasicMaterial({ color: 0xEF4444 })
+      );
+      portal.position.set(0, 1.0, -1.7);
+      propGroup.add(portal);
+      active.extra.portal = portal;
+      SAFT.AudioVoice.say('СЕКРЕТНАЯ ИГРА! Лопай глитч-кубы из портала!', 'surprised');
+    }
+
+    notifyUI();
+  }
+
+  function pickTagTarget() {
+    active.extra.target = new THREE.Vector3((Math.random() - 0.5) * 3.4, 0, -1.7 + Math.random() * 2.5);
+  }
+
+  function movePetToHideSpot() {
+    const spots = [
+      { x: 1.52, y: 0.76, z: -1.35 }, // За монитором
+      { x: 0.9, y: 0, z: -1.68 },     // За рабочим столом
+      { x: -1.65, y: 0, z: -0.55 },   // За журнальным столиком
+      { x: -1.45, y: 0, z: -1.95 }    // За стеллажом
+    ];
+    const sp = spots[Math.floor(Math.random() * spots.length)];
+    const pState = SAFT.PetEntity.getState();
+    pState.pos.set(sp.x, sp.y, sp.z);
+    pState.vel.set(0, 0, 0);
+    SAFT.PetEntity.setAction('peek');
+    SAFT.PetEntity.setEmotion('shy', 10);
+  }
+
+  function spawnRaceCheckpoint() {
+    clearProps();
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.04, 8, 22),
+      new THREE.MeshBasicMaterial({ color: 0x22C55E })
+    );
+    const pos = new THREE.Vector3((Math.random() - 0.5) * 3.0, 0.28, -1.6 + Math.random() * 2.2);
+    ring.position.copy(pos);
+    ring.userData = { miniGameTarget: 'race_checkpoint' };
+    propGroup.add(ring);
+    active.extra.ring = ring;
+    active.extra.ringPos = pos;
+  }
+
+  function spawnHuntTokens() {
+    clearProps();
+    const locs = [
+      new THREE.Vector3(1.15, 0.88, -1.05),   // На столе
+      new THREE.Vector3(-1.15, 0.56, -0.55),  // На столике
+      new THREE.Vector3(-1.95, 0.22, 0.9),    // У двери
+      new THREE.Vector3(1.85, 0.22, -1.8),    // В дальнем углу
+      new THREE.Vector3(-0.2, 0.22, -1.55)    // За пружиной
+    ];
+    active.extra.tokens = [];
+    locs.forEach(function (loc, idx) {
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.11, 0),
+        new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xCA8A04, emissiveIntensity: 0.45, metalness: 0.5, roughness: 0.2 })
+      );
+      mesh.position.copy(loc);
+      mesh.userData = { miniGameTarget: 'hunt_token', tokenIndex: idx };
+      propGroup.add(mesh);
+      active.extra.tokens.push(mesh);
+    });
+  }
+
+  function pickNextDanceArrow() {
+    const dirs = ['left', 'up', 'right', 'down'];
+    active.extra.expectedDir = dirs[Math.floor(Math.random() * dirs.length)];
+    SAFT.PetEntity.setAction('dance');
+  }
+
+  function addScore(points) {
+    if (!active || active.phase !== 'playing') return;
+    active.score += points || 1;
+    SAFT.AudioVoice.playSFX('win');
+    SAFT.PetEntity.setEmotion('excited', 2);
+    if (active.score >= active.def.targetScore) {
+      finish(true);
+    } else {
+      notifyUI();
+    }
+  }
+
+  function finish(won) {
+    if (!active) return;
+    active.phase = 'finished';
+    active.won = won;
+    clearProps();
+    SAFT.PetAI.setMode('autonomous');
+    SAFT.Progression.recordMiniGameComplete(active.def.id, active.score, won);
+    if (won) {
+      SAFT.PetEntity.setAction('rare_dance');
+      SAFT.PetEntity.setEmotion('excited', 5);
+      SAFT.AudioVoice.say('ПОБЕДА в «' + active.def.name + '»! Мы супер-команда!', 'excited');
+    } else {
+      SAFT.PetEntity.setEmotion('happy', 3);
+      SAFT.AudioVoice.say('Время вышло! Но было весело, сыграем ещё раз?', 'happy');
+    }
+    notifyUI();
+  }
+
+  function stop(silent) {
+    clearProps();
+    active = null;
+    SAFT.PetAI.setMode('autonomous');
+    if (!silent) notifyUI();
+  }
+
+  // Обработка клика/касания по 3D-объектам во время мини-игры
+  function handleObjectHit(obj, worldPoint) {
+    if (!active || active.phase !== 'playing') return false;
+    const id = active.def.id;
+
+    if (id === 'tag' && obj === 'pet') {
+      SAFT.PetEntity.jump(3.2);
+      pickTagTarget();
+      addScore(1);
+      return true;
+    }
+    if (id === 'hide' && obj === 'pet') {
+      SAFT.PetEntity.jump(3.4);
+      addScore(1);
+      if (active && active.phase === 'playing') movePetToHideSpot();
+      return true;
+    }
+    if (id === 'fetch' && obj === 'floor' && worldPoint) {
+      throwFetchBall(worldPoint);
+      return true;
+    }
+    if (id === 'race' && obj === 'race_checkpoint') {
+      dashToCheckpoint();
+      return true;
+    }
+    if (id === 'hunt' && obj && obj.userData && obj.userData.miniGameTarget === 'hunt_token') {
+      SAFT.PhysicsToys.spawnBreakParticles(obj.position.clone(), 0xFACC15, 10);
+      propGroup.remove(obj);
+      const idx = active.extra.tokens.indexOf(obj);
+      if (idx !== -1) active.extra.tokens.splice(idx, 1);
+      addScore(1);
+      return true;
+    }
+    if (id === 'secret_glitch' && obj && obj.userData && obj.userData.miniGameTarget === 'glitch_cube') {
+      SAFT.PhysicsToys.spawnBreakParticles(obj.position.clone(), 0xEF4444, 12);
+      SAFT.AudioVoice.playSFX('smash');
+      propGroup.remove(obj);
+      const gIdx = active.extra.glitches.findIndex(function (g) { return g.mesh === obj; });
+      if (gIdx !== -1) active.extra.glitches.splice(gIdx, 1);
+      addScore(1);
+      return true;
+    }
+    return false;
+  }
+
+  function throwFetchBall(targetPt) {
+    if (!active || active.def.id !== 'fetch' || active.extra.stage !== 'wait_throw') return;
+    const dest = targetPt || new THREE.Vector3((Math.random() - 0.5) * 2.6, 0.12, -1.6 + Math.random() * 1.4);
+    const ball = SAFT.PhysicsToys.spawnToy('ball', new THREE.Vector3(0, 0.9, 0.6));
+    if (ball) {
+      ball.vel.set((dest.x) * 1.4, 2.2, (dest.z - 0.6) * 1.4);
+      active.extra.ball = ball;
+      active.extra.stage = 'chasing';
+      SAFT.AudioVoice.playSFX('jump');
+    }
+  }
+
+  function dashToCheckpoint() {
+    if (!active || active.def.id !== 'race' || !active.extra.ringPos) return;
+    const pState = SAFT.PetEntity.getState();
+    pState.pos.x = active.extra.ringPos.x;
+    pState.pos.z = active.extra.ringPos.z;
+    SAFT.PetEntity.jump(2.8);
+    addScore(1);
+    if (active && active.phase === 'playing') spawnRaceCheckpoint();
+  }
+
+  // Действия кнопок управления мини-игр (гарантированно работают и на ПК, и в VR/Quest!)
+  function triggerControl(action) {
+    if (!active || active.phase !== 'playing') return;
+    const id = active.def.id;
+
+    if (id === 'fetch' && action === 'throw') {
+      throwFetchBall();
+    } else if (id === 'basketball' && action === 'shoot') {
+      const acc = Math.abs(active.extra.meter || 0);
+      const ball = SAFT.PhysicsToys.spawnToy('ball', new THREE.Vector3(0, 0.9, 0.5));
+      if (acc < 0.36) {
+        if (ball) ball.vel.set(0, 4.4, -3.2);
+        SAFT.AudioVoice.say('Точно в кольцо! Свиш!', 'excited');
+        addScore(1);
+      } else {
+        if (ball) ball.vel.set(acc * 2.2, 3.6, -2.5);
+        SAFT.AudioVoice.playSFX('bonk');
+        SAFT.AudioVoice.say('Чуть мимо! Лови зелёный центр!', 'surprised');
+      }
+    } else if (id === 'football' && (action === 'left' || action === 'center' || action === 'right')) {
+      const aimX = action === 'left' ? -0.35 : (action === 'right' ? 0.35 : 0);
+      const pState = SAFT.PetEntity.getState();
+      const ball = SAFT.PhysicsToys.spawnToy('ball', new THREE.Vector3(0, 0.15, 0.2));
+      if (ball) ball.vel.set(aimX * 3.0, 0.8, -4.5);
+      if (Math.abs(aimX - pState.pos.x) > 0.24) {
+        SAFT.AudioVoice.say('ГООООЛ! Не дотянулся ножками!', 'surprised');
+        addScore(1);
+      } else {
+        SAFT.AudioVoice.playSFX('bonk');
+        SAFT.PetEntity.jump(2.5);
+        SAFT.AudioVoice.say('Сейв! Я поймал твой удар!', 'happy');
+      }
+    } else if (id === 'tower' && action === 'drop') {
+      const x = active.extra.swingX || 0;
+      if (Math.abs(x) < 0.26) {
+        const y = 0.08 + active.extra.stackCount * 0.17;
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.16, 0.24),
+          new THREE.MeshStandardMaterial({ color: 0x1E6BFF + active.extra.stackCount * 0x182200, roughness: 0.45 })
+        );
+        block.position.set(x * 0.4, y, -0.9);
+        propGroup.add(block);
+        active.extra.stackCount += 1;
+        active.extra.movingBlock.position.y = 0.55 + active.extra.stackCount * 0.17;
+        addScore(1);
+      } else {
+        SAFT.AudioVoice.playSFX('smash');
+        SAFT.AudioVoice.say('Ой, блок промахнулся мимо башни!', 'surprised');
+      }
+    } else if (id === 'race' && action === 'dash') {
+      dashToCheckpoint();
+    } else if (id === 'obstacles' && action === 'jump') {
+      SAFT.PetEntity.jump(4.6);
+    } else if (id === 'dance') {
+      if (action === active.extra.expectedDir) {
+        SAFT.PetEntity.jump(2.6);
+        pickNextDanceArrow();
+        addScore(1);
+      } else {
+        SAFT.AudioVoice.playSFX('bonk');
+        SAFT.PetEntity.setEmotion('shy', 1.5);
+      }
+    }
+  }
+
+  function update(dt) {
+    if (!active || active.phase !== 'playing') return;
+
+    active.timeLeft -= dt;
+    if (active.timeLeft <= 0) {
+      active.timeLeft = 0;
+      finish(false);
+      return;
+    }
+
+    const id = active.def.id;
+    const pState = SAFT.PetEntity.getState();
+
+    if (id === 'tag' && active.extra.target) {
+      const dx = active.extra.target.x - pState.pos.x;
+      const dz = active.extra.target.z - pState.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.22) {
+        pickTagTarget();
+      } else {
+        pState.pos.x += (dx / dist) * 1.45 * dt;
+        pState.pos.z += (dz / dist) * 1.45 * dt;
+        pState.targetRotY = Math.atan2(dx, dz);
+        SAFT.PetEntity.setAction('run');
+      }
+    } else if (id === 'fetch' && active.extra.ball) {
+      const b = active.extra.ball;
+      if (active.extra.stage === 'chasing') {
+        const dx = b.pos.x - pState.pos.x;
+        const dz = b.pos.z - pState.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.25) {
+          pState.pos.x += (dx / d) * 1.8 * dt;
+          pState.pos.z += (dz / d) * 1.8 * dt;
+          pState.targetRotY = Math.atan2(dx, dz);
+          SAFT.PetEntity.setAction('run');
+        } else {
+          active.extra.stage = 'returning';
+        }
+      } else if (active.extra.stage === 'returning') {
+        const dx = 0 - pState.pos.x;
+        const dz = 0.2 - pState.pos.z;
+        const d = Math.hypot(dx, dz);
+        b.pos.set(pState.pos.x, pState.pos.y + 0.34, pState.pos.z);
+        b.vel.set(0, 0, 0);
+        b.mesh.position.copy(b.pos);
+        if (d > 0.25) {
+          pState.pos.x += (dx / d) * 1.6 * dt;
+          pState.pos.z += (dz / d) * 1.6 * dt;
+          pState.targetRotY = Math.atan2(dx, dz);
+          SAFT.PetEntity.setAction('run');
+        } else {
+          active.extra.stage = 'wait_throw';
+          active.extra.ball = null;
+          SAFT.PetEntity.setAction('idle');
+          addScore(1);
+        }
+      }
+    } else if (id === 'basketball') {
+      active.extra.meter += active.extra.dir * dt * 1.75;
+      if (active.extra.meter > 1) { active.extra.meter = 1; active.extra.dir = -1; }
+      if (active.extra.meter < -1) { active.extra.meter = -1; active.extra.dir = 1; }
+    } else if (id === 'football') {
+      pState.pos.x += active.extra.keeperDir * dt * 1.15;
+      if (pState.pos.x > 0.42) { pState.pos.x = 0.42; active.extra.keeperDir = -1; }
+      if (pState.pos.x < -0.42) { pState.pos.x = -0.42; active.extra.keeperDir = 1; }
+      SAFT.PetEntity.setAction('walk');
+    } else if (id === 'tower' && active.extra.movingBlock) {
+      active.extra.swingX += active.extra.dir * dt * 1.4;
+      if (active.extra.swingX > 0.65) { active.extra.swingX = 0.65; active.extra.dir = -1; }
+      if (active.extra.swingX < -0.65) { active.extra.swingX = -0.65; active.extra.dir = 1; }
+      active.extra.movingBlock.position.x = active.extra.swingX;
+    } else if (id === 'race' && active.extra.ring) {
+      active.extra.ring.rotation.y += dt * 3;
+      const d = Math.hypot(pState.pos.x - active.extra.ringPos.x, pState.pos.z - active.extra.ringPos.z);
+      if (d < 0.35) {
+        addScore(1);
+        if (active && active.phase === 'playing') spawnRaceCheckpoint();
+      }
+    } else if (id === 'obstacles') {
+      active.extra.spawnTimer -= dt;
+      if (active.extra.spawnTimer <= 0) {
+        active.extra.spawnTimer = 2.1;
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.6, 0.18, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0xFF6B00 })
+        );
+        bar.position.set(1.6, 0.09, -0.7);
+        propGroup.add(bar);
+        active.extra.barriers.push({ mesh: bar, passed: false });
+      }
+      for (let i = active.extra.barriers.length - 1; i >= 0; i--) {
+        const b = active.extra.barriers[i];
+        b.mesh.position.x -= dt * 1.45;
+        if (!b.passed && Math.abs(b.mesh.position.x - pState.pos.x) < 0.25) {
+          if (pState.pos.y > 0.18) {
+            b.passed = true;
+            addScore(1);
+          } else {
+            b.passed = true;
+            SAFT.AudioVoice.playSFX('bonk');
+            SAFT.PetEntity.setAction('stumble');
+            SAFT.PetEntity.setEmotion('dizzy', 1.5);
+          }
+        }
+        if (b.mesh.position.x < -1.8) {
+          propGroup.remove(b.mesh);
+          active.extra.barriers.splice(i, 1);
+        }
+      }
+    } else if (id === 'hunt' && active.extra.tokens) {
+      active.extra.tokens.forEach(function (tok) {
+        tok.rotation.y += dt * 2.5;
+      });
+    } else if (id === 'secret_glitch') {
+      if (active.extra.portal) active.extra.portal.rotation.z += dt * 4;
+      active.extra.spawnTimer -= dt;
+      if (active.extra.spawnTimer <= 0 && active.extra.glitches.length < 5) {
+        active.extra.spawnTimer = 1.05;
+        const gm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.22, 0.22),
+          new THREE.MeshStandardMaterial({ color: 0xEF4444, emissive: 0x991B1B, emissiveIntensity: 0.5 })
+        );
+        gm.position.set((Math.random() - 0.5) * 1.4, 0.6 + Math.random() * 0.9, -1.6);
+        gm.userData = { miniGameTarget: 'glitch_cube' };
+        propGroup.add(gm);
+        active.extra.glitches.push({
+          mesh: gm,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.3, 0.85)
+        });
+      }
+      for (let j = active.extra.glitches.length - 1; j >= 0; j--) {
+        const g = active.extra.glitches[j];
+        g.mesh.position.addScaledVector(g.vel, dt);
+        g.mesh.rotation.x += dt * 4;
+        g.mesh.rotation.y += dt * 4;
+        if (g.mesh.position.z > 1.2) {
+          propGroup.remove(g.mesh);
+          active.extra.glitches.splice(j, 1);
+        }
+      }
+    }
+
+    notifyUI();
+  }
+
+  function notifyUI() {
+    if (onStateChange) onStateChange(active);
+  }
+
+  return {
+    init,
+    start,
+    stop,
+    update,
+    handleObjectHit,
+    triggerControl,
+    getCatalog: function () { return CATALOG; },
+    getActive: function () { return active; },
+    isRunning: function () { return !!(active && active.phase === 'playing'); },
+    getPropGroup: function () { return propGroup; }
+  };
+})();
+
+
+// ===== MODULE: src/systems/progressionSecrets.js =====
+// SAFT: CODE PET — Система развития (уровни, опыт, достижения, коллекция) и Секреты (события, портал, ночной режим, праздники, коронная эмоция)
+window.SAFT = window.SAFT || {};
+
+SAFT.Progression = (function () {
+  let onNotifyUI = null;
+  let randomEventTimer = 38;
+  let activePortal = null;
+  let sceneRef = null;
+
+  function init(scene, notifyCallback) {
+    sceneRef = scene;
+    onNotifyUI = notifyCallback;
+    applyCurrentTheme();
+  }
+
+  function addXP(amount, reason) {
+    const save = SAFT.SaveSystem.get();
+    save.xp += amount;
+    let leveledUp = false;
+    while (save.xp >= save.xpToNext) {
+      save.xp -= save.xpToNext;
+      save.level += 1;
+      save.xpToNext = Math.round(save.xpToNext * 1.35);
+      leveledUp = true;
+      checkLevelUnlocks(save);
+    }
+    SAFT.SaveSystem.save();
+    if (leveledUp) {
+      SAFT.AudioVoice.playSFX('levelup');
+      SAFT.PetEntity.setEmotion('excited', 5);
+      SAFT.PetEntity.jump(4.2);
+      SAFT.AudioVoice.say('УРА! Новый уровень ' + save.level + '! Открыты новые фишки!', 'excited');
+      if (save.level >= 5) unlockAchievement('level_5');
+      if (onNotifyUI) onNotifyUI('🎉 Уровень ' + save.level + ' достигнут!');
+    } else if (reason && onNotifyUI) {
+      onNotifyUI('+' + amount + ' XP — ' + reason);
+    }
+  }
+
+  function checkLevelUnlocks(save) {
+    SAFT.CONST.ACCESSORIES.forEach(function (acc) {
+      if (save.level >= acc.minLevel && save.unlockedAccessories.indexOf(acc.id) === -1) {
+        save.unlockedAccessories.push(acc.id);
+      }
+    });
+    SAFT.CONST.THEMES.forEach(function (th) {
+      if (save.level >= th.minLevel && save.unlockedThemes.indexOf(th.id) === -1) {
+        save.unlockedThemes.push(th.id);
+      }
+    });
+  }
+
+  function unlockAchievement(id) {
+    const save = SAFT.SaveSystem.get();
+    if (save.achievements.indexOf(id) !== -1) return false;
+    const ach = SAFT.CONST.ACHIEVEMENTS.find(function (a) { return a.id === id; });
+    if (!ach) return false;
+    save.achievements.push(id);
+    SAFT.SaveSystem.save();
+    SAFT.AudioVoice.playSFX('win');
+    if (onNotifyUI) onNotifyUI('🏆 Достижение: ' + ach.name + ' (+' + ach.xp + ' XP)');
+    addXP(ach.xp);
+    return true;
+  }
+
+  function collectItem(id) {
+    const save = SAFT.SaveSystem.get();
+    if (save.collection.indexOf(id) !== -1) return false;
+    const item = SAFT.CONST.COLLECTION_ITEMS.find(function (c) { return c.id === id; });
+    if (!item) return false;
+    save.collection.push(id);
+    SAFT.SaveSystem.save();
+    if (onNotifyUI) onNotifyUI('🎒 Коллекция: ' + item.icon + ' ' + item.name);
+    if (save.collection.length >= 5) unlockAchievement('collector_5');
+    addXP(25);
+    return true;
+  }
+
+  function equipAccessory(accId) {
+    const save = SAFT.SaveSystem.get();
+    if (save.unlockedAccessories.indexOf(accId) === -1) return false;
+    save.accessory = accId;
+    SAFT.PetEntity.equipAccessory(accId);
+    SAFT.SaveSystem.save();
+    SAFT.AudioVoice.playSFX('ui');
+    return true;
+  }
+
+  function setTheme(themeId) {
+    const save = SAFT.SaveSystem.get();
+    if (save.unlockedThemes.indexOf(themeId) === -1) return false;
+    save.theme = themeId;
+    save.settings.nightMode = (themeId === 'night_mode');
+    SAFT.SaveSystem.save();
+    applyCurrentTheme();
+    SAFT.AudioVoice.playSFX('ui');
+    return true;
+  }
+
+  function toggleNightMode() {
+    const save = SAFT.SaveSystem.get();
+    save.settings.nightMode = !save.settings.nightMode;
+    SAFT.SaveSystem.save();
+    applyCurrentTheme();
+    SAFT.AudioVoice.say(
+      save.settings.nightMode ? 'Ночной режим включён! Уютно и можно немного подремать.' : 'Светло! Пора снова играть!',
+      save.settings.nightMode ? 'sleepy' : 'happy'
+    );
+  }
+
+  function applyCurrentTheme() {
+    const save = SAFT.SaveSystem.get();
+    const th = SAFT.CONST.THEMES.find(function (t) { return t.id === save.theme; }) || SAFT.CONST.THEMES[0];
+    document.documentElement.style.setProperty('--saft-accent', th.accent);
+    SAFT.MRSystem.applyThemeLighting(save.theme, save.settings.nightMode);
+  }
+
+  // Виртуальный портал в комнате (Секрет + телепортация питомца)
+  function spawnVirtualPortal() {
+    if (!sceneRef) return;
+    if (activePortal) {
+      sceneRef.remove(activePortal.group);
+    }
+    const g = new THREE.Group();
+    const outer = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38, 0.045, 10, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+    );
+    const inner = new THREE.Mesh(
+      new THREE.CircleGeometry(0.34, 24),
+      new THREE.MeshBasicMaterial({ color: 0x1E6BFF, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    );
+    g.add(outer, inner);
+    const pos = new THREE.Vector3((Math.random() - 0.5) * 2.0, 0.45, -1.2 + Math.random() * 0.7);
+    g.position.copy(pos);
+    sceneRef.add(g);
+    activePortal = { group: g, timer: 8.0 };
+
+    SAFT.PetEntity.triggerPortalAnimation(new THREE.Vector3(pos.x, 0, pos.z + 0.35));
+    const save = SAFT.SaveSystem.get();
+    save.stats.portalsOpened += 1;
+    SAFT.SaveSystem.save();
+    unlockAchievement('portal_walker');
+    collectItem('portal_ring');
+    SAFT.AudioVoice.say('Ух ты! Виртуальный портал открылся прямо в твоей комнате!', 'excited');
+  }
+
+  // Коронная эмоция SAFT CODE
+  function triggerCrownEmotion() {
+    SAFT.PetEntity.setEmotion('crown', 6.5);
+    SAFT.PetEntity.setAction('rare_dance');
+    SAFT.AudioVoice.say(SAFT.CONST.DIALOGUES.crown[0], 'crown');
+    SAFT.PhysicsToys.spawnBreakParticles(
+      SAFT.PetEntity.getState().pos.clone().add(new THREE.Vector3(0, 0.25, 0)),
+      0x38BDF8,
+      22
+    );
+    addXP(30, 'Коронная эмоция');
+    if (SAFT.SaveSystem.get().level >= 5) {
+      collectItem('crown_gem');
+    }
+  }
+
+  // Счётчики событий
+  function recordBoxBroken() {
+    const save = SAFT.SaveSystem.get();
+    save.stats.boxesBroken += 1;
+    SAFT.SaveSystem.save();
+    addXP(12);
+    if (save.stats.boxesBroken >= 5) unlockAchievement('box_smasher');
+    if (save.stats.boxesBroken === 1) collectItem('floppy');
+  }
+
+  function recordPetting() {
+    const save = SAFT.SaveSystem.get();
+    save.stats.petCount += 1;
+    SAFT.SaveSystem.save();
+    addXP(8);
+    unlockAchievement('first_pet');
+    if (save.stats.petCount >= 3) collectItem('rubber_duck');
+  }
+
+  function recordSpringBounce() {
+    const save = SAFT.SaveSystem.get();
+    save.stats.springBounces += 1;
+    SAFT.SaveSystem.save();
+    unlockAchievement('spring_flyer');
+    if (save.stats.springBounces >= 3) collectItem('spring_coil');
+  }
+
+  function recordPCError() {
+    const save = SAFT.SaveSystem.get();
+    save.stats.pcErrorsSeen += 1;
+    SAFT.SaveSystem.save();
+    unlockAchievement('pc_geek');
+  }
+
+  function recordVoiceCommand() {
+    const save = SAFT.SaveSystem.get();
+    save.stats.voiceCommands += 1;
+    SAFT.SaveSystem.save();
+    unlockAchievement('voice_friend');
+    addXP(10);
+  }
+
+  function recordMiniGameComplete(gameId, score, won) {
+    const save = SAFT.SaveSystem.get();
+    if (save.miniGameStats.playedGames.indexOf(gameId) === -1) {
+      save.miniGameStats.playedGames.push(gameId);
+    }
+    const prev = save.miniGameStats.bestScores[gameId] || 0;
+    if (score > prev) save.miniGameStats.bestScores[gameId] = score;
+    if (won) save.miniGameStats.totalWins += 1;
+    SAFT.SaveSystem.save();
+
+    if (save.miniGameStats.playedGames.length >= 3) unlockAchievement('mini_gamer');
+    if (gameId === 'basketball' || gameId === 'football') collectItem('golden_ball');
+    if (gameId === 'tower') collectItem('pixel_cube');
+    if (gameId === 'dance') { unlockAchievement('dancer'); collectItem('star_badge'); }
+    if (gameId === 'secret_glitch') { unlockAchievement('secret_hunter'); collectItem('glitch_shard'); }
+    addXP(won ? 45 : 20, 'Мини-игра завершена');
+  }
+
+  function update(dt) {
+    if (activePortal) {
+      activePortal.timer -= dt;
+      activePortal.group.rotation.z += dt * 3;
+      if (activePortal.timer <= 0) {
+        sceneRef.remove(activePortal.group);
+        activePortal = null;
+      }
+    }
+
+    // Случайные секретные события в комнате
+    randomEventTimer -= dt;
+    if (randomEventTimer <= 0) {
+      randomEventTimer = 45 + Math.random() * 35;
+      if (SAFT.MiniGames && SAFT.MiniGames.isRunning()) return;
+      const roll = Math.random();
+      if (roll < 0.34) {
+        SAFT.PetEntity.setAction('rare_dance');
+        SAFT.PetEntity.setEmotion('excited', 4);
+        SAFT.AudioVoice.say('Случайное событие: спонтанный мега-танец SAFT CODE!', 'excited');
+        unlockAchievement('dancer');
+      } else if (roll < 0.68) {
+        SAFT.PetEntity.setEmotion('glitch', 3);
+        SAFT.PhysicsToys.spawnBreakParticles(SAFT.PetEntity.getState().pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 0x22D3EE, 10);
+        SAFT.AudioVoice.say('Бззз! Пиксельный микро-глитч! Зато выглядит круто!', 'curious');
+      } else {
+        const joke = SAFT.CONST.DIALOGUES.jokes[Math.floor(Math.random() * SAFT.CONST.DIALOGUES.jokes.length)];
+        SAFT.AudioVoice.say(joke, 'happy');
+      }
+    }
+  }
+
+  return {
+    init,
+    update,
+    addXP,
+    unlockAchievement,
+    collectItem,
+    equipAccessory,
+    setTheme,
+    toggleNightMode,
+    applyCurrentTheme,
+    spawnVirtualPortal,
+    triggerCrownEmotion,
+    recordBoxBroken,
+    recordPetting,
+    recordSpringBounce,
+    recordPCError,
+    recordVoiceCommand,
+    recordMiniGameComplete
+  };
+})();
+
+
+// ===== MODULE: src/ui/saftUI.js =====
+// SAFT: CODE PET — Минималистичный VR/MR интерфейс SAFT (главное меню, быстрые действия, мини-игры, 100 функций)
+window.SAFT = window.SAFT || {};
+
+SAFT.UI = (function () {
+  let activeTab = 'play';
+  let menuOpen = true;
+  let toastTimer = null;
+  let speechTimer = null;
+  let handlers = {};
+
+  function init(appHandlers) {
+    handlers = appHandlers || {};
+    bindStaticControls();
+    renderPanel();
+    updateTopBar();
+  }
+
+  function bindStaticControls() {
+    const toggleBtn = document.getElementById('btn-toggle-menu');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function () {
+        SAFT.AudioVoice.playSFX('ui');
+        menuOpen = !menuOpen;
+        const panel = document.getElementById('saft-drawer');
+        if (panel) panel.classList.toggle('hidden-drawer', !menuOpen);
+        toggleBtn.textContent = menuOpen ? '✕ Скрыть меню' : '☰ Меню SAFT';
+      });
+    }
+
+    const mrBtn = document.getElementById('btn-enter-mr');
+    if (mrBtn) {
+      mrBtn.addEventListener('click', async function () {
+        SAFT.AudioVoice.ensureContext();
+        const res = await SAFT.MRSystem.enterMixedReality(function (inXR) {
+          mrBtn.textContent = inXR ? '🟢 В Passthrough MR' : '🥽 Войти в MR (Quest 3S)';
+          updateTopBar();
+        });
+        showToast(res.message);
+      });
+    }
+
+    const voiceBtn = document.getElementById('btn-voice-mic');
+    if (voiceBtn) {
+      voiceBtn.addEventListener('click', function () {
+        SAFT.AudioVoice.ensureContext();
+        const res = SAFT.AudioVoice.startListening();
+        if (res.ok) {
+          showToast('🎙️ Слушаю команду! Скажи: «САФТ», «танцуй», «прыгай», «спать», «комп»...');
+        } else {
+          showToast(res.reason);
+          activeTab = 'pet';
+          menuOpen = true;
+          const panel = document.getElementById('saft-drawer');
+          if (panel) panel.classList.remove('hidden-drawer');
+          renderPanel();
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-saft-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        SAFT.AudioVoice.playSFX('ui');
+        activeTab = btn.getAttribute('data-saft-tab');
+        menuOpen = true;
+        const panel = document.getElementById('saft-drawer');
+        if (panel) panel.classList.remove('hidden-drawer');
+        renderPanel();
+      });
+    });
+  }
+
+  function showSpeechBubble(text) {
+    const el = document.getElementById('pet-speech-bubble');
+    if (!el) return;
+    el.textContent = 'SAFT CODE: «' + text + '»';
+    el.classList.add('visible');
+    if (speechTimer) clearTimeout(speechTimer);
+    speechTimer = setTimeout(function () {
+      el.classList.remove('visible');
+    }, 5200);
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('saft-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.remove('visible');
+    }, 3800);
+  }
+
+  function updateTopBar() {
+    const save = SAFT.SaveSystem.get();
+    const caps = SAFT.MRSystem.getCapabilities();
+    const lvlEl = document.getElementById('hud-level');
+    const xpEl = document.getElementById('hud-xp');
+    const stateEl = document.getElementById('hud-pet-state');
+    const modeEl = document.getElementById('hud-mr-mode');
+    if (lvlEl) lvlEl.textContent = 'Ур. ' + save.level;
+    if (xpEl) xpEl.textContent = save.xp + '/' + save.xpToNext + ' XP';
+    if (stateEl) stateEl.textContent = SAFT.PetAI.getCurrentGoalLabel();
+    if (modeEl) modeEl.textContent = caps.inXRSession ? 'MR Passthrough' : 'MR Симулятор';
+  }
+
+  function renderMiniGameHUD(active) {
+    const box = document.getElementById('minigame-hud');
+    if (!box) return;
+    if (!active) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.remove('hidden');
+
+    if (active.phase === 'finished') {
+      box.innerHTML =
+        '<div class="mg-head"><span>' + active.def.icon + ' ' + active.def.name + '</span><span>' + (active.won ? '🏆 ПОБЕДА!' : '⏱️ ВРЕМЯ ВЫШЛО') + '</span></div>' +
+        '<div class="mg-rules">Результат: <b>' + active.score + ' / ' + active.def.targetScore + '</b> • Награда: +' + (active.won ? 45 : 20) + ' XP</div>' +
+        '<div class="mg-actions">' +
+          '<button class="saft-btn primary" data-mg-restart="' + active.def.id + '">🔄 Повторить</button>' +
+          '<button class="saft-btn" data-mg-stop="1">✕ В комнату</button>' +
+        '</div>';
+    } else {
+      let extraControls = '';
+      const id = active.def.id;
+      if (id === 'fetch') {
+        extraControls = '<button class="saft-btn primary" data-mg-ctrl="throw">🎾 Бросить мяч</button>';
+      } else if (id === 'basketball') {
+        const pct = Math.round(((active.extra.meter || 0) + 1) * 50);
+        extraControls =
+          '<div class="aim-bar"><div class="aim-zone"></div><div class="aim-cursor" style="left:' + pct + '%"></div></div>' +
+          '<button class="saft-btn primary" data-mg-ctrl="shoot">🏀 Бросок в кольцо!</button>';
+      } else if (id === 'football') {
+        extraControls =
+          '<button class="saft-btn primary" data-mg-ctrl="left">⬅️ Влево</button>' +
+          '<button class="saft-btn primary" data-mg-ctrl="center">⬆️ Центр</button>' +
+          '<button class="saft-btn primary" data-mg-ctrl="right">➡️ Вправо</button>';
+      } else if (id === 'tower') {
+        extraControls = '<button class="saft-btn primary" data-mg-ctrl="drop">🧱 Сбросить блок (Пробел)</button>';
+      } else if (id === 'race') {
+        extraControls = '<button class="saft-btn primary" data-mg-ctrl="dash">🏁 Рывок к чекпоинту!</button>';
+      } else if (id === 'obstacles') {
+        extraControls = '<button class="saft-btn primary" data-mg-ctrl="jump">⬆️ Прыжок! (Пробел)</button>';
+      } else if (id === 'dance') {
+        const map = { left: '⬅️ ВЛЕВО', up: '⬆️ ВВЕРХ', right: '➡️ ВПРАВО', down: '⬇️ ВНИЗ' };
+        extraControls =
+          '<div class="dance-prompt">Жми: <b>' + (map[active.extra.expectedDir] || '⬆️') + '</b></div>' +
+          '<button class="saft-btn primary" data-mg-ctrl="left">⬅️</button>' +
+          '<button class="saft-btn primary" data-mg-ctrl="up">⬆️</button>' +
+          '<button class="saft-btn primary" data-mg-ctrl="down">⬇️</button>' +
+          '<button class="saft-btn primary" data-mg-ctrl="right">➡️</button>';
+      }
+
+      box.innerHTML =
+        '<div class="mg-head"><span>' + active.def.icon + ' ' + active.def.name + '</span><span>Счёт: ' + active.score + '/' + active.def.targetScore + ' • ' + Math.ceil(active.timeLeft) + 'с</span></div>' +
+        '<div class="mg-rules">' + active.def.rules + '</div>' +
+        '<div class="mg-actions">' + extraControls + '<button class="saft-btn" data-mg-stop="1">✕ Выход</button></div>';
+    }
+
+    box.querySelectorAll('[data-mg-ctrl]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        SAFT.MiniGames.triggerControl(b.getAttribute('data-mg-ctrl'));
+      });
+    });
+    const rBtn = box.querySelector('[data-mg-restart]');
+    if (rBtn) {
+      rBtn.addEventListener('click', function () { SAFT.MiniGames.start(rBtn.getAttribute('data-mg-restart')); });
+    }
+    const sBtn = box.querySelector('[data-mg-stop]');
+    if (sBtn) {
+      sBtn.addEventListener('click', function () { SAFT.MiniGames.stop(); });
+    }
+  }
+
+  function renderPanel() {
+    document.querySelectorAll('[data-saft-tab]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-saft-tab') === activeTab);
+    });
+    const body = document.getElementById('saft-drawer-body');
+    if (!body) return;
+    const save = SAFT.SaveSystem.get();
+    const needs = SAFT.PetAI.getNeeds();
+
+    if (activeTab === 'play') {
+      body.innerHTML =
+        '<div class="section-title">Быстрые взаимодействия с SAFT CODE</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn primary" data-act="pet">💙 Погладить</button>' +
+          '<button class="saft-btn" data-act="tickle">🤭 Щекотка</button>' +
+          '<button class="saft-btn" data-act="grab">✋ Поднять / Отпустить</button>' +
+          '<button class="saft-btn" data-act="spin_hands">🌀 Покрутить в руках</button>' +
+          '<button class="saft-btn" data-act="place_table">🪑 Посадить на стол</button>' +
+          '<button class="saft-btn" data-act="poke">👉 Лёгкий толчок</button>' +
+          '<button class="saft-btn" data-act="call">📢 Позвать «САФТ!»</button>' +
+          '<button class="saft-btn" data-act="loud_sound">💥 Громкий звук</button>' +
+        '</div>' +
+        '<div class="section-title">Компьютерный мир SAFT OS</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn" data-pc="sit">🖥️ Посадить за ПК</button>' +
+          '<button class="saft-btn" data-pc="minigame">🕹️ Микро-игра ПК</button>' +
+          '<button class="saft-btn" data-pc="error">💙 Смешная ошибка</button>' +
+          '<button class="saft-btn" data-pc="update">⏳ Фейк-обновление</button>' +
+          '<button class="saft-btn" data-pc="wallpaper">🖼️ Сменить обои</button>' +
+          '<button class="saft-btn" data-pc="notify">🔔 Уведомление ПК</button>' +
+        '</div>' +
+        '<div class="section-title">Секреты и спецэффекты</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn accent" data-act="portal">🌀 Виртуальный портал</button>' +
+          '<button class="saft-btn accent" data-act="crown">👑 Коронная эмоция</button>' +
+          '<button class="saft-btn" data-act="night">🌙 Ночной режим</button>' +
+          '<button class="saft-btn" data-act="anchor">⚓ Закрепить якорь</button>' +
+        '</div>';
+    } else if (activeTab === 'pet') {
+      body.innerHTML =
+        '<div class="section-title">Состояние и потребности SAFT CODE</div>' +
+        '<div class="needs-grid">' +
+          '<div>⚡ Энергия: <b>' + Math.round(needs.energy) + '%</b></div>' +
+          '<div>🎮 Веселье: <b>' + Math.round(needs.fun) + '%</b></div>' +
+          '<div>💬 Общение: <b>' + Math.round(needs.social) + '%</b></div>' +
+          '<div>🔍 Любопытство: <b>' + Math.round(needs.curiosity) + '%</b></div>' +
+        '</div>' +
+        '<div class="section-title">Команды движения и голоса</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn" data-vcmd="привет">👋 Привет</button>' +
+          '<button class="saft-btn" data-vcmd="танцуй">💃 Танцуй</button>' +
+          '<button class="saft-btn" data-vcmd="прыгай">⬆️ Прыгай</button>' +
+          '<button class="saft-btn" data-vcmd="сидеть">🪑 Сидеть</button>' +
+          '<button class="saft-btn" data-vcmd="спать">😴 Спать</button>' +
+          '<button class="saft-btn" data-vcmd="кружись">🌀 Кружись</button>' +
+          '<button class="saft-btn" data-vcmd="шутка">😄 Шутка</button>' +
+          '<button class="saft-btn" data-vcmd="пока">🌙 Прощание</button>' +
+        '</div>' +
+        '<div class="section-title">Выразить эмоцию</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn" data-emo="happy">😊 Радость</button>' +
+          '<button class="saft-btn" data-emo="excited">🤩 Восторг</button>' +
+          '<button class="saft-btn" data-emo="sad">😢 Грусть</button>' +
+          '<button class="saft-btn" data-emo="surprised">😮 Удивление</button>' +
+          '<button class="saft-btn" data-emo="angry">😠 Злость</button>' +
+          '<button class="saft-btn" data-emo="shy">😳 Смущение</button>' +
+          '<button class="saft-btn" data-emo="curious">🧐 Любопытство</button>' +
+          '<button class="saft-btn" data-emo="love">😍 Любовь</button>' +
+        '</div>';
+    } else if (activeTab === 'games') {
+      const list = SAFT.MiniGames.getCatalog();
+      let html = '<div class="section-title">10 мини-игр + секретная игра</div><div class="card-list">';
+      list.forEach(function (g) {
+        const best = save.miniGameStats.bestScores[g.id] || 0;
+        html +=
+          '<div class="saft-card">' +
+            '<div><b>' + g.icon + ' ' + g.name + '</b><div class="card-sub">' + g.rules + ' (Рекорд: ' + best + ')</div></div>' +
+            '<button class="saft-btn primary" data-start-game="' + g.id + '">Играть</button>' +
+          '</div>';
+      });
+      html += '</div>';
+      body.innerHTML = html;
+    } else if (activeTab === 'toys') {
+      body.innerHTML =
+        '<div class="section-title">Физические игрушки в комнате</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn primary" data-toy="ball">⚽ Бросить мяч</button>' +
+          '<button class="saft-btn" data-toy="box">📦 Коробка (разбиваемая)</button>' +
+          '<button class="saft-btn" data-toy="cube">🧊 Кубик</button>' +
+          '<button class="saft-btn" data-toy="tower">🗼 Построить башню</button>' +
+          '<button class="saft-btn" data-toy="token">💎 Пиксельный токен</button>' +
+          '<button class="saft-btn" data-toy="kick">💥 Пнуть ближайшую</button>' +
+          '<button class="saft-btn" data-toy="clear">🧹 Убрать игрушки</button>' +
+        '</div>' +
+        '<div class="info-note">Подсказка: кликни по любой игрушке в комнате, чтобы толкнуть её или разбить коробку! В комнате также есть оранжевая пружина-батут и голубая виртуальная стенка для отскоков.</div>';
+    } else if (activeTab === 'custom') {
+      let accHtml = '<div class="section-title">Аксессуары SAFT CODE</div><div class="card-list">';
+      SAFT.CONST.ACCESSORIES.forEach(function (a) {
+        const unlocked = save.unlockedAccessories.indexOf(a.id) !== -1;
+        const equipped = save.accessory === a.id;
+        accHtml +=
+          '<div class="saft-card">' +
+            '<div><b>' + a.icon + ' ' + a.name + '</b><div class="card-sub">' + a.desc + (unlocked ? '' : ' • Требуется Ур. ' + a.minLevel) + '</div></div>' +
+            (unlocked
+              ? '<button class="saft-btn ' + (equipped ? 'accent' : 'primary') + '" data-equip="' + a.id + '">' + (equipped ? 'Надето' : 'Надеть') + '</button>'
+              : '<span class="lock-badge">🔒 Ур.' + a.minLevel + '</span>') +
+          '</div>';
+      });
+      accHtml += '</div><div class="section-title">Оформление и праздничные стили</div><div class="card-list">';
+      SAFT.CONST.THEMES.forEach(function (t) {
+        const unlocked = save.unlockedThemes.indexOf(t.id) !== -1;
+        const active = save.theme === t.id;
+        accHtml +=
+          '<div class="saft-card">' +
+            '<div><b>🎨 ' + t.name + '</b><div class="card-sub">' + (unlocked ? 'Доступно' : 'Откроется на Ур. ' + t.minLevel) + '</div></div>' +
+            (unlocked
+              ? '<button class="saft-btn ' + (active ? 'accent' : 'primary') + '" data-theme="' + t.id + '">' + (active ? 'Активно' : 'Выбрать') + '</button>'
+              : '<span class="lock-badge">🔒 Ур.' + t.minLevel + '</span>') +
+          '</div>';
+      });
+      accHtml += '</div>';
+      body.innerHTML = accHtml;
+    } else if (activeTab === 'achievements') {
+      let achHtml = '<div class="section-title">Достижения (' + save.achievements.length + '/' + SAFT.CONST.ACHIEVEMENTS.length + ')</div><div class="card-list">';
+      SAFT.CONST.ACHIEVEMENTS.forEach(function (a) {
+        const done = save.achievements.indexOf(a.id) !== -1;
+        achHtml +=
+          '<div class="saft-card ' + (done ? 'done' : '') + '">' +
+            '<div><b>' + a.icon + ' ' + a.name + '</b><div class="card-sub">' + a.desc + '</div></div>' +
+            '<span class="lock-badge">' + (done ? '✅ +' + a.xp + ' XP' : '⏳') + '</span>' +
+          '</div>';
+      });
+      achHtml += '</div><div class="section-title">Коллекция предметов (' + save.collection.length + '/' + SAFT.CONST.COLLECTION_ITEMS.length + ')</div><div class="card-list">';
+      SAFT.CONST.COLLECTION_ITEMS.forEach(function (c) {
+        const owned = save.collection.indexOf(c.id) !== -1;
+        achHtml +=
+          '<div class="saft-card ' + (owned ? 'done' : '') + '">' +
+            '<div><b>' + (owned ? c.icon : '❓') + ' ' + c.name + '</b><div class="card-sub">' + c.rarity + ' • ' + c.hint + '</div></div>' +
+            '<span class="lock-badge">' + (owned ? '✅' : '—') + '</span>' +
+          '</div>';
+      });
+      achHtml += '</div>';
+      body.innerHTML = achHtml;
+    } else if (activeTab === 'settings') {
+      const caps = SAFT.MRSystem.getCapabilities();
+      let fHtml = '';
+      Object.keys(SAFT.CONST.FEATURES_100).forEach(function (cat) {
+        fHtml += '<div class="feat-cat"><b>' + cat + ':</b> ' + SAFT.CONST.FEATURES_100[cat].join(', ') + '</div>';
+      });
+      body.innerHTML =
+        '<div class="section-title">Настройки звука, ИИ и MR</div>' +
+        '<div class="btn-grid">' +
+          '<button class="saft-btn" data-set="sound">🔊 Звук: ' + (save.settings.soundEnabled ? 'ВКЛ' : 'ВЫКЛ') + '</button>' +
+          '<button class="saft-btn" data-set="voice">🗣️ Голос SAFT: ' + (save.settings.voiceEnabled ? 'ВКЛ' : 'ВЫКЛ') + '</button>' +
+          '<button class="saft-btn" data-set="autonomy">🤖 Автономность: ' + (save.settings.autonomyEnabled ? 'ВКЛ' : 'ВЫКЛ') + '</button>' +
+          '<button class="saft-btn" data-set="save_fav">⭐ Запомнить любимое место</button>' +
+          '<button class="saft-btn" data-set="reset_save">🗑️ Сбросить прогресс</button>' +
+        '</div>' +
+        '<div class="section-title">Статус WebXR / Quest 3S</div>' +
+        '<div class="info-note">' +
+          'WebXR API: <b>' + (caps.webxrAvailable ? 'Доступен' : 'Нет (режим симулятора)') + '</b><br>' +
+          'Passthrough (immersive-ar): <b>' + (caps.immersiveArSupported ? 'Поддерживается' : 'Требуется Quest 3S Browser') + '</b><br>' +
+          'Голосовые команды (Web Speech): <b>' + (SAFT.AudioVoice.isSpeechSupported() ? 'Доступно' : 'Fallback через меню') + '</b><br>' +
+          'Сохранения: только игровой прогресс и настройки (данные комнаты не сохраняются).' +
+        '</div>' +
+        '<div class="section-title">Реестр 100 игровых функций</div>' +
+        '<div class="feat-list">' + fHtml + '</div>';
+    }
+
+    bindDynamicEvents(body);
+  }
+
+  function bindDynamicEvents(container) {
+    container.querySelectorAll('[data-act]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (handlers.onPetAction) handlers.onPetAction(b.getAttribute('data-act'));
+      });
+    });
+    container.querySelectorAll('[data-pc]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const cmd = b.getAttribute('data-pc');
+        if (cmd === 'sit') {
+          SAFT.PetAI.commandAction('pc');
+          SAFT.AudioVoice.say('Бегу за свой мини-компьютер SAFT OS!', 'happy');
+        } else {
+          SAFT.MiniPC.triggerAction(cmd);
+        }
+      });
+    });
+    container.querySelectorAll('[data-vcmd]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        SAFT.AudioVoice.processVoiceCommandText(b.getAttribute('data-vcmd'));
+      });
+    });
+    container.querySelectorAll('[data-emo]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const emo = b.getAttribute('data-emo');
+        SAFT.PetEntity.setEmotion(emo, 5);
+        SAFT.AudioVoice.speakVoicePattern(emo);
+      });
+    });
+    container.querySelectorAll('[data-start-game]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        SAFT.MiniGames.start(b.getAttribute('data-start-game'));
+        menuOpen = false;
+        const panel = document.getElementById('saft-drawer');
+        if (panel) panel.classList.add('hidden-drawer');
+        const toggleBtn = document.getElementById('btn-toggle-menu');
+        if (toggleBtn) toggleBtn.textContent = '☰ Меню SAFT';
+      });
+    });
+    container.querySelectorAll('[data-toy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const t = b.getAttribute('data-toy');
+        SAFT.AudioVoice.playSFX('ui');
+        if (t === 'tower') SAFT.PhysicsToys.spawnTower();
+        else if (t === 'kick') SAFT.PhysicsToys.kickNearestToy(SAFT.PetEntity.getState().pos);
+        else if (t === 'clear') { SAFT.PhysicsToys.clearToys(); showToast('Игрушки убраны'); }
+        else {
+          SAFT.PhysicsToys.spawnToy(t);
+          SAFT.AudioVoice.say('О, новая игрушка! Спасибо!', 'excited');
+        }
+      });
+    });
+    container.querySelectorAll('[data-equip]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        SAFT.Progression.equipAccessory(b.getAttribute('data-equip'));
+        renderPanel();
+      });
+    });
+    container.querySelectorAll('[data-theme]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        SAFT.Progression.setTheme(b.getAttribute('data-theme'));
+        renderPanel();
+      });
+    });
+    container.querySelectorAll('[data-set]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const s = SAFT.SaveSystem.get();
+        const key = b.getAttribute('data-set');
+        if (key === 'sound') s.settings.soundEnabled = !s.settings.soundEnabled;
+        else if (key === 'voice') s.settings.voiceEnabled = !s.settings.voiceEnabled;
+        else if (key === 'autonomy') s.settings.autonomyEnabled = !s.settings.autonomyEnabled;
+        else if (key === 'save_fav') {
+          const p = SAFT.PetEntity.getState().pos;
+          s.settings.favoriteSpot = { x: p.x, y: p.y, z: p.z };
+          showToast('⭐ Любимое место SAFT CODE сохранено!');
+        } else if (key === 'reset_save') {
+          SAFT.SaveSystem.reset();
+          SAFT.PetEntity.equipAccessory('none');
+          SAFT.Progression.applyCurrentTheme();
+          showToast('Прогресс сброшен к начальному состоянию');
+        }
+        SAFT.SaveSystem.save();
+        renderPanel();
+        updateTopBar();
+      });
+    });
+  }
+
+  return {
+    init,
+    renderPanel,
+    updateTopBar,
+    renderMiniGameHUD,
+    showSpeechBubble,
+    showToast
+  };
+})();
+
+
+// ===== MODULE: src/main.js =====
+// SAFT: CODE PET — Главный модуль приложения, рендер, камера, интеракции (Мышь + Тач + Quest 3S Touch/Hands)
+window.SAFT = window.SAFT || {};
+
+SAFT.Main = (function () {
+  let renderer, scene, camera, clock;
+  let raycaster = new THREE.Raycaster();
+  let pointer = new THREE.Vector2();
+  let camYaw = 0;
+  let camPitch = 0.24;
+  let camDist = 2.55;
+  let isDraggingCam = false;
+  let lastPointer = { x: 0, y: 0 };
+  let hudTick = 0;
+
+  async function boot() {
+    SAFT.SaveSystem.load();
+
+    const container = document.getElementById('viewport');
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setClearColor(SAFT.CONST.COLORS.DARK_BG, 1);
+    container.appendChild(renderer.domElement);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(
+      62,
+      (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+      0.05,
+      40
+    );
+    updateDesktopCamera();
+
+    clock = new THREE.Clock();
+
+    // Инициализация всех подсистем
+    await SAFT.MRSystem.init(renderer, scene);
+    SAFT.PetEntity.create(scene);
+    SAFT.PhysicsToys.init(scene);
+    SAFT.MiniPC.create(scene);
+    SAFT.Progression.init(scene, function (msg) { SAFT.UI.showToast(msg); });
+    SAFT.MiniGames.init(scene, function (activeGame) { SAFT.UI.renderMiniGameHUD(activeGame); });
+
+    SAFT.AudioVoice.initVoiceCommands(handleVoiceCommand, function (text) {
+      SAFT.UI.showSpeechBubble(text);
+    });
+
+    SAFT.UI.init({
+      onPetAction: handlePetAction
+    });
+
+    setupInput(renderer.domElement);
+    window.addEventListener('resize', onResize);
+
+    // Особая анимация запуска (появление из виртуального портала!)
+    SAFT.PetEntity.triggerPortalAnimation(new THREE.Vector3(0, 0, -0.55));
+    setTimeout(function () {
+      const g = SAFT.CONST.DIALOGUES.greetings;
+      SAFT.AudioVoice.say(g[Math.floor(Math.random() * g.length)], 'happy');
+    }, 900);
+
+    renderer.setAnimationLoop(animate);
+  }
+
+  function updateDesktopCamera() {
+    if (SAFT.MRSystem.getCapabilities().inXRSession) return;
+    const lookTarget = new THREE.Vector3(0, 0.52, -0.75);
+    camera.position.set(
+      lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+      lookTarget.y + Math.sin(camPitch) * camDist + 0.32,
+      lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+    );
+    camera.lookAt(lookTarget);
+  }
+
+  function onResize() {
+    const container = document.getElementById('viewport');
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  function handleVoiceCommand(cmd) {
+    SAFT.Progression.recordVoiceCommand();
+    const d = SAFT.CONST.DIALOGUES;
+    if (cmd === 'call') {
+      SAFT.PetAI.commandAction('call', camera.position);
+      SAFT.AudioVoice.say(d.nameReact[Math.floor(Math.random() * d.nameReact.length)], 'excited');
+    } else if (cmd === 'dance') {
+      SAFT.PetAI.commandAction('dance');
+      SAFT.AudioVoice.say('Танцуем! Смотри, как ножки двигаются!', 'excited');
+    } else if (cmd === 'jump') {
+      SAFT.PetAI.commandAction('jump');
+      SAFT.AudioVoice.say('Оп-ля! Прыжок!', 'happy');
+    } else if (cmd === 'sit') {
+      SAFT.PetAI.commandAction('sit');
+      SAFT.AudioVoice.say('Сижу смирно, бип!', 'happy');
+    } else if (cmd === 'sleep') {
+      SAFT.PetAI.commandAction('sleep');
+      SAFT.AudioVoice.say('Zzz... Немного посплю...', 'sleepy');
+    } else if (cmd === 'spin') {
+      SAFT.PetAI.commandAction('spin');
+      SAFT.AudioVoice.say('Кружусь-верчусь!', 'excited');
+    } else if (cmd === 'pc') {
+      SAFT.PetAI.commandAction('pc');
+      SAFT.AudioVoice.say('Иду проверять мой мини-компьютер!', 'curious');
+    } else if (cmd === 'joke') {
+      SAFT.PetEntity.setEmotion('happy', 4);
+      SAFT.AudioVoice.say(d.jokes[Math.floor(Math.random() * d.jokes.length)], 'happy');
+    } else if (cmd === 'hello') {
+      SAFT.PetEntity.jump(2.8);
+      SAFT.AudioVoice.say(d.greetings[Math.floor(Math.random() * d.greetings.length)], 'happy');
+    } else if (cmd === 'bye') {
+      SAFT.PetEntity.setEmotion('shy', 4);
+      SAFT.AudioVoice.say(d.farewells[Math.floor(Math.random() * d.farewells.length)], 'shy');
+    } else if (cmd === 'portal') {
+      SAFT.Progression.spawnVirtualPortal();
+    } else if (cmd === 'crown') {
+      SAFT.Progression.triggerCrownEmotion();
+    } else if (cmd === 'play') {
+      SAFT.PhysicsToys.spawnToy('ball');
+      SAFT.AudioVoice.say('Ура, играем с мячиком!', 'excited');
+    } else {
+      SAFT.PetEntity.setEmotion('curious', 3);
+      SAFT.AudioVoice.say('Бип? Я услышал голос! Попробуй: «САФТ», «танцуй», «прыгай», «шутка»!', 'curious');
+    }
+  }
+
+  function handlePetAction(action) {
+    SAFT.AudioVoice.ensureContext();
+    const d = SAFT.CONST.DIALOGUES;
+    const pState = SAFT.PetEntity.getState();
+
+    if (action === 'pet') {
+      SAFT.PetEntity.setEmotion('love', 4);
+      SAFT.PetEntity.jump(2.1);
+      SAFT.PetAI.boostNeed('social', 22);
+      SAFT.Progression.recordPetting();
+      SAFT.MRSystem.triggerHaptic(undefined, 0.4, 70);
+      SAFT.AudioVoice.say(d.petted[Math.floor(Math.random() * d.petted.length)], 'love');
+    } else if (action === 'tickle') {
+      SAFT.PetEntity.setEmotion('happy', 4);
+      SAFT.PetEntity.setAction('dance');
+      SAFT.PetAI.boostNeed('fun', 20);
+      SAFT.Progression.recordPetting();
+      SAFT.AudioVoice.say(d.tickled[Math.floor(Math.random() * d.tickled.length)], 'happy');
+    } else if (action === 'grab') {
+      const grabbing = !SAFT.PetEntity.isGrabbed();
+      SAFT.PetEntity.setGrabbed(grabbing);
+      if (grabbing) {
+        pState.pos.set(0, 1.05, 0.15);
+        SAFT.AudioVoice.say(d.pickedUp[Math.floor(Math.random() * d.pickedUp.length)], 'surprised');
+      } else {
+        SAFT.AudioVoice.say('Оп! Приземлился мягко!', 'happy');
+      }
+    } else if (action === 'spin_hands') {
+      if (!SAFT.PetEntity.isGrabbed()) {
+        SAFT.PetEntity.setGrabbed(true);
+        pState.pos.set(0, 1.05, 0.15);
+      }
+      SAFT.PetEntity.addSpinInHands();
+    } else if (action === 'place_table') {
+      SAFT.PetEntity.setGrabbed(false);
+      pState.pos.set(0.95, 0.78, -1.05);
+      pState.vel.set(0, 0, 0);
+      SAFT.PetEntity.setAction('sit');
+      SAFT.PetEntity.setEmotion('excited', 3.5);
+      SAFT.Progression.unlockAchievement('table_climber');
+      SAFT.AudioVoice.say('О, я на столе! Отсюда всё видно!', 'excited');
+    } else if (action === 'poke') {
+      pState.vel.set((Math.random() - 0.5) * 2.4, 1.4, -1.8);
+      SAFT.PetEntity.setEmotion('angry', 3);
+      SAFT.AudioVoice.playSFX('bonk');
+      SAFT.AudioVoice.say(d.poked[Math.floor(Math.random() * d.poked.length)], 'angry');
+    } else if (action === 'call') {
+      handleVoiceCommand('call');
+    } else if (action === 'loud_sound') {
+      SAFT.AudioVoice.playSFX('loud_boom');
+      SAFT.PetEntity.jump(3.6);
+      SAFT.PetEntity.setEmotion('scared', 4);
+      SAFT.AudioVoice.say(d.scared[Math.floor(Math.random() * d.scared.length)], 'scared');
+    } else if (action === 'portal') {
+      SAFT.Progression.spawnVirtualPortal();
+    } else if (action === 'crown') {
+      SAFT.Progression.triggerCrownEmotion();
+    } else if (action === 'night') {
+      SAFT.Progression.toggleNightMode();
+    } else if (action === 'anchor') {
+      const a = SAFT.MRSystem.createSpatialAnchor(pState.pos, 'Якорь SAFT');
+      SAFT.UI.showToast('⚓ Пространственный якорь создан (' + a.x.toFixed(2) + ', ' + a.z.toFixed(2) + ')');
+      SAFT.AudioVoice.playSFX('ui');
+    }
+  }
+
+  function setupInput(dom) {
+    dom.addEventListener('pointerdown', function (e) {
+      SAFT.AudioVoice.ensureContext();
+      if (e.button === 2 || e.shiftKey) {
+        isDraggingCam = true;
+        lastPointer = { x: e.clientX, y: e.clientY };
+        return;
+      }
+
+      const rect = dom.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      // 1. Проверка попадания по целям мини-игр (токены, чекпоинты, глитч-кубы)
+      const propGroup = SAFT.MiniGames.getPropGroup();
+      if (propGroup && propGroup.children.length > 0) {
+        const mgHits = raycaster.intersectObjects(propGroup.children, true);
+        if (mgHits.length > 0) {
+          const hitObj = mgHits[0].object;
+          if (SAFT.MiniGames.handleObjectHit(hitObj.userData.miniGameTarget === 'race_checkpoint' ? 'race_checkpoint' : hitObj, mgHits[0].point)) {
+            return;
+          }
+        }
+      }
+
+      // 2. Проверка клика по питомцу SAFT CODE
+      const petRoot = SAFT.PetEntity.getRoot();
+      if (petRoot) {
+        const petHits = raycaster.intersectObject(petRoot, true);
+        if (petHits.length > 0) {
+          if (SAFT.MiniGames.handleObjectHit('pet', petHits[0].point)) return;
+          handlePetAction('pet');
+          return;
+        }
+      }
+
+      // 3. Проверка клика по игрушкам (толкание / разбивание коробок)
+      const toyMeshes = SAFT.PhysicsToys.getToys().map(function (t) { return t.mesh; });
+      if (toyMeshes.length > 0) {
+        const toyHits = raycaster.intersectObjects(toyMeshes, false);
+        if (toyHits.length > 0) {
+          const hitMesh = toyHits[0].object;
+          const toy = SAFT.PhysicsToys.getToys().find(function (t) { return t.mesh === hitMesh; });
+          if (toy) {
+            if (toy.breakable) {
+              SAFT.PhysicsToys.smashToy(toy);
+            } else {
+              const dir = toy.pos.clone().sub(camera.position).normalize();
+              toy.vel.set(dir.x * 3.8, 2.2, dir.z * 3.8);
+              SAFT.AudioVoice.playSFX('bounce');
+            }
+            return;
+          }
+        }
+      }
+
+      // 4. Клик по полу в апорте или вращение камеры
+      if (SAFT.MiniGames.isRunning() && SAFT.MiniGames.getActive().def.id === 'fetch') {
+        SAFT.MiniGames.handleObjectHit('floor', new THREE.Vector3((pointer.x) * 1.6, 0, -1.2 + pointer.y * 0.8));
+        return;
+      }
+
+      isDraggingCam = true;
+      lastPointer = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('pointermove', function (e) {
+      if (!isDraggingCam) return;
+      const dx = e.clientX - lastPointer.x;
+      const dy = e.clientY - lastPointer.y;
+      lastPointer = { x: e.clientX, y: e.clientY };
+      camYaw -= dx * 0.006;
+      camPitch = Math.max(0.05, Math.min(0.85, camPitch + dy * 0.005));
+      updateDesktopCamera();
+    });
+
+    window.addEventListener('pointerup', function () {
+      isDraggingCam = false;
+    });
+
+    dom.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    // Горячие клавиши (Пробел — прыжок/блок, стрелки — танец)
+    window.addEventListener('keydown', function (e) {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (SAFT.MiniGames.isRunning()) {
+          const id = SAFT.MiniGames.getActive().def.id;
+          if (id === 'obstacles') SAFT.MiniGames.triggerControl('jump');
+          else if (id === 'tower') SAFT.MiniGames.triggerControl('drop');
+          else if (id === 'basketball') SAFT.MiniGames.triggerControl('shoot');
+          else if (id === 'race') SAFT.MiniGames.triggerControl('dash');
+        } else {
+          SAFT.PetEntity.jump(3.8);
+        }
+      } else if (SAFT.MiniGames.isRunning() && SAFT.MiniGames.getActive().def.id === 'dance') {
+        if (e.code === 'ArrowLeft') SAFT.MiniGames.triggerControl('left');
+        if (e.code === 'ArrowUp') SAFT.MiniGames.triggerControl('up');
+        if (e.code === 'ArrowRight') SAFT.MiniGames.triggerControl('right');
+        if (e.code === 'ArrowDown') SAFT.MiniGames.triggerControl('down');
+      }
+    });
+  }
+
+  function animate(timestamp, xrFrame) {
+    const dt = Math.min(0.05, clock.getDelta());
+
+    if (xrFrame) {
+      SAFT.MRSystem.updateXRFrame(xrFrame);
+    }
+
+    SAFT.PetAI.update(dt, camera.position);
+    SAFT.PetEntity.update(dt);
+    SAFT.PhysicsToys.update(dt);
+    SAFT.MiniPC.update(dt);
+    SAFT.MiniGames.update(dt);
+    SAFT.Progression.update(dt);
+
+    hudTick += dt;
+    if (hudTick > 0.35) {
+      hudTick = 0;
+      SAFT.UI.updateTopBar();
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  return { boot };
+})();
+
+window.addEventListener('load', function () {
+  SAFT.Main.boot();
+});
+
+
+</script>
+</body>
+</html>

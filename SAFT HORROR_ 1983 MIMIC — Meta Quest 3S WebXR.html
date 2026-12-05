@@ -1,0 +1,2493 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SAFT HORROR: 1983 MIMIC — Meta Quest 3S WebXR</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #050505; color: #E5E7EB;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #vr-overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 42%, rgba(30, 107, 255, 0.14), rgba(5, 5, 5, 0.88) 72%);
+    pointer-events: auto; transition: opacity 0.45s ease;
+    padding: 24px; text-align: center;
+  }
+  #vr-overlay.hidden { opacity: 0; pointer-events: none; }
+  .saft-badge {
+    font-size: 11px; letter-spacing: 0.34em; text-transform: uppercase;
+    color: #1E6BFF; border: 1px solid rgba(30, 107, 255, 0.45);
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+    background: rgba(5, 5, 5, 0.78);
+  }
+  .saft-title {
+    font-size: clamp(28px, 5vw, 54px); font-weight: 900; letter-spacing: 0.08em;
+    color: #FFFFFF; text-shadow: 0 0 28px rgba(30, 107, 255, 0.45);
+    line-height: 1.08;
+  }
+  .saft-title span { color: #FF6B00; text-shadow: 0 0 24px rgba(255, 107, 0, 0.55); }
+  .saft-sub {
+    margin-top: 10px; font-size: 13px; letter-spacing: 0.22em;
+    color: #9CA3AF; text-transform: uppercase;
+  }
+  .saft-specs {
+    margin-top: 22px; max-width: 520px; font-size: 13px; line-height: 1.6;
+    color: #94A3B8; background: rgba(10, 12, 18, 0.82);
+    border: 1px solid rgba(30, 107, 255, 0.25); border-radius: 12px; padding: 14px 18px;
+  }
+  .saft-specs strong { color: #FF6B00; }
+  #enter-vr-btn {
+    margin-top: 28px; padding: 16px 38px; font-size: 16px; font-weight: 800;
+    letter-spacing: 0.14em; text-transform: uppercase; color: #FFFFFF;
+    background: linear-gradient(135deg, #1E6BFF 0%, #1045B5 100%);
+    border: 1px solid #4D8EFF; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 0 32px rgba(30, 107, 255, 0.45);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  }
+  #enter-vr-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 42px rgba(255, 107, 0, 0.55);
+    background: linear-gradient(135deg, #FF6B00 0%, #C84E00 100%);
+    border-color: #FF9447;
+  }
+  #enter-vr-btn:disabled {
+    opacity: 0.55; cursor: not-allowed; transform: none;
+  }
+  #vr-status {
+    margin-top: 14px; font-size: 12px; color: #FF6B00; min-height: 18px;
+    letter-spacing: 0.06em;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<div id="vr-overlay">
+  <div class="saft-badge">SAFT OS v19.83 &bull; META QUEST 3S ONLY</div>
+  <h1 class="saft-title">SAFT HORROR:<br><span>1983 MIMIC</span></h1>
+  <div class="saft-sub">Made by bysaful &bull; Gorilla Tag Physics &bull; Standalone WebXR</div>
+  <div class="saft-specs">
+    Передвижение <strong>только физическим отталкиванием руками</strong> от пола, стен, столов и вентиляции.<br>
+    Выбор роли, статистика и цвет шерсти — на 3D-панели <strong>SAFT OS</strong> в комнате охраны.<br>
+    <strong>Выживший:</strong> тряси правую руку (динамо-фонарик), собери 3 ключ-карты и открой выход.<br>
+    <strong>Мимик:</strong> правый Trigger — сброс костюма Спринг Бонни; левый Trigger — имитация голоса; оба Grip + рывок в стороны — расчленение.
+  </div>
+  <button id="enter-vr-btn" type="button">ВОЙТИ В VR (QUEST 3S)</button>
+  <div id="vr-status">Проверка WebXR гарнитуры...</div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // =========================================================================
+  // 1. CONSTANTS, STORAGE & GLOBAL STATE (ZERO ALLOCATIONS IN LOOP)
+  // =========================================================================
+  const STORAGE_KEY = 'saft_horror_1983_mimic_stats_v1';
+  const FUR_PALETTE = [
+    { id: 'blue',   name: 'SAFT BLUE',   hex: 0x1E6BFF, css: '#1E6BFF' },
+    { id: 'orange', name: 'MIMIC FLAME', hex: 0xFF6B00, css: '#FF6B00' },
+    { id: 'black',  name: 'CHARCOAL',    hex: 0x1A1C20, css: '#2B2F36' },
+    { id: 'white',  name: 'GHOST WHITE', hex: 0xEEF2F7, css: '#EEF2F7' }
+  ];
+
+  const BOT_PROFILES = [
+    { nick: 'Artyom_Pro', color: 0x1E6BFF, pitch: 1.05, voiceFreq: 210 },
+    { nick: 'Khasan_95',  color: 0xFF6B00, pitch: 0.88, voiceFreq: 165 },
+    { nick: 'Saful_Fan',  color: 0x14B8A6, pitch: 1.18, voiceFreq: 245 },
+    { nick: 'NoobMaster', color: 0xE2E8F0, pitch: 1.28, voiceFreq: 270 },
+    { nick: 'Ghost_01',   color: 0x8B5CF6, pitch: 0.94, voiceFreq: 185 }
+  ];
+
+  const BOT_PHRASES = [
+    'Где ключ от выхода?!',
+    'Он в коридоре!',
+    'Закрывай дверь!',
+    'Прыгай на столы, он рядом!',
+    'Кто там в темноте?!',
+    'Беги к сцене, быстрее!'
+  ];
+
+  const MIMIC_LURE_PHRASES = [
+    'Пацаны, я нашёл выход, идите сюда!',
+    'Сюда! Дверь открыта, быстрее!',
+    'Я на кухне, тут безопасно, идите!'
+  ];
+
+  const stats = {
+    survivorWins: 0,
+    mimicWins: 0,
+    winStreak: 0,
+    totalDismembered: 0,
+    role: 'survivor', // 'survivor' | 'mimic'
+    furIndex: 0
+  };
+
+  function loadStats() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.survivorWins === 'number') stats.survivorWins = parsed.survivorWins;
+        if (typeof parsed.mimicWins === 'number') stats.mimicWins = parsed.mimicWins;
+        if (typeof parsed.winStreak === 'number') stats.winStreak = parsed.winStreak;
+        if (typeof parsed.totalDismembered === 'number') stats.totalDismembered = parsed.totalDismembered;
+        if (parsed.role === 'survivor' || parsed.role === 'mimic') stats.role = parsed.role;
+        if (typeof parsed.furIndex === 'number' && parsed.furIndex >= 0 && parsed.furIndex < FUR_PALETTE.length) {
+          stats.furIndex = parsed.furIndex;
+        }
+      }
+    } catch (e) {
+      // Storage unavailable
+    }
+  }
+
+  function saveStats() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    } catch (e) {
+      // Storage unavailable
+    }
+  }
+
+  loadStats();
+
+  const gameState = {
+    phase: 'lobby', // 'lobby' | 'playing' | 'victory' | 'defeat'
+    matchTime: 0,
+    power: 100.0,
+    leftDoorClosed: false,
+    rightDoorClosed: false,
+    keysCollected: 0,
+    totalKeys: 3,
+    exitUnlocked: false,
+    flashlightCharge: 1.0,
+    mimicSuitOn: true,
+    mimicShedTimer: 0,
+    mimicLastVictimNick: 'Artyom_Pro',
+    mimicLastVictimPitch: 1.05,
+    mimicLastVictimFreq: 210,
+    mimicLureCooldown: 0,
+    lureActiveTimer: 0,
+    lurePos: new THREE.Vector3(0, 1, 0),
+    resultBanner: '',
+    resultTimer: 0,
+    botsAlive: 5,
+    panelDirty: true,
+    frameCounter: 0
+  };
+
+  // Pre-allocated scratch math objects (ZERO GC IN ANIMATE LOOP)
+  const _v1 = new THREE.Vector3();
+  const _v2 = new THREE.Vector3();
+  const _v3 = new THREE.Vector3();
+  const _v4 = new THREE.Vector3();
+  const _v5 = new THREE.Vector3();
+  const _v6 = new THREE.Vector3();
+  const _handWorld = new THREE.Vector3();
+  const _handDelta = new THREE.Vector3();
+  const _pushAccum = new THREE.Vector3();
+  const _q1 = new THREE.Quaternion();
+  const _m1 = new THREE.Matrix4();
+  const _s1 = new THREE.Vector3(1, 1, 1);
+  const _e1 = new THREE.Euler();
+  const _c1 = new THREE.Color();
+  const _up = new THREE.Vector3(0, 1, 0);
+
+  // =========================================================================
+  // 2. THREE.JS RENDERER, SCENE & STRICTLY 3 LIGHTS (72-90 FPS QUEST 3S)
+  // =========================================================================
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    stencil: false
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.xr.enabled = true;
+  if (typeof renderer.xr.setFoveation === 'function') {
+    renderer.xr.setFoveation(1);
+  }
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = false; // Zero shadow map overhead for locked 90 FPS on Quest 3S
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050505);
+  scene.fog = new THREE.FogExp2(0x050505, 0.042);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 58);
+
+  // Player Rig (Gorilla Tag physical body)
+  const playerRig = new THREE.Group();
+  playerRig.position.set(0, 0.0, 13.5);
+  playerRig.add(camera);
+  scene.add(playerRig);
+
+  // STRICTLY 3 LIGHTS MAXIMUM IN ENTIRE SCENE:
+  // Light 1: Subtle dark hemisphere ambient
+  const hemiLight = new THREE.HemisphereLight(0x1a2845, 0x050505, 0.48);
+  scene.add(hemiLight);
+
+  // Light 2: SAFT Dynamo Flashlight (SpotLight attached dynamically to right hand / Mimic eyes)
+  const flashLight = new THREE.SpotLight(0xfff1d6, 2.9, 24, Math.PI / 5.0, 0.52, 1.45);
+  flashLight.position.set(0, 1.4, 13.5);
+  flashLight.target.position.set(0, 1.2, 8.0);
+  scene.add(flashLight);
+  scene.add(flashLight.target);
+
+  // Light 3: Dynamic Office / Alert PointLight
+  const officeLight = new THREE.PointLight(0x1E6BFF, 1.55, 18, 1.6);
+  officeLight.position.set(0, 3.6, 13.5);
+  scene.add(officeLight);
+
+  // =========================================================================
+  // 3. PROCEDURAL 3D WEB AUDIO ENGINE (SPATIAL PANNER, SPEECH, SCREAMS, SFX)
+  // =========================================================================
+  let audioCtx = null;
+  let masterGain = null;
+  let noiseBuffer = null;
+
+  function initAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.85;
+    masterGain.connect(audioCtx.destination);
+
+    // Pre-build 2-second white noise buffer
+    const sr = audioCtx.sampleRate;
+    noiseBuffer = audioCtx.createBuffer(1, sr * 2, sr);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    startAmbientHum();
+  }
+
+  function updateAudioListener() {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    camera.getWorldPosition(_v1);
+    camera.getWorldDirection(_v2);
+    const listener = audioCtx.listener;
+    if (listener.positionX) {
+      listener.positionX.value = _v1.x;
+      listener.positionY.value = _v1.y;
+      listener.positionZ.value = _v1.z;
+      listener.forwardX.value = _v2.x;
+      listener.forwardY.value = _v2.y;
+      listener.forwardZ.value = _v2.z;
+      listener.upX.value = 0;
+      listener.upY.value = 1;
+      listener.upZ.value = 0;
+    } else if (listener.setPosition) {
+      listener.setPosition(_v1.x, _v1.y, _v1.z);
+      listener.setOrientation(_v2.x, _v2.y, _v2.z, 0, 1, 0);
+    }
+  }
+
+  function createPanner(pos, refDist, maxDist) {
+    const panner = audioCtx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = refDist || 2.0;
+    panner.maxDistance = maxDist || 36.0;
+    panner.rolloffFactor = 1.45;
+    if (panner.positionX) {
+      panner.positionX.value = pos.x;
+      panner.positionY.value = pos.y;
+      panner.positionZ.value = pos.z;
+    } else if (panner.setPosition) {
+      panner.setPosition(pos.x, pos.y, pos.z);
+    }
+    panner.connect(masterGain);
+    return panner;
+  }
+
+  function startAmbientHum() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 54;
+    osc2.type = 'triangle';
+    osc2.frequency.value = 108.5;
+    g.gain.value = 0.045;
+    osc.connect(g);
+    osc2.connect(g);
+    g.connect(masterGain);
+    osc.start();
+    osc2.start();
+  }
+
+  function playHandSlapSFX(pos, intensity) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 1.2, 18);
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(115 + intensity * 60, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+    gain.gain.setValueAtTime(Math.min(0.45, 0.14 + intensity * 0.25), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(pan);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  function playDynamoCrankSFX(pos) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 1.0, 10);
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.linearRampToValueAtTime(520, now + 0.08);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(g);
+    g.connect(pan);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  function playDoorSFX(pos, closing) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 2.5, 28);
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(closing ? 140 : 80, now);
+    osc.frequency.exponentialRampToValueAtTime(closing ? 42 : 165, now + 0.32);
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.connect(g);
+    g.connect(pan);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
+  function playButtonClickSFX(pos, high) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 1.5, 12);
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(high ? 880 : 420, now);
+    osc.frequency.exponentialRampToValueAtTime(high ? 1320 : 260, now + 0.07);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(g);
+    g.connect(pan);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  function playSuitShedSFX(pos) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 3.0, 38);
+    // Metallic screech + pneumatic hiss
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.exponentialRampToValueAtTime(65, now + 0.55);
+    g.gain.setValueAtTime(0.4, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    osc.connect(g);
+    g.connect(pan);
+    osc.start(now);
+    osc.stop(now + 0.62);
+
+    if (noiseBuffer) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1800, now);
+      bp.Q.value = 2.0;
+      const ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.32, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(pan);
+      src.start(now);
+      src.stop(now + 0.52);
+    }
+  }
+
+  function playDismemberSFX(pos) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 3.0, 40);
+    // Wet crunch + low sub thud
+    const sub = audioCtx.createOscillator();
+    const sg = audioCtx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(95, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.42);
+    sg.gain.setValueAtTime(0.65, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    sub.connect(sg);
+    sg.connect(pan);
+    sub.start(now);
+    sub.stop(now + 0.46);
+
+    if (noiseBuffer) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(950, now);
+      lp.frequency.exponentialRampToValueAtTime(240, now + 0.38);
+      const ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.55, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      src.connect(lp);
+      lp.connect(ng);
+      ng.connect(pan);
+      src.start(now);
+      src.stop(now + 0.42);
+    }
+  }
+
+  // Procedural 3D spatial formant speech + Web Speech API fallback
+  let lastSpeechTime = 0;
+  function playBotVoice3D(pos, phrase, baseFreq, pitch, isMimicGlitch) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 2.5, 34);
+
+    // Formant vocal syllable synthesis in exact 3D space
+    const syllables = Math.min(8, Math.max(4, Math.floor(phrase.length / 4)));
+    for (let i = 0; i < syllables; i++) {
+      const t0 = now + i * 0.13;
+      const dur = 0.11;
+      const osc = audioCtx.createOscillator();
+      const f1 = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+
+      osc.type = isMimicGlitch ? 'sawtooth' : 'triangle';
+      const jitter = isMimicGlitch ? ((i % 2 === 0 ? 1.24 : 0.72)) : (0.92 + ((i * 37) % 17) * 0.01);
+      osc.frequency.setValueAtTime(baseFreq * jitter, t0);
+      osc.frequency.linearRampToValueAtTime(baseFreq * jitter * 0.88, t0 + dur);
+
+      f1.type = 'bandpass';
+      f1.frequency.setValueAtTime(600 + ((i * 211) % 900), t0);
+      f1.Q.value = isMimicGlitch ? 5.5 : 3.2;
+
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(isMimicGlitch ? 0.24 : 0.17, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+      osc.connect(f1);
+      f1.connect(g);
+      g.connect(pan);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.01);
+    }
+
+    // Distance-attenuated Web Speech API for intelligible Russian callouts
+    camera.getWorldPosition(_v1);
+    const dist = _v1.distanceTo(pos);
+    if (dist < 24 && (now - lastSpeechTime) > 2.4 && 'speechSynthesis' in window) {
+      lastSpeechTime = now;
+      try {
+        const u = new SpeechSynthesisUtterance(phrase);
+        u.lang = 'ru-RU';
+        u.pitch = isMimicGlitch ? Math.max(0.45, pitch * 0.68) : pitch;
+        u.rate = isMimicGlitch ? 0.82 : 1.15;
+        u.volume = Math.max(0.12, Math.min(1.0, 1.0 - dist / 26));
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        // Speech synthesis unavailable in headless browser
+      }
+    }
+  }
+
+  // Prolonged panicked 3D scream when Mimic scares or grabs a bot
+  function playPanicScream3D(pos, baseFreq) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const pan = createPanner(pos, 3.0, 42);
+    const dur = 1.35;
+
+    const osc = audioCtx.createOscillator();
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    const formant = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(baseFreq * 2.4, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 3.3, now + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.9, now + dur);
+
+    lfo.type = 'sine';
+    lfo.frequency.value = 18;
+    lfoGain.gain.value = 34;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(1450, now);
+    formant.frequency.linearRampToValueAtTime(2100, now + 0.5);
+    formant.Q.value = 3.6;
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.42, now + 0.06);
+    gain.gain.setValueAtTime(0.36, now + 0.9);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    osc.connect(formant);
+    formant.connect(gain);
+    gain.connect(pan);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + dur + 0.02);
+    lfo.stop(now + dur + 0.02);
+  }
+
+  // =========================================================================
+  // 4. COLLISION SYSTEM (STATIC AABBs + DYNAMIC BLAST DOORS)
+  // =========================================================================
+  // Every collider: { minX, maxX, minY, maxY, minZ, maxZ, active, climbable, tag }
+  const colliders = [];
+
+  function addCollider(cx, cy, cz, sx, sy, sz, tag) {
+    const c = {
+      minX: cx - sx * 0.5, maxX: cx + sx * 0.5,
+      minY: cy - sy * 0.5, maxY: cy + sy * 0.5,
+      minZ: cz - sz * 0.5, maxZ: cz + sz * 0.5,
+      active: true,
+      climbable: true,
+      tag: tag || 'solid'
+    };
+    colliders.push(c);
+    return c;
+  }
+
+  // Materials (reused globally for minimal draw calls)
+  const matWallDark = new THREE.MeshStandardMaterial({ color: 0x11141c, roughness: 0.88, metalness: 0.12 });
+  const matWallTrim = new THREE.MeshStandardMaterial({ color: 0x1a1f2c, roughness: 0.72, metalness: 0.25 });
+  const matMetalRust = new THREE.MeshStandardMaterial({ color: 0x2b292c, roughness: 0.55, metalness: 0.72 });
+  const matTableTop = new THREE.MeshStandardMaterial({ color: 0x1b202b, roughness: 0.65, metalness: 0.15 });
+  const matStageWood = new THREE.MeshStandardMaterial({ color: 0x241712, roughness: 0.82, metalness: 0.08 });
+  const matNeonBlue = new THREE.MeshBasicMaterial({ color: 0x1E6BFF });
+  const matNeonOrange = new THREE.MeshBasicMaterial({ color: 0xFF6B00 });
+  const matNeonWhite = new THREE.MeshBasicMaterial({ color: 0xE5E7EB });
+  const matVentMetal = new THREE.MeshStandardMaterial({ color: 0x222834, roughness: 0.45, metalness: 0.78 });
+  const matDoorSteel = new THREE.MeshStandardMaterial({ color: 0x262c38, roughness: 0.42, metalness: 0.82 });
+  const matArcadeBody = new THREE.MeshStandardMaterial({ color: 0x0e1118, roughness: 0.5, metalness: 0.35 });
+  const matKitchenSteel = new THREE.MeshStandardMaterial({ color: 0x454e5e, roughness: 0.32, metalness: 0.85 });
+
+  function addBox(cx, cy, cz, sx, sy, sz, mat, solid, tag) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    mesh.position.set(cx, cy, cz);
+    scene.add(mesh);
+    let col = null;
+    if (solid !== false) {
+      col = addCollider(cx, cy, cz, sx, sy, sz, tag);
+    }
+    return { mesh, col };
+  }
+
+  // =========================================================================
+  // 5. BUILD MODERNIZED 1983 PIZZERIA (INSTANCED MESHES + FULL FLOORPLAN)
+  // =========================================================================
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  // Floor & Ceiling colliders (46m x 36m)
+  addCollider(0, -0.25, 1, 46, 0.5, 36, 'floor');
+  addCollider(0, 5.45, 1, 46, 0.5, 36, 'ceiling');
+
+  // InstancedMesh 1983 Checkerboard Floor (23 x 18 tiles = 414 instances, 1 draw call!)
+  (function buildInstancedFloorAndCeiling() {
+    const cols = 23;
+    const rows = 18;
+    const tileSize = 2.0;
+    const total = cols * rows;
+    const tileGeo = new THREE.PlaneGeometry(tileSize, tileSize);
+    tileGeo.rotateX(-Math.PI / 2);
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.14 });
+    const floorInst = new THREE.InstancedMesh(tileGeo, tileMat, total);
+
+    const cDark = new THREE.Color(0x0a0c12);
+    const cLight = new THREE.Color(0x1b202d);
+    const cRedAccent = new THREE.Color(0x281410);
+
+    let idx = 0;
+    for (let ix = 0; ix < cols; ix++) {
+      for (let iz = 0; iz < rows; iz++) {
+        const px = (ix - cols * 0.5 + 0.5) * tileSize;
+        const pz = (iz - rows * 0.5 + 0.5) * tileSize + 1.0;
+        _m1.makeTranslation(px, 0, pz);
+        floorInst.setMatrixAt(idx, _m1);
+        const checker = (ix + iz) % 2 === 0;
+        if (Math.abs(px) < 5 && pz > 9.5) {
+          floorInst.setColorAt(idx, checker ? cDark : cRedAccent);
+        } else {
+          floorInst.setColorAt(idx, checker ? cDark : cLight);
+        }
+        idx++;
+      }
+    }
+    floorInst.instanceMatrix.needsUpdate = true;
+    if (floorInst.instanceColor) floorInst.instanceColor.needsUpdate = true;
+    scene.add(floorInst);
+
+    // Ceiling dark plane
+    const ceilMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 36),
+      new THREE.MeshStandardMaterial({ color: 0x07080c, roughness: 0.95 })
+    );
+    ceilMesh.rotation.x = Math.PI / 2;
+    ceilMesh.position.set(0, 5.2, 1.0);
+    scene.add(ceilMesh);
+
+    // InstancedMesh Ceiling Beams & Pipes (1 draw call)
+    const beamGeo = new THREE.BoxGeometry(44, 0.24, 0.28);
+    const beamInst = new THREE.InstancedMesh(beamGeo, matMetalRust, 10);
+    for (let i = 0; i < 10; i++) {
+      _m1.makeTranslation(0, 5.05, -14 + i * 3.4);
+      beamInst.setMatrixAt(i, _m1);
+    }
+    beamInst.instanceMatrix.needsUpdate = true;
+    scene.add(beamInst);
+  })();
+
+  // Outer Perimeter Walls (X: -22..22, Z: -16..18, H: 5.2)
+  addBox(0, 2.6, -16, 44.4, 5.2, 0.4, matWallDark); // North
+  addBox(0, 2.6, 18, 44.4, 5.2, 0.4, matWallDark);  // South
+  addBox(-22, 2.6, 1, 0.4, 5.2, 34.4, matWallDark); // West
+  addBox(22, 2.6, 1, 0.4, 5.2, 34.4, matWallDark);  // East
+
+  // =========================================================================
+  // SAFE OFFICE (X: -5..5, Z: 10..18) + WORKING BLAST DOORS
+  // =========================================================================
+  // North Office Wall (faces main hall, with dark observation window)
+  addBox(-3.2, 2.6, 10, 3.6, 5.2, 0.35, matWallTrim);
+  addBox(3.2, 2.6, 10, 3.6, 5.2, 0.35, matWallTrim);
+  addBox(0, 0.65, 10, 3.0, 1.3, 0.35, matWallTrim);
+  addBox(0, 4.1, 10, 3.0, 2.2, 0.35, matWallTrim);
+  // Glass pane (semi-transparent)
+  const glassMat = new THREE.MeshBasicMaterial({ color: 0x1E6BFF, transparent: true, opacity: 0.09 });
+  addBox(0, 2.15, 10, 2.9, 1.7, 0.08, glassMat, true, 'glass');
+
+  // West & East Office Walls with 2.2m doorways at Z = 13.5 (Z: 12.4..14.6)
+  addBox(-5, 2.6, 11.2, 0.35, 5.2, 2.4, matWallTrim);
+  addBox(-5, 2.6, 16.3, 0.35, 5.2, 3.4, matWallTrim);
+  addBox(-5, 4.0, 13.5, 0.35, 2.4, 2.2, matWallTrim);
+
+  addBox(5, 2.6, 11.2, 0.35, 5.2, 2.4, matWallTrim);
+  addBox(5, 2.6, 16.3, 0.35, 5.2, 3.4, matWallTrim);
+  addBox(5, 4.0, 13.5, 0.35, 2.4, 2.2, matWallTrim);
+
+  // Blast Doors (slide down from Y=4.0 to Y=1.4)
+  const leftDoorObj = addBox(-5, 3.9, 13.5, 0.22, 2.8, 2.18, matDoorSteel, true, 'doorL');
+  leftDoorObj.col.active = false;
+  const rightDoorObj = addBox(5, 3.9, 13.5, 0.22, 2.8, 2.18, matDoorSteel, true, 'doorR');
+  rightDoorObj.col.active = false;
+
+  // Neon hazard stripes on blast doors
+  const doorStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.14, 2.1), matNeonOrange);
+  leftDoorObj.mesh.add(doorStripeL);
+  const doorStripeR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.14, 2.1), matNeonOrange);
+  rightDoorObj.mesh.add(doorStripeR);
+
+  // Physical Door Buttons on inside of office walls
+  const interactiveButtons = [];
+  function createPhysicalButton(x, y, z, sx, sy, sz, colorHex, actionId) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    const btn = {
+      mesh, mat, actionId,
+      pos: new THREE.Vector3(x, y, z),
+      half: new THREE.Vector3(sx * 0.5 + 0.08, sy * 0.5 + 0.08, sz * 0.5 + 0.08),
+      cooldown: 0
+    };
+    interactiveButtons.push(btn);
+    return btn;
+  }
+
+  const btnDoorL = createPhysicalButton(-4.72, 1.35, 12.15, 0.16, 0.28, 0.24, 0x1E6BFF, 'toggleDoorL');
+  const btnDoorR = createPhysicalButton(4.72, 1.35, 12.15, 0.16, 0.28, 0.24, 0x1E6BFF, 'toggleDoorR');
+
+  // Security Desk inside Office
+  addBox(0, 0.45, 11.1, 3.4, 0.9, 1.0, matTableTop, true, 'desk');
+
+  // =========================================================================
+  // SAFT OS 3D CONTROL PANEL (ON SOUTH OFFICE WALL Z = 17.72)
+  // =========================================================================
+  const saftCanvas = document.createElement('canvas');
+  saftCanvas.width = 1024;
+  saftCanvas.height = 640;
+  const saftCtx = saftCanvas.getContext('2d');
+  const saftTex = new THREE.CanvasTexture(saftCanvas);
+  const saftPanelMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.8, 2.38),
+    new THREE.MeshBasicMaterial({ map: saftTex })
+  );
+  saftPanelMesh.position.set(0, 1.85, 17.75);
+  saftPanelMesh.rotation.y = Math.PI; // Faces -Z (into the office)
+  scene.add(saftPanelMesh);
+
+  // Panel bezel frame
+  addBox(0, 1.85, 17.79, 3.96, 2.52, 0.06, matWallTrim, false);
+
+  // Physical 3D Touchable Buttons mapped right over SAFT OS Panel controls!
+  // Panel spans X: -1.9..+1.9, Y: 0.66..3.04 (facing -Z, so left on screen is +X in world!)
+  const btnRoleSurvivor = createPhysicalButton(0.95, 1.62, 17.68, 1.35, 0.34, 0.10, 0x1E6BFF, 'role_survivor');
+  const btnRoleMimic    = createPhysicalButton(-0.95, 1.62, 17.68, 1.35, 0.34, 0.10, 0xFF6B00, 'role_mimic');
+
+  const btnFur0 = createPhysicalButton(1.25, 1.12, 17.68, 0.42, 0.26, 0.10, FUR_PALETTE[0].hex, 'fur_0');
+  const btnFur1 = createPhysicalButton(0.42, 1.12, 17.68, 0.42, 0.26, 0.10, FUR_PALETTE[1].hex, 'fur_1');
+  const btnFur2 = createPhysicalButton(-0.42, 1.12, 17.68, 0.42, 0.26, 0.10, FUR_PALETTE[2].hex, 'fur_2');
+  const btnFur3 = createPhysicalButton(-1.25, 1.12, 17.68, 0.42, 0.26, 0.10, FUR_PALETTE[3].hex, 'fur_3');
+
+  const btnStartMatch = createPhysicalButton(0.0, 0.72, 17.66, 1.9, 0.32, 0.12, 0x1E6BFF, 'start_match');
+
+  // Make panel button meshes subtle glowing borders so canvas text remains legible
+  [btnRoleSurvivor, btnRoleMimic, btnFur0, btnFur1, btnFur2, btnFur3, btnStartMatch].forEach(b => {
+    b.mat.transparent = true;
+    b.mat.opacity = 0.26;
+  });
+
+  function redrawSaftPanel() {
+    const ctx = saftCtx;
+    ctx.fillStyle = '#050505';
+    ctx.fillRect(0, 0, 1024, 640);
+
+    // Outer neon border
+    ctx.strokeStyle = '#1E6BFF';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 1004, 620);
+
+    // Top Header
+    ctx.fillStyle = '#0c1220';
+    ctx.fillRect(14, 14, 996, 86);
+    ctx.fillStyle = '#1E6BFF';
+    ctx.font = 'bold 34px monospace';
+    ctx.fillText('SAFT OS // 1983 MIMIC', 34, 60);
+    ctx.fillStyle = '#FF6B00';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('MADE BY BYSAFUL', 34, 88);
+
+    // Power & Match status on top-right
+    ctx.textAlign = 'right';
+    ctx.fillStyle = gameState.power > 25 ? '#1E6BFF' : '#FF6B00';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText('ЭНЕРГИЯ: ' + Math.round(gameState.power) + '%', 986, 54);
+    ctx.fillStyle = '#E5E7EB';
+    ctx.font = 'bold 18px monospace';
+    const phaseLabel = gameState.phase === 'playing'
+      ? (stats.role === 'survivor' ? 'КЛЮЧИ: ' + gameState.keysCollected + '/3' : 'БОТОВ ЖИВО: ' + gameState.botsAlive + '/5')
+      : (gameState.resultBanner || 'ЛОББИ: КОСНИСЬ КНОПКИ РУКОЙ');
+    ctx.fillText(phaseLabel, 986, 86);
+    ctx.textAlign = 'left';
+
+    // Stats Row (4 KPI boxes)
+    const kpis = [
+      { label: 'ПОБЕДЫ ВЫЖИВШИЙ', val: String(stats.survivorWins), col: '#1E6BFF' },
+      { label: 'ПОБЕДЫ МИМИК',    val: String(stats.mimicWins),    col: '#FF6B00' },
+      { label: 'СЕРИЯ ПОБЕД',     val: String(stats.winStreak),    col: '#22D3EE' },
+      { label: 'РАЗОРВАНО БОТОВ', val: String(stats.totalDismembered), col: '#EF4444' }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const bx = 28 + i * 246;
+      ctx.fillStyle = '#0d1018';
+      ctx.fillRect(bx, 118, 230, 108);
+      ctx.strokeStyle = kpis[i].col;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, 118, 230, 108);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(kpis[i].label, bx + 14, 146);
+      ctx.fillStyle = kpis[i].col;
+      ctx.font = 'bold 46px monospace';
+      ctx.fillText(kpis[i].val, bx + 14, 206);
+    }
+
+    // Role Selection Row
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('РЕЖИМ ИГРЫ (КОСНИСЬ ЛАДОНЬЮ):', 32, 266);
+
+    const drawRoleBtn = (x, y, w, h, title, sub, active, col) => {
+      ctx.fillStyle = active ? col : '#0f131d';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = active ? 5 : 2;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = active ? '#050505' : '#FFFFFF';
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText(title, x + 20, y + 40);
+      ctx.fillStyle = active ? '#111111' : '#94A3B8';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(sub, x + 20, y + 68);
+    };
+
+    drawRoleBtn(32, 282, 464, 92, '1) ВЫЖИВШИЙ (ГОРИЛЛА)', 'Убегай, прячься, собери 3 ключа', stats.role === 'survivor', '#1E6BFF');
+    drawRoleBtn(528, 282, 464, 92, '2) МИМИК 1983', 'Охоться, имитируй голос, разрывай', stats.role === 'mimic', '#FF6B00');
+
+    // Fur Color Selector Row
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('ЦВЕТ ШЕРСТИ ГОРИЛЛЫ:', 32, 412);
+
+    for (let i = 0; i < 4; i++) {
+      const fx = 32 + i * 244;
+      const sel = stats.furIndex === i;
+      ctx.fillStyle = '#0f131d';
+      ctx.fillRect(fx, 424, 224, 72);
+      ctx.strokeStyle = sel ? '#FFFFFF' : '#334155';
+      ctx.lineWidth = sel ? 5 : 2;
+      ctx.strokeRect(fx, 424, 224, 72);
+      ctx.fillStyle = FUR_PALETTE[i].css;
+      ctx.fillRect(fx + 14, 438, 44, 44);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(FUR_PALETTE[i].name, fx + 70, 468);
+    }
+
+    // Start / Restart Match Button
+    const playing = gameState.phase === 'playing';
+    ctx.fillStyle = playing ? '#FF6B00' : '#1E6BFF';
+    ctx.fillRect(256, 524, 512, 84);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(256, 524, 512, 84);
+    ctx.fillStyle = '#050505';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText(playing ? 'ПЕРЕЗАПУСТИТЬ МАТЧ' : 'НАЧАТЬ МАТЧ 1983', 512, 577);
+    ctx.textAlign = 'left';
+
+    saftTex.needsUpdate = true;
+    gameState.panelDirty = false;
+  }
+
+  // =========================================================================
+  // LIVE 3D SECURITY CAMERA MONITORS (3 CAMERAS, ROUND-ROBIN RENDER TARGETS)
+  // =========================================================================
+  const camRTs = [];
+  const secCams = [];
+  const camConfigs = [
+    { pos: new THREE.Vector3(-11, 4.3, 6),  look: new THREE.Vector3(0, 1.0, -7),  label: 'CAM 01: STAGE' },
+    { pos: new THREE.Vector3(-16, 4.0, 9),  look: new THREE.Vector3(-16, 1.2, -5), label: 'CAM 02: WEST HALL' },
+    { pos: new THREE.Vector3(16, 4.0, 6),   look: new THREE.Vector3(17, 1.2, -8), label: 'CAM 03: KITCHEN' }
+  ];
+
+  for (let i = 0; i < 3; i++) {
+    const rt = new THREE.WebGLRenderTarget(256, 160, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    camRTs.push(rt);
+    const c = new THREE.PerspectiveCamera(68, 256 / 160, 0.2, 34);
+    c.position.copy(camConfigs[i].pos);
+    c.lookAt(camConfigs[i].look);
+    secCams.push(c);
+
+    // Monitor housing on office desk
+    const mx = -1.05 + i * 1.05;
+    addBox(mx, 1.28, 11.05, 0.92, 0.62, 0.14, matArcadeBody, false);
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.84, 0.52),
+      new THREE.MeshBasicMaterial({ map: rt.texture })
+    );
+    screenMesh.position.set(mx, 1.28, 11.13);
+    scene.add(screenMesh);
+
+    // Subtle neon trim bar under each monitor
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.02), i === 1 ? matNeonOrange : matNeonBlue);
+    bar.position.set(mx, 0.99, 11.13);
+    scene.add(bar);
+  }
+
+  // =========================================================================
+  // MAIN DINING HALL, SHOW STAGE, TABLES, ARCADES, CORRIDORS, KITCHEN, PARTS, VENTS
+  // =========================================================================
+  // Corridor divider walls (West Hall X: -22..-13, East Hall X: 13..22)
+  addBox(-13, 2.6, 5.5, 0.4, 5.2, 11.0, matWallDark);   // Separates Main Hall & West Corridor
+  addBox(13, 2.6, 5.5, 0.4, 5.2, 11.0, matWallDark);    // Separates Main Hall & East Corridor
+
+  // Parts & Service Room (North-West: X: -22..-13, Z: -16..-2) with doorway at Z = -4.5
+  addBox(-13, 2.6, -11.5, 0.4, 5.2, 9.0, matWallDark);
+  addBox(-13, 4.1, -5.0, 0.4, 2.2, 4.0, matWallDark);
+  addBox(-17.5, 2.6, -2.0, 9.0, 5.2, 0.4, matWallDark); // South wall of Parts & Service
+  // Parts & Service Worktable & spare endoskeleton parts
+  addBox(-18.5, 0.48, -9.0, 3.6, 0.96, 1.2, matMetalRust, true, 'table');
+  addBox(-20.8, 1.3, -12.0, 1.2, 2.6, 3.0, matWallTrim, true, 'shelf');
+
+  // Kitchen (North-East: X: 13..22, Z: -16..-2) with doorway at Z = -4.5
+  addBox(13, 2.6, -11.5, 0.4, 5.2, 9.0, matWallDark);
+  addBox(13, 4.1, -5.0, 0.4, 2.2, 4.0, matWallDark);
+  addBox(17.5, 2.6, -2.0, 9.0, 5.2, 0.4, matWallDark);
+  // Steel kitchen island & counters (climbable!)
+  addBox(18.0, 0.48, -8.5, 3.2, 0.96, 1.5, matKitchenSteel, true, 'table');
+  addBox(21.1, 0.48, -11.0, 1.4, 0.96, 6.0, matKitchenSteel, true, 'table');
+
+  // Show Stage (North center of Main Hall: X: -6..6, Z: -15.6..-9.6, H: 1.0)
+  addBox(0, 0.5, -12.6, 12.0, 1.0, 6.0, matStageWood, true, 'stage');
+  // Neon Arches over Show Stage & Main Hall (#1E6BFF & #FF6B00)
+  for (let i = 0; i < 4; i++) {
+    const az = -9.5 + i * 5.5;
+    const matA = i % 2 === 0 ? matNeonBlue : matNeonOrange;
+    addBox(-9.5, 2.4, az, 0.25, 4.8, 0.25, matWallTrim, true, 'pillar');
+    addBox(9.5, 2.4, az, 0.25, 4.8, 0.25, matWallTrim, true, 'pillar');
+    addBox(-9.35, 2.4, az, 0.08, 4.6, 0.08, matA, false);
+    addBox(9.35, 2.4, az, 0.08, 4.6, 0.08, matA, false);
+    addBox(0, 4.75, az, 19.0, 0.14, 0.14, matA, false);
+  }
+
+  // Long Dining Tables (InstancedMesh visual + explicit climbable AABBs for Gorilla Tag parkour!)
+  const tableCoords = [
+    [-5.5, -5.2], [5.5, -5.2],
+    [-5.5, -0.5], [5.5, -0.5],
+    [-5.5,  4.2], [5.5,  4.2]
+  ];
+  (function buildTablesAndArcades() {
+    const tGeo = new THREE.BoxGeometry(5.6, 0.16, 1.45);
+    const tInst = new THREE.InstancedMesh(tGeo, matTableTop, tableCoords.length);
+    const lGeo = new THREE.BoxGeometry(0.18, 0.82, 1.2);
+    const lInst = new THREE.InstancedMesh(lGeo, matMetalRust, tableCoords.length * 2);
+    const stripeGeo = new THREE.BoxGeometry(5.64, 0.05, 1.48);
+    const stripeInst = new THREE.InstancedMesh(stripeGeo, matNeonBlue, tableCoords.length);
+
+    for (let i = 0; i < tableCoords.length; i++) {
+      const tx = tableCoords[i][0];
+      const tz = tableCoords[i][1];
+      _m1.makeTranslation(tx, 0.86, tz);
+      tInst.setMatrixAt(i, _m1);
+      _m1.makeTranslation(tx, 0.86, tz);
+      stripeInst.setMatrixAt(i, _m1);
+      _m1.makeTranslation(tx - 2.3, 0.41, tz);
+      lInst.setMatrixAt(i * 2, _m1);
+      _m1.makeTranslation(tx + 2.3, 0.41, tz);
+      lInst.setMatrixAt(i * 2 + 1, _m1);
+      addCollider(tx, 0.47, tz, 5.6, 0.94, 1.45, 'table');
+    }
+    tInst.instanceMatrix.needsUpdate = true;
+    lInst.instanceMatrix.needsUpdate = true;
+    stripeInst.instanceMatrix.needsUpdate = true;
+    scene.add(tInst);
+    scene.add(lInst);
+    scene.add(stripeInst);
+
+    // Arcade Cabinets along West & East inner walls (great for wall-bouncing!)
+    const arcPositions = [
+      [-12.1, -1.5], [-12.1, 0.2], [-12.1, 1.9], [-12.1, 3.6], [-12.1, 5.3],
+      [12.1, -1.5],  [12.1, 0.2],  [12.1, 1.9],  [12.1, 3.6],  [12.1, 5.3]
+    ];
+    const arcGeo = new THREE.BoxGeometry(1.1, 2.15, 1.15);
+    const arcInst = new THREE.InstancedMesh(arcGeo, matArcadeBody, arcPositions.length);
+    const scrGeo = new THREE.BoxGeometry(0.08, 0.65, 0.82);
+    const scrInst = new THREE.InstancedMesh(scrGeo, matNeonOrange, arcPositions.length);
+
+    for (let i = 0; i < arcPositions.length; i++) {
+      const ax = arcPositions[i][0];
+      const az = arcPositions[i][1];
+      _m1.makeTranslation(ax, 1.075, az);
+      arcInst.setMatrixAt(i, _m1);
+      const sxOff = ax < 0 ? 0.56 : -0.56;
+      _m1.makeTranslation(ax + sxOff, 1.38, az);
+      scrInst.setMatrixAt(i, _m1);
+      addCollider(ax, 1.075, az, 1.1, 2.15, 1.15, 'arcade');
+    }
+    arcInst.instanceMatrix.needsUpdate = true;
+    scrInst.instanceMatrix.needsUpdate = true;
+    scene.add(arcInst);
+    scene.add(scrInst);
+  })();
+
+  // Overhead Ventilation Shafts (Y: 3.15..4.45, accessible by wall-jumping up pipes/arcades!)
+  // Narrow 1.3m wide metallic duct running from West Corridor across Main Hall to Kitchen
+  addBox(0, 3.1, -7.2, 34.0, 0.16, 1.5, matVentMetal, true, 'vent'); // Vent floor
+  addBox(0, 4.45, -7.2, 34.0, 0.16, 1.5, matVentMetal, true, 'vent'); // Vent roof
+  addBox(0, 3.78, -8.0, 34.0, 1.3, 0.14, matVentMetal, true, 'vent'); // Vent north wall
+  // Climbing pipes on West & East ends so gorillas / bare-endo Mimic can wall-climb up!
+  addBox(-11.4, 1.6, -7.2, 0.45, 3.2, 0.45, matMetalRust, true, 'pipe');
+  addBox(11.4, 1.6, -7.2, 0.45, 3.2, 0.45, matMetalRust, true, 'pipe');
+
+  // EXIT SECURITY GATE (North-East Main Hall wall at X: 9.5, Z: -15.72)
+  const exitGateMesh = addBox(9.2, 1.65, -15.7, 2.8, 3.3, 0.25, matDoorSteel, true, 'exit').mesh;
+  const exitNeonMat = new THREE.MeshBasicMaterial({ color: 0xFF6B00 });
+  const exitBanner = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 0.08), exitNeonMat);
+  exitBanner.position.set(9.2, 3.45, -15.54);
+  scene.add(exitBanner);
+  const btnExitGate = createPhysicalButton(9.2, 1.5, -15.48, 0.55, 0.55, 0.16, 0xFF6B00, 'exit_gate');
+
+  // 3 Collectible SAFT Keycards (for Survivor objective)
+  const keycardSpawns = [
+    new THREE.Vector3(-18.5, 1.25, -9.0), // Parts & Service table
+    new THREE.Vector3(18.0,  1.25, -8.5), // Kitchen steel island
+    new THREE.Vector3(0.0,   1.45, -12.5) // Show Stage center
+  ];
+  const keycards = [];
+  for (let i = 0; i < 3; i++) {
+    const km = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.04), matNeonBlue);
+    km.position.copy(keycardSpawns[i]);
+    scene.add(km);
+    keycards.push({ mesh: km, basePos: keycardSpawns[i].clone(), collected: false });
+  }
+
+  // =========================================================================
+  // 6. BLOOD PARTICLES, FLOOR STAINS & DUST (100% INSTANCED MESH POOLS)
+  // =========================================================================
+  const MAX_BLOOD_P = 220;
+  const bloodPGeo = new THREE.SphereGeometry(0.048, 6, 5);
+  const bloodPMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+  const bloodPInst = new THREE.InstancedMesh(bloodPGeo, bloodPMat, MAX_BLOOD_P);
+  bloodPInst.frustumCulled = false;
+  scene.add(bloodPInst);
+
+  const bloodP = [];
+  for (let i = 0; i < MAX_BLOOD_P; i++) {
+    bloodP.push({ active: false, pos: new THREE.Vector3(0, -10, 0), vel: new THREE.Vector3(), life: 0 });
+    _m1.makeScale(0, 0, 0);
+    bloodPInst.setMatrixAt(i, _m1);
+  }
+  bloodPInst.instanceMatrix.needsUpdate = true;
+
+  const MAX_DECALS = 120;
+  const decalGeo = new THREE.CircleGeometry(0.32, 10);
+  decalGeo.rotateX(-Math.PI / 2);
+  const decalMat = new THREE.MeshBasicMaterial({ color: 0x6f0b0b, transparent: true, opacity: 0.88, depthWrite: false });
+  const decalInst = new THREE.InstancedMesh(decalGeo, decalMat, MAX_DECALS);
+  decalInst.frustumCulled = false;
+  scene.add(decalInst);
+
+  let decalCursor = 0;
+  for (let i = 0; i < MAX_DECALS; i++) {
+    _m1.makeScale(0, 0, 0);
+    decalInst.setMatrixAt(i, _m1);
+  }
+  decalInst.instanceMatrix.needsUpdate = true;
+
+  function spawnBloodDecal(x, z, scale) {
+    const s = scale || (0.7 + Math.random() * 1.1);
+    _m1.makeTranslation(x, 0.015 + (decalCursor % 7) * 0.001, z);
+    _s1.set(s, 1, s);
+    _m1.scale(_s1);
+    decalInst.setMatrixAt(decalCursor, _m1);
+    decalInst.instanceMatrix.needsUpdate = true;
+    decalCursor = (decalCursor + 1) % MAX_DECALS;
+  }
+
+  let bloodCursor = 0;
+  function spawnBloodBurst(origin, count) {
+    for (let i = 0; i < count; i++) {
+      const p = bloodP[bloodCursor];
+      bloodCursor = (bloodCursor + 1) % MAX_BLOOD_P;
+      p.active = true;
+      p.life = 1.6 + Math.random() * 0.9;
+      p.pos.copy(origin);
+      p.vel.set(
+        (Math.random() - 0.5) * 6.5,
+        1.8 + Math.random() * 4.2,
+        (Math.random() - 0.5) * 6.5
+      );
+    }
+    spawnBloodDecal(origin.x, origin.z, 1.8);
+  }
+
+  function clearBlood() {
+    _m1.makeScale(0, 0, 0);
+    for (let i = 0; i < MAX_BLOOD_P; i++) {
+      bloodP[i].active = false;
+      bloodPInst.setMatrixAt(i, _m1);
+    }
+    bloodPInst.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < MAX_DECALS; i++) {
+      decalInst.setMatrixAt(i, _m1);
+    }
+    decalInst.instanceMatrix.needsUpdate = true;
+  }
+
+  // =========================================================================
+  // 7. PLAYER VR CONTROLLERS, GORILLA ARMS, MIMIC CLAWS & DYNAMO FLASHLIGHT
+  // =========================================================================
+  const playerFurMat = new THREE.MeshStandardMaterial({ color: FUR_PALETTE[stats.furIndex].hex, roughness: 0.78 });
+  const playerPalmMat = new THREE.MeshStandardMaterial({ color: 0x1e1e22, roughness: 0.65 });
+  const playerEndoMat = new THREE.MeshStandardMaterial({ color: 0x4b4e57, roughness: 0.35, metalness: 0.88 });
+
+  function buildPlayerHandVisual(isRight) {
+    const root = new THREE.Group();
+
+    // Gorilla Arm Visual (visible when Survivor)
+    const gorillaGrp = new THREE.Group();
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.44), playerFurMat);
+    forearm.position.set(0, 0, 0.24);
+    gorillaGrp.add(forearm);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.14), playerPalmMat);
+    palm.position.set(0, 0, 0.0);
+    gorillaGrp.add(palm);
+    // Gorilla knuckles
+    for (let f = -1; f <= 1; f++) {
+      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.06, 0.07), playerPalmMat);
+      finger.position.set(f * 0.042, -0.025, -0.08);
+      gorillaGrp.add(finger);
+    }
+    root.add(gorillaGrp);
+
+    // Mimic Endoskeleton Claw Arm Visual (visible when Mimic)
+    const mimicGrp = new THREE.Group();
+    const metalArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.48, 8), playerEndoMat);
+    metalArm.rotation.x = Math.PI / 2;
+    metalArm.position.set(0, 0, 0.25);
+    mimicGrp.add(metalArm);
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 6), matNeonOrange);
+    piston.rotation.x = Math.PI / 2;
+    piston.position.set(isRight ? 0.05 : -0.05, 0.04, 0.22);
+    mimicGrp.add(piston);
+    const clawBase = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.13), playerEndoMat);
+    mimicGrp.add(clawBase);
+    for (let c = -1; c <= 1; c++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.14, 5), playerEndoMat);
+      claw.rotation.x = -Math.PI / 2;
+      claw.position.set(c * 0.045, -0.01, -0.11);
+      mimicGrp.add(claw);
+    }
+    mimicGrp.visible = false;
+    root.add(mimicGrp);
+
+    // SAFT Dynamo Flashlight (on Right Gorilla Hand)
+    let flashlightGrp = null;
+    if (isRight) {
+      flashlightGrp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.22, 8), matArcadeBody);
+      body.rotation.x = Math.PI / 2;
+      body.position.set(0.06, 0.05, -0.04);
+      flashlightGrp.add(body);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.028, 8), matNeonWhite);
+      lens.position.set(0.06, 0.05, -0.152);
+      lens.rotation.y = Math.PI;
+      flashlightGrp.add(lens);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.006, 6, 12), matNeonBlue);
+      ring.position.set(0.06, 0.05, -0.145);
+      flashlightGrp.add(ring);
+      gorillaGrp.add(flashlightGrp);
+    }
+
+    return { root, gorillaGrp, mimicGrp, flashlightGrp };
+  }
+
+  const hands = [
+    {
+      index: 0, side: 'left',
+      ctrl: renderer.xr.getController(0),
+      vis: buildPlayerHandVisual(false),
+      prevWorld: new THREE.Vector3(),
+      currWorld: new THREE.Vector3(),
+      prevLocal: new THREE.Vector3(),
+      currLocal: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      inContact: false,
+      gripPressed: false,
+      triggerPressed: false,
+      prevTrigger: false,
+      inputSource: null,
+      initialized: false
+    },
+    {
+      index: 1, side: 'right',
+      ctrl: renderer.xr.getController(1),
+      vis: buildPlayerHandVisual(true),
+      prevWorld: new THREE.Vector3(),
+      currWorld: new THREE.Vector3(),
+      prevLocal: new THREE.Vector3(),
+      currLocal: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      inContact: false,
+      gripPressed: false,
+      triggerPressed: false,
+      prevTrigger: false,
+      inputSource: null,
+      initialized: false
+    }
+  ];
+
+  hands.forEach((h) => {
+    h.ctrl.add(h.vis.root);
+    playerRig.add(h.ctrl);
+    h.ctrl.addEventListener('connected', (ev) => {
+      h.inputSource = ev.data;
+    });
+    h.ctrl.addEventListener('disconnected', () => {
+      h.inputSource = null;
+    });
+    h.ctrl.addEventListener('squeezestart', () => { h.gripPressed = true; });
+    h.ctrl.addEventListener('squeezeend',   () => { h.gripPressed = false; });
+    h.ctrl.addEventListener('selectstart',  () => { h.triggerPressed = true; });
+    h.ctrl.addEventListener('selectend',    () => { h.triggerPressed = false; });
+  });
+
+  function pulseHaptic(hand, strength, durationMs) {
+    if (!hand || !hand.inputSource || !hand.inputSource.gamepad) return;
+    const gp = hand.inputSource.gamepad;
+    if (gp.hapticActuators && gp.hapticActuators.length > 0) {
+      try {
+        gp.hapticActuators[0].pulse(Math.min(1, Math.max(0, strength)), durationMs);
+      } catch (e) {}
+    } else if (gp.vibrationActuator && typeof gp.vibrationActuator.playEffect === 'function') {
+      try {
+        gp.vibrationActuator.playEffect('dual-rumble', {
+          duration: durationMs,
+          strongMagnitude: Math.min(1, strength),
+          weakMagnitude: Math.min(1, strength * 0.7)
+        });
+      } catch (e) {}
+    }
+  }
+
+  function applyRoleAndFurVisuals() {
+    const isMimic = stats.role === 'mimic';
+    playerFurMat.color.setHex(FUR_PALETTE[stats.furIndex].hex);
+    hands[0].vis.gorillaGrp.visible = !isMimic;
+    hands[0].vis.mimicGrp.visible = isMimic;
+    hands[1].vis.gorillaGrp.visible = !isMimic;
+    hands[1].vis.mimicGrp.visible = isMimic;
+
+    // Mimic sees with fiery #FF6B00 vision cone; Survivor uses SAFT dynamo white beam
+    if (isMimic) {
+      flashLight.color.setHex(0xFF6B00);
+      flashLight.angle = Math.PI / 3.4;
+      flashLight.distance = 22;
+    } else {
+      flashLight.color.setHex(0xfff1d6);
+      flashLight.angle = Math.PI / 5.0;
+      flashLight.distance = 24;
+    }
+    gameState.panelDirty = true;
+  }
+
+  // =========================================================================
+  // 8. DETAILED 2.4m MIMIC ENDOSKELETON + 1983 SPRING BONNIE SUIT MODEL
+  // =========================================================================
+  const mimicRoot = new THREE.Group();
+  scene.add(mimicRoot);
+
+  const mimicEndoMat = new THREE.MeshStandardMaterial({ color: 0x3b383c, roughness: 0.42, metalness: 0.85 });
+  const mimicRustMat = new THREE.MeshStandardMaterial({ color: 0x4f3527, roughness: 0.65, metalness: 0.62 });
+  const suitGoldMat  = new THREE.MeshStandardMaterial({ color: 0xc2952c, roughness: 0.78, metalness: 0.12 });
+  const suitBellyMat = new THREE.MeshStandardMaterial({ color: 0xd9b864, roughness: 0.82, metalness: 0.08 });
+  const suitBowMat   = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55 });
+  const suitTeethMat = new THREE.MeshStandardMaterial({ color: 0xded6b8, roughness: 0.45 });
+
+  // Endoskeleton Core (always attached to mimicRoot)
+  const mimicEndo = new THREE.Group();
+  mimicRoot.add(mimicEndo);
+
+  // Pelvis & Spine & Ribcage (total height 2.4m)
+  const endoPelvis = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.28), mimicEndoMat);
+  endoPelvis.position.set(0, 1.02, 0);
+  mimicEndo.add(endoPelvis);
+
+  const endoSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.82, 8), mimicRustMat);
+  endoSpine.position.set(0, 1.48, 0);
+  mimicEndo.add(endoSpine);
+
+  for (let r = 0; r < 4; r++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.06, 0.32), mimicEndoMat);
+    rib.position.set(0, 1.32 + r * 0.14, 0);
+    mimicEndo.add(rib);
+  }
+  // Hydraulic chest pistons
+  const chestPistonL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.52, 6), mimicRustMat);
+  chestPistonL.position.set(-0.22, 1.56, 0.12);
+  mimicEndo.add(chestPistonL);
+  const chestPistonR = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.52, 6), mimicRustMat);
+  chestPistonR.position.set(0.22, 1.56, 0.12);
+  mimicEndo.add(chestPistonR);
+
+  // Legs (articulated pistons)
+  const mimicLegL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.96, 8), mimicEndoMat);
+  mimicLegL.position.set(-0.18, 0.48, 0);
+  mimicEndo.add(mimicLegL);
+  const mimicLegR = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.96, 8), mimicEndoMat);
+  mimicLegR.position.set(0.18, 0.48, 0);
+  mimicEndo.add(mimicLegR);
+
+  // Endoskeleton Head with glowing #FF6B00 eyes
+  const mimicHeadGrp = new THREE.Group();
+  mimicHeadGrp.position.set(0, 2.08, 0);
+  mimicEndo.add(mimicHeadGrp);
+
+  const endoSkull = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.34), mimicEndoMat);
+  mimicHeadGrp.add(endoSkull);
+  const endoJaw = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.32), mimicRustMat);
+  endoJaw.position.set(0, -0.22, 0.04);
+  mimicHeadGrp.add(endoJaw);
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 6), matNeonOrange);
+  eyeL.position.set(-0.085, 0.03, 0.17);
+  mimicHeadGrp.add(eyeL);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 6), matNeonOrange);
+  eyeR.position.set(0.085, 0.03, 0.17);
+  mimicHeadGrp.add(eyeR);
+
+  // Long clawed metallic arms (Gorilla-style reach!)
+  function buildMimicArm(sideSign) {
+    const armGrp = new THREE.Group();
+    armGrp.position.set(sideSign * 0.42, 1.82, 0);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.65, 8), mimicEndoMat);
+    upper.position.set(0, -0.32, 0);
+    armGrp.add(upper);
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mimicRustMat);
+    joint.position.set(0, -0.65, 0);
+    armGrp.add(joint);
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.68, 8), mimicEndoMat);
+    lower.position.set(0, -0.98, 0.08);
+    lower.rotation.x = -0.25;
+    armGrp.add(lower);
+    // Claws
+    for (let c = -1; c <= 1; c++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.18, 5), mimicEndoMat);
+      claw.position.set(c * 0.05, -1.36, 0.18);
+      claw.rotation.x = Math.PI - 0.2;
+      armGrp.add(claw);
+    }
+    mimicEndo.add(armGrp);
+    return armGrp;
+  }
+  const mimicArmL = buildMimicArm(-1);
+  const mimicArmR = buildMimicArm(1);
+
+  // 1983 Spring Bonnie Suit Pieces (detachable with full physics when shedding!)
+  const suitPieces = [];
+  function createSuitPiece(mesh, parentObj, localPos) {
+    mesh.position.copy(localPos);
+    parentObj.add(mesh);
+    suitPieces.push({
+      mesh,
+      homeParent: parentObj,
+      homePos: localPos.clone(),
+      detached: false,
+      vel: new THREE.Vector3(),
+      angVel: new THREE.Vector3()
+    });
+    return mesh;
+  }
+
+  // Suit Torso Shell + Purple Bowtie
+  const suitTorsoGrp = new THREE.Group();
+  const sChest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.48), suitGoldMat);
+  suitTorsoGrp.add(sChest);
+  const sBelly = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.06), suitBellyMat);
+  sBelly.position.set(0, -0.05, 0.24);
+  suitTorsoGrp.add(sBelly);
+  const sBow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.08), suitBowMat);
+  sBow.position.set(0, 0.28, 0.27);
+  suitTorsoGrp.add(sBow);
+  createSuitPiece(suitTorsoGrp, mimicEndo, new THREE.Vector3(0, 1.52, 0));
+
+  // Suit Rabbit Mask with Crooked Grin & Segmented Long Ears
+  const suitHeadGrp = new THREE.Group();
+  const sMask = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.48), suitGoldMat);
+  suitHeadGrp.add(sMask);
+  const sSnout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.22), suitBellyMat);
+  sSnout.position.set(0, -0.07, 0.28);
+  suitHeadGrp.add(sSnout);
+  const sNose = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.06), matArcadeBody);
+  sNose.position.set(0, 0.01, 0.40);
+  suitHeadGrp.add(sNose);
+  // Crooked grin & buck teeth
+  const sMouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.08), matArcadeBody);
+  sMouth.position.set(0, -0.17, 0.25);
+  sMouth.rotation.z = 0.08;
+  suitHeadGrp.add(sMouth);
+  for (let t = -2; t <= 2; t++) {
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.055, 0.04), suitTeethMat);
+    tooth.position.set(t * 0.062, -0.15, 0.28);
+    suitHeadGrp.add(tooth);
+  }
+  // Segmented Spring Bonnie Ears (2 segments each, slightly bent)
+  const earL1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.08), suitGoldMat);
+  earL1.position.set(-0.14, 0.36, 0);
+  suitHeadGrp.add(earL1);
+  const earL2 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.30, 0.07), suitGoldMat);
+  earL2.position.set(-0.14, 0.64, 0.08);
+  earL2.rotation.x = 0.48;
+  suitHeadGrp.add(earL2);
+
+  const earR1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.08), suitGoldMat);
+  earR1.position.set(0.14, 0.36, 0);
+  suitHeadGrp.add(earR1);
+  const earR2 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.30, 0.07), suitGoldMat);
+  earR2.position.set(0.14, 0.64, -0.04);
+  earR2.rotation.x = -0.22;
+  suitHeadGrp.add(earR2);
+
+  createSuitPiece(suitHeadGrp, mimicHeadGrp, new THREE.Vector3(0, 0.02, 0));
+
+  // Suit Arm Shells
+  const sArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.10, 0.64, 8), suitGoldMat);
+  createSuitPiece(sArmL, mimicArmL, new THREE.Vector3(0, -0.34, 0));
+  const sArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.10, 0.64, 8), suitGoldMat);
+  createSuitPiece(sArmR, mimicArmR, new THREE.Vector3(0, -0.34, 0));
+
+  function shedMimicSuit(originPos) {
+    if (!gameState.mimicSuitOn) return;
+    gameState.mimicSuitOn = false;
+    playSuitShedSFX(originPos);
+    pulseHaptic(hands[0], 0.9, 180);
+    pulseHaptic(hands[1], 0.9, 180);
+
+    for (let i = 0; i < suitPieces.length; i++) {
+      const sp = suitPieces[i];
+      sp.mesh.getWorldPosition(_v1);
+      sp.mesh.getWorldQuaternion(_q1);
+      scene.add(sp.mesh);
+      sp.mesh.position.copy(_v1);
+      sp.mesh.quaternion.copy(_q1);
+      sp.detached = true;
+      sp.vel.set((Math.random() - 0.5) * 5.2, 2.2 + Math.random() * 2.5, (Math.random() - 0.5) * 5.2);
+      sp.angVel.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
+    }
+  }
+
+  function resetMimicSuit() {
+    gameState.mimicSuitOn = true;
+    for (let i = 0; i < suitPieces.length; i++) {
+      const sp = suitPieces[i];
+      sp.detached = false;
+      sp.homeParent.add(sp.mesh);
+      sp.mesh.position.copy(sp.homePos);
+      sp.mesh.rotation.set(0, 0, 0);
+      sp.vel.set(0, 0, 0);
+    }
+  }
+
+  function updateDetachedSuitPieces(dt) {
+    for (let i = 0; i < suitPieces.length; i++) {
+      const sp = suitPieces[i];
+      if (!sp.detached) continue;
+      sp.vel.y -= 9.81 * dt;
+      sp.mesh.position.addScaledVector(sp.vel, dt);
+      sp.mesh.rotation.x += sp.angVel.x * dt;
+      sp.mesh.rotation.y += sp.angVel.y * dt;
+      sp.mesh.rotation.z += sp.angVel.z * dt;
+      if (sp.mesh.position.y < 0.22) {
+        sp.mesh.position.y = 0.22;
+        sp.vel.y *= -0.32;
+        sp.vel.x *= 0.72;
+        sp.vel.z *= 0.72;
+        sp.angVel.multiplyScalar(0.75);
+      }
+    }
+  }
+
+  // AI Mimic state (active when player chooses Survivor)
+  const mimicAI = {
+    pos: new THREE.Vector3(0, 0, -12.0),
+    vel: new THREE.Vector3(),
+    yaw: 0,
+    targetPos: new THREE.Vector3(0, 0, 0),
+    lureTimer: 9.0,
+    hopPhase: 0,
+    chaseTimer: 0
+  };
+
+  // =========================================================================
+  // 9. 5 LIVE GORILLA BOTS WITH NICKS, GORILLA-TAG HOPPING & DISMEMBERMENT
+  // =========================================================================
+  function createNickSprite(nickText, colorHex) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'rgba(5, 5, 5, 0.76)';
+    ctx.fillRect(6, 10, 244, 44);
+    ctx.strokeStyle = '#' + colorHex.toString(16).padStart(6, '0');
+    ctx.lineWidth = 3;
+    ctx.strokeRect(6, 10, 244, 44);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 26px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(nickText, 128, 41);
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+    const spr = new THREE.Sprite(mat);
+    spr.scale.set(1.05, 0.26, 1);
+    spr.position.set(0, 1.38, 0);
+    return spr;
+  }
+
+  // Pre-allocated physical dismembered limbs pool (5 bots * 4 parts = 20 meshes, zero GC!)
+  const dismemberedLimbs = [];
+  const bots = [];
+
+  const botSpawns = [
+    new THREE.Vector3(-8, 0, -3),
+    new THREE.Vector3(8, 0, -4),
+    new THREE.Vector3(-9, 0, 5),
+    new THREE.Vector3(9, 0, 5),
+    new THREE.Vector3(0, 0, -8)
+  ];
+
+  for (let i = 0; i < BOT_PROFILES.length; i++) {
+    const prof = BOT_PROFILES[i];
+    const furMat = new THREE.MeshStandardMaterial({ color: prof.color, roughness: 0.8 });
+    const faceMat = new THREE.MeshStandardMaterial({ color: 0x202228, roughness: 0.65 });
+
+    const root = new THREE.Group();
+    root.position.copy(botSpawns[i]);
+
+    // Gorilla Torso (no legs!)
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.34), furMat);
+    torso.position.set(0, 0.66, 0);
+    root.add(torso);
+
+    // Gorilla Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), furMat);
+    head.position.set(0, 1.08, 0.04);
+    root.add(head);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.06), faceMat);
+    face.position.set(0, 1.04, 0.20);
+    root.add(face);
+    const bEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.02), matNeonWhite);
+    bEyeL.position.set(-0.06, 1.09, 0.23);
+    root.add(bEyeL);
+    const bEyeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.02), matNeonWhite);
+    bEyeR.position.set(0.06, 1.09, 0.23);
+    root.add(bEyeR);
+
+    // Long Articulated Gorilla Arms
+    const armL = new THREE.Group();
+    armL.position.set(-0.30, 0.84, 0);
+    const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.14), furMat);
+    armLMesh.position.set(0, -0.36, 0);
+    armL.add(armLMesh);
+    root.add(armL);
+
+    const armR = new THREE.Group();
+    armR.position.set(0.30, 0.84, 0);
+    const armRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.14), furMat);
+    armRMesh.position.set(0, -0.36, 0);
+    armR.add(armRMesh);
+    root.add(armR);
+
+    // Floating Nickname Sprite
+    const nickSprite = createNickSprite(prof.nick, prof.color);
+    root.add(nickSprite);
+    scene.add(root);
+
+    // Pre-allocate 4 dismemberment rigid-body meshes for this bot
+    const parts = [
+      new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), furMat), // Head
+      new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.34), furMat), // Torso
+      new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.76, 0.14), furMat), // Left Arm
+      new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.76, 0.14), furMat)  // Right Arm
+    ];
+    const partObjs = [];
+    for (let p = 0; p < 4; p++) {
+      parts[p].visible = false;
+      scene.add(parts[p]);
+      const obj = {
+        mesh: parts[p],
+        active: false,
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        stainCooldown: 0
+      };
+      dismemberedLimbs.push(obj);
+      partObjs.push(obj);
+    }
+
+    bots.push({
+      id: i,
+      profile: prof,
+      root, torso, head, armL, armR, nickSprite,
+      parts: partObjs,
+      pos: botSpawns[i].clone(),
+      vel: new THREE.Vector3(),
+      yaw: Math.random() * Math.PI * 2,
+      alive: true,
+      grabbedByPlayer: false,
+      hopTimer: Math.random() * 0.6,
+      voiceTimer: 3.0 + i * 2.1,
+      screamCooldown: 0,
+      waypoint: new THREE.Vector3((Math.random() - 0.5) * 20, 0, (Math.random() - 0.5) * 16),
+      state: 'roam'
+    });
+  }
+
+  function dismemberBot(bot, ripDir) {
+    if (!bot.alive) return;
+    bot.alive = false;
+    bot.grabbedByPlayer = false;
+    bot.root.visible = false;
+    bot.nickSprite.visible = false; // Nick immediately extinguishes!
+
+    gameState.botsAlive = Math.max(0, gameState.botsAlive - 1);
+    gameState.mimicLastVictimNick = bot.profile.nick;
+    gameState.mimicLastVictimPitch = bot.profile.pitch;
+    gameState.mimicLastVictimFreq = bot.profile.voiceFreq;
+
+    stats.totalDismembered += 1;
+    saveStats();
+    gameState.panelDirty = true;
+
+    _v1.copy(bot.pos);
+    _v1.y += 0.85;
+    playDismemberSFX(_v1);
+    spawnBloodBurst(_v1, 44);
+    pulseHaptic(hands[0], 1.0, 260);
+    pulseHaptic(hands[1], 1.0, 260);
+
+    // Launch Head, Torso, Left Arm, Right Arm with inertia!
+    const offsets = [
+      [0, 1.08, 0],
+      [0, 0.66, 0],
+      [-0.35, 0.72, 0],
+      [0.35, 0.72, 0]
+    ];
+    for (let p = 0; p < 4; p++) {
+      const limb = bot.parts[p];
+      limb.active = true;
+      limb.mesh.visible = true;
+      limb.mesh.position.set(
+        bot.pos.x + offsets[p][0],
+        bot.pos.y + offsets[p][1],
+        bot.pos.z + offsets[p][2]
+      );
+      limb.mesh.rotation.set(0, bot.yaw, 0);
+      const sideMult = p === 2 ? -1 : (p === 3 ? 1 : (Math.random() - 0.5));
+      limb.vel.set(
+        ripDir.x * sideMult * 4.5 + (Math.random() - 0.5) * 2.8,
+        2.4 + Math.random() * 2.8,
+        ripDir.z * sideMult * 4.5 + (Math.random() - 0.5) * 2.8
+      );
+      limb.angVel.set(
+        (Math.random() - 0.5) * 11,
+        (Math.random() - 0.5) * 11,
+        (Math.random() - 0.5) * 11
+      );
+      limb.stainCooldown = 0.05;
+    }
+
+    // Check Mimic Victory Condition
+    if (stats.role === 'mimic' && gameState.phase === 'playing' && gameState.botsAlive === 0) {
+      finishMatch(true, 'ВСЕ ГОРИЛЛЫ РАЗОРВАНЫ! ПОБЕДА МИМИКА');
+    }
+  }
+
+  function updateDismemberedLimbs(dt) {
+    for (let i = 0; i < dismemberedLimbs.length; i++) {
+      const l = dismemberedLimbs[i];
+      if (!l.active) continue;
+      l.vel.y -= 9.81 * dt;
+      l.mesh.position.addScaledVector(l.vel, dt);
+      l.mesh.rotation.x += l.angVel.x * dt;
+      l.mesh.rotation.y += l.angVel.y * dt;
+      l.mesh.rotation.z += l.angVel.z * dt;
+      l.stainCooldown -= dt;
+
+      if (l.mesh.position.y < 0.16) {
+        l.mesh.position.y = 0.16;
+        if (Math.abs(l.vel.y) > 0.8 && l.stainCooldown <= 0) {
+          spawnBloodDecal(l.mesh.position.x, l.mesh.position.z, 0.85);
+          l.stainCooldown = 0.25;
+        }
+        l.vel.y *= -0.35;
+        l.vel.x *= 0.82;
+        l.vel.z *= 0.82;
+        l.angVel.multiplyScalar(0.84);
+      }
+      // Keep inside outer perimeter
+      if (l.mesh.position.x < -21.5) { l.mesh.position.x = -21.5; l.vel.x *= -0.5; }
+      if (l.mesh.position.x > 21.5)  { l.mesh.position.x = 21.5;  l.vel.x *= -0.5; }
+      if (l.mesh.position.z < -15.5) { l.mesh.position.z = -15.5; l.vel.z *= -0.5; }
+      if (l.mesh.position.z > 17.5)  { l.mesh.position.z = 17.5;  l.vel.z *= -0.5; }
+    }
+  }
+
+  // =========================================================================
+  // 10. MATCH LIFECYCLE & INTERACTIVE 3D BUTTON HANDLERS
+  // =========================================================================
+  function startMatch() {
+    gameState.phase = 'playing';
+    gameState.matchTime = 0;
+    gameState.power = 100.0;
+    gameState.leftDoorClosed = false;
+    gameState.rightDoorClosed = false;
+    leftDoorObj.col.active = false;
+    rightDoorObj.col.active = false;
+    gameState.keysCollected = 0;
+    gameState.exitUnlocked = false;
+    gameState.flashlightCharge = 1.0;
+    gameState.resultBanner = '';
+    gameState.botsAlive = bots.length;
+    gameState.lureActiveTimer = 0;
+
+    clearBlood();
+    resetMimicSuit();
+
+    // Reset keycards
+    for (let i = 0; i < keycards.length; i++) {
+      keycards[i].collected = false;
+      keycards[i].mesh.visible = (stats.role === 'survivor');
+    }
+    exitNeonMat.color.setHex(0xFF6B00);
+    btnExitGate.mat.color.setHex(0xFF6B00);
+
+    // Reset all 5 bots
+    for (let i = 0; i < bots.length; i++) {
+      const b = bots[i];
+      b.alive = true;
+      b.grabbedByPlayer = false;
+      b.root.visible = true;
+      b.nickSprite.visible = true;
+      b.pos.copy(botSpawns[i]);
+      b.vel.set(0, 0, 0);
+      b.root.position.copy(b.pos);
+      for (let p = 0; p < 4; p++) {
+        b.parts[p].active = false;
+        b.parts[p].mesh.visible = false;
+      }
+    }
+
+    // Position player & AI Mimic
+    playerVel.set(0, 0, 0);
+    if (stats.role === 'survivor') {
+      playerRig.position.set(0, 0, 13.5); // Safe Office
+      mimicAI.pos.set(0, 0, -11.5);       // Show Stage
+      mimicRoot.position.copy(mimicAI.pos);
+      mimicRoot.visible = true;
+    } else {
+      playerRig.position.set(0, 0, -10.5); // Mimic starts on Show Stage!
+      mimicRoot.visible = false;           // Player IS the Mimic
+    }
+
+    applyRoleAndFurVisuals();
+    playButtonClickSFX(playerRig.position, true);
+  }
+
+  function finishMatch(won, message) {
+    gameState.phase = won ? 'victory' : 'defeat';
+    gameState.resultBanner = message;
+    gameState.resultTimer = 4.5;
+
+    if (won) {
+      if (stats.role === 'survivor') stats.survivorWins += 1;
+      else stats.mimicWins += 1;
+      stats.winStreak += 1;
+    } else {
+      stats.winStreak = 0;
+    }
+    saveStats();
+    gameState.panelDirty = true;
+
+    // Return player to Safe Office lobby after short delay
+    setTimeout(() => {
+      if (gameState.phase === 'victory' || gameState.phase === 'defeat') {
+        gameState.phase = 'lobby';
+        playerRig.position.set(0, 0, 13.5);
+        playerVel.set(0, 0, 0);
+        gameState.panelDirty = true;
+      }
+    }, 3600);
+  }
+
+  function handleButtonPress(btn, hand) {
+    if (btn.cooldown > 0) return;
+    btn.cooldown = 0.45;
+    pulseHaptic(hand, 0.55, 65);
+    playButtonClickSFX(btn.pos, true);
+
+    const id = btn.actionId;
+    if (id === 'toggleDoorL') {
+      if (gameState.power <= 0) return;
+      gameState.leftDoorClosed = !gameState.leftDoorClosed;
+      leftDoorObj.col.active = gameState.leftDoorClosed;
+      btnDoorL.mat.color.setHex(gameState.leftDoorClosed ? 0xFF6B00 : 0x1E6BFF);
+      playDoorSFX(leftDoorObj.mesh.position, gameState.leftDoorClosed);
+    } else if (id === 'toggleDoorR') {
+      if (gameState.power <= 0) return;
+      gameState.rightDoorClosed = !gameState.rightDoorClosed;
+      rightDoorObj.col.active = gameState.rightDoorClosed;
+      btnDoorR.mat.color.setHex(gameState.rightDoorClosed ? 0xFF6B00 : 0x1E6BFF);
+      playDoorSFX(rightDoorObj.mesh.position, gameState.rightDoorClosed);
+    } else if (id === 'role_survivor') {
+      stats.role = 'survivor';
+      saveStats();
+      applyRoleAndFurVisuals();
+    } else if (id === 'role_mimic') {
+      stats.role = 'mimic';
+      saveStats();
+      applyRoleAndFurVisuals();
+    } else if (id.indexOf('fur_') === 0) {
+      stats.furIndex = parseInt(id.slice(4), 10) || 0;
+      saveStats();
+      applyRoleAndFurVisuals();
+    } else if (id === 'start_match') {
+      startMatch();
+    } else if (id === 'exit_gate') {
+      if (gameState.phase === 'playing' && stats.role === 'survivor' && gameState.exitUnlocked) {
+        finishMatch(true, 'ВЫХОД ОТКРЫТ! ПОБЕДА ВЫЖИВШЕГО');
+      }
+    }
+  }
+
+  // =========================================================================
+  // 11. GORILLA TAG PHYSICAL HAND LOCOMOTION + BODY COLLISION + GRAB/RIP
+  // =========================================================================
+  const playerVel = new THREE.Vector3();
+  const HAND_RADIUS = 0.11;
+  const GRAVITY = -9.81;
+  let grabbedBot = null;
+
+  function testSphereAABB(pos, radius, col) {
+    if (!col.active) return false;
+    const cx = Math.max(col.minX, Math.min(pos.x, col.maxX));
+    const cy = Math.max(col.minY, Math.min(pos.y, col.maxY));
+    const cz = Math.max(col.minZ, Math.min(pos.z, col.maxZ));
+    const dx = pos.x - cx;
+    const dy = pos.y - cy;
+    const dz = pos.z - cz;
+    return (dx * dx + dy * dy + dz * dz) <= (radius * radius);
+  }
+
+  function isHandTouchingWorld(worldPos) {
+    for (let i = 0; i < colliders.length; i++) {
+      if (testSphereAABB(worldPos, HAND_RADIUS, colliders[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function resolvePlayerBodyCollisions() {
+    // Player body cylinder/AABB around head XZ
+    camera.getWorldPosition(_v1);
+    const isSuitedMimic = (stats.role === 'mimic' && gameState.mimicSuitOn);
+    const bodyR = isSuitedMimic ? 0.42 : 0.28;
+    const bodyH = isSuitedMimic ? 2.25 : 1.18; // Bare endo & gorilla fit into overhead vents!
+
+    const footY = playerRig.position.y;
+    const headY = footY + bodyH;
+
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.active) continue;
+      if (headY <= c.minY || footY >= c.maxY) continue;
+      if (_v1.x + bodyR <= c.minX || _v1.x - bodyR >= c.maxX) continue;
+      if (_v1.z + bodyR <= c.minZ || _v1.z - bodyR >= c.maxZ) continue;
+
+      // Compute minimum penetration axis
+      const penL = (_v1.x + bodyR) - c.minX;
+      const penR = c.maxX - (_v1.x - bodyR);
+      const penB = (_v1.z + bodyR) - c.minZ;
+      const penF = c.maxZ - (_v1.z - bodyR);
+      const penD = headY - c.minY;
+      const penU = c.maxY - footY;
+
+      const minPen = Math.min(penL, penR, penB, penF, penD, penU);
+      if (minPen === penU && playerVel.y <= 0.2) {
+        playerRig.position.y += penU;
+        playerVel.y = 0;
+        playerVel.x *= 0.86;
+        playerVel.z *= 0.86;
+      } else if (minPen === penD && playerVel.y > 0) {
+        playerRig.position.y -= penD;
+        playerVel.y = 0;
+      } else if (minPen === penL) {
+        playerRig.position.x -= penL;
+        if (playerVel.x > 0) playerVel.x *= -0.15;
+      } else if (minPen === penR) {
+        playerRig.position.x += penR;
+        if (playerVel.x < 0) playerVel.x *= -0.15;
+      } else if (minPen === penB) {
+        playerRig.position.z -= penB;
+        if (playerVel.z > 0) playerVel.z *= -0.15;
+      } else if (minPen === penF) {
+        playerRig.position.z += penF;
+        if (playerVel.z < 0) playerVel.z *= -0.15;
+      }
+      camera.getWorldPosition(_v1);
+    }
+
+    if (playerRig.position.y < 0) {
+      playerRig.position.y = 0;
+      playerVel.y = 0;
+      playerVel.x *= 0.86;
+      playerVel.z *= 0.86;
+    }
+  }
+
+  function updateGorillaTagVRPhysics(dt) {
+    const isXR = renderer.xr.isPresenting;
+    if (!isXR) return;
+
+    const speedMult = (stats.role === 'mimic' && !gameState.mimicSuitOn) ? 1.48 : 1.15;
+    _pushAccum.set(0, 0, 0);
+    let anyContact = false;
+
+    for (let i = 0; i < 2; i++) {
+      const h = hands[i];
+      h.ctrl.getWorldPosition(_handWorld);
+      h.currLocal.copy(h.ctrl.position);
+
+      if (!h.initialized) {
+        h.prevWorld.copy(_handWorld);
+        h.prevLocal.copy(h.currLocal);
+        h.initialized = true;
+        continue;
+      }
+
+      // Local controller motion relative to rig (true physical arm swing)
+      _handDelta.subVectors(h.currLocal, h.prevLocal);
+      h.vel.copy(_handDelta).divideScalar(Math.max(dt, 0.008));
+
+      // Check physical buttons touch
+      for (let b = 0; b < interactiveButtons.length; b++) {
+        const btn = interactiveButtons[b];
+        if (
+          Math.abs(_handWorld.x - btn.pos.x) < btn.half.x &&
+          Math.abs(_handWorld.y - btn.pos.y) < btn.half.y &&
+          Math.abs(_handWorld.z - btn.pos.z) < btn.half.z
+        ) {
+          handleButtonPress(btn, h);
+        }
+      }
+
+      // Check Survivor keycard pickup
+      if (stats.role === 'survivor' && gameState.phase === 'playing') {
+        for (let k = 0; k < keycards.length; k++) {
+          const kc = keycards[k];
+          if (!kc.collected && _handWorld.distanceTo(kc.mesh.position) < 0.38) {
+            kc.collected = true;
+            kc.mesh.visible = false;
+            gameState.keysCollected += 1;
+            pulseHaptic(h, 0.75, 110);
+            playButtonClickSFX(kc.mesh.position, true);
+            if (gameState.keysCollected >= gameState.totalKeys) {
+              gameState.exitUnlocked = true;
+              exitNeonMat.color.setHex(0x1E6BFF);
+              btnExitGate.mat.color.setHex(0x1E6BFF);
+            }
+            gameState.panelDirty = true;
+          }
+        }
+      }
+
+      // Dynamo Flashlight cranking on right hand shake (Survivor)
+      if (i === 1 && stats.role === 'survivor') {
+        const shakeSpeed = h.vel.length();
+        if (shakeSpeed > 2.4 && gameState.flashlightCharge < 1.0) {
+          gameState.flashlightCharge = Math.min(1.0, gameState.flashlightCharge + dt * 0.65);
+          pulseHaptic(h, 0.25, 30);
+          if (gameState.frameCounter % 8 === 0) playDynamoCrankSFX(_handWorld);
+        }
+      }
+
+      // Mimic Special Actions (Right Trigger = Shed Suit, Left Trigger = Mimic Voice Lure)
+      if (stats.role === 'mimic') {
+        if (i === 1 && h.triggerPressed && !h.prevTrigger && gameState.mimicSuitOn) {
+          camera.getWorldPosition(_v2);
+          shedMimicSuit(_v2);
+        }
+        if (i === 0 && h.triggerPressed && !h.prevTrigger && gameState.mimicLureCooldown <= 0) {
+          gameState.mimicLureCooldown = 6.0;
+          camera.getWorldPosition(_v2);
+          gameState.lurePos.copy(_v2);
+          gameState.lureActiveTimer = 7.5;
+          const phrase = MIMIC_LURE_PHRASES[Math.floor(Math.random() * MIMIC_LURE_PHRASES.length)];
+          playBotVoice3D(_v2, phrase, gameState.mimicLastVictimFreq, gameState.mimicLastVictimPitch, true);
+          pulseHaptic(h, 0.4, 90);
+        }
+      }
+      h.prevTrigger = h.triggerPressed;
+
+      // Gorilla Tag surface contact & push-off
+      const touching = isHandTouchingWorld(_handWorld);
+      if (touching) {
+        anyContact = true;
+        if (!h.inContact) {
+          const impact = Math.min(1.0, h.vel.length() * 0.28);
+          pulseHaptic(h, 0.22 + impact * 0.65, 45);
+          playHandSlapSFX(_handWorld, impact);
+        }
+        // Push body opposite to physical hand motion!
+        _pushAccum.x -= _handDelta.x * speedMult;
+        _pushAccum.y -= _handDelta.y * speedMult;
+        _pushAccum.z -= _handDelta.z * speedMult;
+
+        // Impart launch velocity for wall-bounce / vaulting
+        const vx = -h.vel.x * speedMult * 0.92;
+        const vy = -h.vel.y * speedMult * 0.98;
+        const vz = -h.vel.z * speedMult * 0.92;
+        if (Math.abs(vx) > Math.abs(playerVel.x) * 0.5) playerVel.x = vx;
+        if (vy > playerVel.y) playerVel.y = Math.min(7.8, vy);
+        if (Math.abs(vz) > Math.abs(playerVel.z) * 0.5) playerVel.z = vz;
+      }
+
+      h.inContact = touching;
+      h.prevWorld.copy(_handWorld);
+      h.prevLocal.copy(h.currLocal);
+    }
+
+    // Apply direct push displacement when palms are planted
+    if (anyContact) {
+      playerRig.position.add(_pushAccum);
+      playerVel.y += GRAVITY * dt * 0.25;
+    } else {
+      playerVel.y += GRAVITY * dt;
+      playerRig.position.addScaledVector(playerVel, dt);
+    }
+
+    // Clamp max velocity
+    if (playerVel.lengthSq() > 144) {
+      playerVel.setLength(12);
+    }
+    resolvePlayerBodyCollisions();
+
+    // Mimic Two-Handed Grab & Rip Dismemberment!
+    if (stats.role === 'mimic' && gameState.phase === 'playing') {
+      hands[0].ctrl.getWorldPosition(_v1);
+      hands[1].ctrl.getWorldPosition(_v2);
+      const bothGrip = hands[0].gripPressed && hands[1].gripPressed;
+
+      if (bothGrip) {
+        if (!grabbedBot) {
+          // Look for closest alive bot within reach of both hands
+          _v3.addVectors(_v1, _v2).multiplyScalar(0.5);
+          for (let i = 0; i < bots.length; i++) {
+            const b = bots[i];
+            if (!b.alive) continue;
+            _v4.copy(b.pos);
+            _v4.y += 0.78;
+            if (_v3.distanceTo(_v4) < 0.85) {
+              grabbedBot = b;
+              b.grabbedByPlayer = true;
+              playPanicScream3D(_v4, b.profile.voiceFreq);
+              pulseHaptic(hands[0], 0.65, 90);
+              pulseHaptic(hands[1], 0.65, 90);
+              break;
+            }
+          }
+        } else {
+          // Hold bot between hands; if yanked apart > 0.68m -> BRUTAL DISMEMBERMENT!
+          _v3.addVectors(_v1, _v2).multiplyScalar(0.5);
+          grabbedBot.pos.set(_v3.x, Math.max(0, _v3.y - 0.72), _v3.z);
+          grabbedBot.root.position.copy(grabbedBot.pos);
+          grabbedBot.armL.rotation.x = Math.sin(gameState.matchTime * 28) * 1.4;
+          grabbedBot.armR.rotation.x = -Math.sin(gameState.matchTime * 28) * 1.4;
+
+          const handDist = _v1.distanceTo(_v2);
+          if (handDist > 0.68) {
+            _v5.subVectors(_v2, _v1).normalize();
+            dismemberBot(grabbedBot, _v5);
+            grabbedBot = null;
+          }
+        }
+      } else if (grabbedBot) {
+        grabbedBot.grabbedByPlayer = false;
+        grabbedBot = null;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 12. AI BOTS (GORILLA-TAG HOPPING, FLEEING, HIDING, VOICES) & AI MIMIC
+  // =========================================================================
+  function updateBots(dt, elapsed) {
+    // Threat position is either AI Mimic or Player (if Player is Mimic)
+    if (stats.role === 'mimic') {
+      camera.getWorldPosition(_v6);
+    } else {
+      _v6.copy(mimicAI.pos);
+    }
+
+    for (let i = 0; i < bots.length; i++) {
+      const b = bots[i];
+      if (!b.alive || b.grabbedByPlayer) continue;
+
+      const distToThreat = b.pos.distanceTo(_v6);
+      b.screamCooldown = Math.max(0, b.screamCooldown - dt);
+      b.voiceTimer -= dt;
+
+      // Determine AI state
+      if (distToThreat < 8.5 && gameState.phase === 'playing') {
+        b.state = 'flee';
+        if (distToThreat < 4.8 && b.screamCooldown <= 0) {
+          b.screamCooldown = 5.5;
+          playPanicScream3D(b.pos, b.profile.voiceFreq);
+        }
+      } else if (gameState.lureActiveTimer > 0 && b.pos.distanceTo(gameState.lurePos) < 18.0) {
+        b.state = 'lured';
+      } else {
+        b.state = 'roam';
+      }
+
+      // Procedural Russian bot chatter in 3D
+      if (b.voiceTimer <= 0 && gameState.phase === 'playing') {
+        b.voiceTimer = 6.5 + Math.random() * 8.0;
+        const phrase = BOT_PHRASES[Math.floor(Math.random() * BOT_PHRASES.length)];
+        playBotVoice3D(b.pos, phrase, b.profile.voiceFreq, b.profile.pitch, false);
+      }
+
+      // Compute desired direction
+      if (b.state === 'flee') {
+        _v1.subVectors(b.pos, _v6);
+        _v1.y = 0;
+        if (_v1.lengthSq() < 0.01) _v1.set(1, 0, 0);
+        _v1.normalize();
+      } else if (b.state === 'lured') {
+        _v1.subVectors(gameState.lurePos, b.pos);
+        _v1.y = 0;
+        _v1.normalize();
+      } else {
+        _v1.subVectors(b.waypoint, b.pos);
+        _v1.y = 0;
+        if (_v1.length() < 1.6) {
+          // Pick new waypoint in pizzeria (Main Hall, Corridors, Kitchen, Parts)
+          b.waypoint.set((Math.random() - 0.5) * 34, 0, -13 + Math.random() * 21);
+        }
+        _v1.normalize();
+      }
+
+      // Gorilla-Tag hand-push hop physics!
+      b.hopTimer -= dt;
+      if (b.pos.y <= 0.02 && b.hopTimer <= 0) {
+        const hopSpeed = b.state === 'flee' ? 4.8 : 3.1;
+        b.vel.x = _v1.x * hopSpeed;
+        b.vel.z = _v1.z * hopSpeed;
+        b.vel.y = b.state === 'flee' ? 3.4 : 2.3;
+        b.hopTimer = b.state === 'flee' ? 0.42 : 0.72;
+        b.yaw = Math.atan2(_v1.x, _v1.z);
+        playHandSlapSFX(b.pos, 0.35);
+      }
+
+      // Gravity & movement
+      b.vel.y += GRAVITY * dt;
+      b.pos.addScaledVector(b.vel, dt);
+      if (b.pos.y < 0) {
+        b.pos.y = 0;
+        b.vel.y = 0;
+        b.vel.x *= 0.65;
+        b.vel.z *= 0.65;
+      }
+
+      // Wall & closed-door boundary bounce
+      if (b.pos.x < -21.0) { b.pos.x = -21.0; b.vel.x *= -0.8; }
+      if (b.pos.x > 21.0)  { b.pos.x = 21.0;  b.vel.x *= -0.8; }
+      if (b.pos.z < -15.0) { b.pos.z = -15.0; b.vel.z *= -0.8; }
+      if (b.pos.z > 9.2)   { b.pos.z = 9.2;   b.vel.z *= -0.8; } // Stay outside Safe Office
+
+      // Update visual & Gorilla arm push-off animation
+      b.root.position.copy(b.pos);
+      b.root.rotation.y = b.yaw;
+      const airSwing = b.pos.y > 0.05 ? -0.95 : 0.45;
+      const alt = Math.sin(elapsed * 9 + b.id) * 0.25;
+      b.armL.rotation.x = airSwing + alt;
+      b.armR.rotation.x = airSwing - alt;
+    }
+  }
+
+  function updateAIMimic(dt, elapsed) {
+    if (stats.role === 'mimic' || gameState.phase !== 'playing') {
+      mimicRoot.visible = (stats.role === 'survivor');
+      return;
+    }
+    mimicRoot.visible = true;
+
+    // Pick target: nearest alive bot OR player (if player is outside closed doors)
+    camera.getWorldPosition(_v2);
+    let targetPos = _v2;
+    let targetBot = null;
+    let bestDist = mimicAI.pos.distanceTo(_v2);
+
+    // If player is safely inside Office with both doors closed, Mimic hunts bots instead
+    const playerInOffice = (_v2.z > 10.0 && Math.abs(_v2.x) < 5.0);
+    if (playerInOffice && gameState.leftDoorClosed && gameState.rightDoorClosed) {
+      bestDist = 999;
+    }
+
+    for (let i = 0; i < bots.length; i++) {
+      const b = bots[i];
+      if (!b.alive) continue;
+      const d = mimicAI.pos.distanceTo(b.pos);
+      if (d < bestDist) {
+        bestDist = d;
+        targetPos = b.pos;
+        targetBot = b;
+      }
+    }
+
+    // Shed Spring Bonnie suit mid-chase!
+    mimicAI.chaseTimer += dt;
+    if (gameState.mimicSuitOn && (mimicAI.chaseTimer > 14.0 || bestDist < 6.5)) {
+      shedMimicSuit(mimicAI.pos);
+    }
+
+    // Voice Mimicry Lure from the dark
+    mimicAI.lureTimer -= dt;
+    if (mimicAI.lureTimer <= 0) {
+      mimicAI.lureTimer = 11.0 + Math.random() * 5.0;
+      gameState.lurePos.copy(mimicAI.pos);
+      gameState.lureActiveTimer = 6.5;
+      const phrase = MIMIC_LURE_PHRASES[Math.floor(Math.random() * MIMIC_LURE_PHRASES.length)];
+      playBotVoice3D(mimicAI.pos, phrase, gameState.mimicLastVictimFreq, gameState.mimicLastVictimPitch, true);
+    }
+
+    // Move Mimic toward target
+    _v1.subVectors(targetPos, mimicAI.pos);
+    _v1.y = 0;
+    const dist = _v1.length();
+    if (dist > 0.1) _v1.divideScalar(dist);
+
+    const speed = gameState.mimicSuitOn ? 2.85 : 4.25;
+    mimicAI.pos.x += _v1.x * speed * dt;
+    mimicAI.pos.z += _v1.z * speed * dt;
+
+    // Respect Safe Office walls & closed blast doors
+    if (mimicAI.pos.z > 9.4 && Math.abs(mimicAI.pos.x) < 5.4) {
+      if (gameState.leftDoorClosed && mimicAI.pos.x < 0) mimicAI.pos.x = -5.5;
+      if (gameState.rightDoorClosed && mimicAI.pos.x >= 0) mimicAI.pos.x = 5.5;
+      if (mimicAI.pos.z > 9.4 && Math.abs(mimicAI.pos.x) < 4.6) mimicAI.pos.z = 9.4;
+    }
+
+    mimicAI.yaw = Math.atan2(_v1.x, _v1.z);
+    mimicRoot.position.copy(mimicAI.pos);
+    mimicRoot.rotation.y = mimicAI.yaw;
+
+    // Stalking arm & leg animation
+    const walkCyc = Math.sin(elapsed * (gameState.mimicSuitOn ? 6.5 : 10.5));
+    mimicArmL.rotation.x = -0.55 + walkCyc * 0.5;
+    mimicArmR.rotation.x = -0.55 - walkCyc * 0.5;
+    mimicLegL.rotation.x = -walkCyc * 0.4;
+    mimicLegR.rotation.x = walkCyc * 0.4;
+
+    // Dismember caught bot OR catch Survivor player!
+    if (targetBot && dist < 1.15) {
+      _v3.set(Math.cos(mimicAI.yaw), 0, -Math.sin(mimicAI.yaw));
+      dismemberBot(targetBot, _v3);
+    } else if (!targetBot && dist < 1.05 && !(playerInOffice && gameState.leftDoorClosed && gameState.rightDoorClosed)) {
+      playPanicScream3D(_v2, 220);
+      playDismemberSFX(_v2);
+      pulseHaptic(hands[0], 1.0, 350);
+      pulseHaptic(hands[1], 1.0, 350);
+      finishMatch(false, 'МИМИК ПОЙМАЛ ТЕБЯ! ПОРАЖЕНИЕ');
+    }
+  }
+
+  // =========================================================================
+  // 13. UPDATE DOORS, POWER, FLASHLIGHT, BLOOD & SECURITY CAMERAS
+  // =========================================================================
+  function updateEnvironmentAndFX(dt, elapsed) {
+    // Button cooldowns
+    for (let i = 0; i < interactiveButtons.length; i++) {
+      if (interactiveButtons[i].cooldown > 0) interactiveButtons[i].cooldown -= dt;
+    }
+
+    // Blast door smooth vertical animation + generator power drain
+    const targetYL = gameState.leftDoorClosed ? 1.4 : 3.9;
+    const targetYR = gameState.rightDoorClosed ? 1.4 : 3.9;
+    leftDoorObj.mesh.position.y += (targetYL - leftDoorObj.mesh.position.y) * Math.min(1, dt * 8);
+    rightDoorObj.mesh.position.y += (targetYR - rightDoorObj.mesh.position.y) * Math.min(1, dt * 8);
+
+    if (gameState.phase === 'playing') {
+      const doorsClosedCount = (gameState.leftDoorClosed ? 1 : 0) + (gameState.rightDoorClosed ? 1 : 0);
+      if (doorsClosedCount > 0) {
+        gameState.power = Math.max(0, gameState.power - dt * (1.8 * doorsClosedCount));
+        if (gameState.frameCounter % 20 === 0) gameState.panelDirty = true;
+        if (gameState.power <= 0) {
+          gameState.leftDoorClosed = false;
+          gameState.rightDoorClosed = false;
+          leftDoorObj.col.active = false;
+          rightDoorObj.col.active = false;
+          btnDoorL.mat.color.setHex(0x1E6BFF);
+          btnDoorR.mat.color.setHex(0x1E6BFF);
+          playDoorSFX(officeLight.position, false);
+          gameState.panelDirty = true;
+        }
+      }
+      if (gameState.mimicLureCooldown > 0) gameState.mimicLureCooldown -= dt;
+      if (gameState.lureActiveTimer > 0) gameState.lureActiveTimer -= dt;
+    }
+
+    // Office accent light color shifts to warning orange if power low or Mimic near
+    officeLight.color.setHex(gameState.power < 25 ? 0xFF6B00 : 0x1E6BFF);
+
+    // Dynamo Flashlight Beam Positioning & Battery Drain
+    if (stats.role === 'survivor') {
+      if (gameState.phase === 'playing') {
+        gameState.flashlightCharge = Math.max(0.08, gameState.flashlightCharge - dt * 0.018);
+      }
+      if (renderer.xr.isPresenting) {
+        hands[1].ctrl.getWorldPosition(_v1);
+        hands[1].ctrl.getWorldDirection(_v2);
+        flashLight.position.copy(_v1);
+        flashLight.target.position.copy(_v1).addScaledVector(_v2, -8.0);
+      } else {
+        flashLight.position.set(0, 1.5, 13.8);
+        flashLight.target.position.set(0, 1.4, 17.7);
+      }
+      const flicker = gameState.flashlightCharge < 0.22 ? (0.4 + Math.random() * 0.6) : 1.0;
+      flashLight.intensity = 2.9 * gameState.flashlightCharge * flicker;
+    } else {
+      camera.getWorldPosition(_v1);
+      camera.getWorldDirection(_v2);
+      flashLight.position.copy(_v1);
+      flashLight.target.position.copy(_v1).addScaledVector(_v2, 8.0);
+      flashLight.intensity = 2.4;
+    }
+
+    // Rotate floating keycards
+    for (let k = 0; k < keycards.length; k++) {
+      if (!keycards[k].collected) {
+        keycards[k].mesh.rotation.y = elapsed * 2.2 + k;
+        keycards[k].mesh.position.y = keycards[k].basePos.y + Math.sin(elapsed * 3.0 + k) * 0.08;
+      }
+    }
+
+    // Update Blood Particles InstancedMesh (zero allocations)
+    let bloodMoved = false;
+    for (let i = 0; i < MAX_BLOOD_P; i++) {
+      const p = bloodP[i];
+      if (!p.active) continue;
+      bloodMoved = true;
+      p.life -= dt;
+      p.vel.y -= 9.81 * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      if (p.pos.y <= 0.03) {
+        spawnBloodDecal(p.pos.x, p.pos.z, 0.38 + Math.random() * 0.35);
+        p.active = false;
+        _m1.makeScale(0, 0, 0);
+      } else if (p.life <= 0) {
+        p.active = false;
+        _m1.makeScale(0, 0, 0);
+      } else {
+        _m1.makeTranslation(p.pos.x, p.pos.y, p.pos.z);
+      }
+      bloodPInst.setMatrixAt(i, _m1);
+    }
+    if (bloodMoved) bloodPInst.instanceMatrix.needsUpdate = true;
+
+    // Redraw SAFT OS canvas only when dirty
+    if (gameState.panelDirty) redrawSaftPanel();
+  }
+
+  // Round-robin live security camera render (1 cam every 4 frames = locked 90 FPS!)
+  function updateSecurityCameras() {
+    if (gameState.frameCounter % 4 !== 0) return;
+    const camIdx = (gameState.frameCounter >> 2) % 3;
+    const prevXR = renderer.xr.enabled;
+    renderer.xr.enabled = false;
+    renderer.setRenderTarget(camRTs[camIdx]);
+    renderer.render(scene, secCams[camIdx]);
+    renderer.setRenderTarget(null);
+    renderer.xr.enabled = prevXR;
+  }
+
+  // =========================================================================
+  // 14. MAIN ANIMATION LOOP (72-90 FPS, ZERO ALLOCATIONS)
+  // =========================================================================
+  let prevTime = performance.now();
+
+  function animate(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) * 0.001));
+    prevTime = now;
+    const elapsed = now * 0.001;
+    gameState.frameCounter++;
+    if (gameState.phase === 'playing') gameState.matchTime += dt;
+
+    // Non-VR atmospheric Safe Office preview camera (no desktop controls!)
+    if (!renderer.xr.isPresenting) {
+      camera.position.set(Math.sin(elapsed * 0.28) * 0.45, 1.72, 13.4);
+      camera.lookAt(0, 1.78, 17.75);
+    }
+
+    updateAudioListener();
+    updateGorillaTagVRPhysics(dt);
+    updateBots(dt, elapsed);
+    updateAIMimic(dt, elapsed);
+    updateDetachedSuitPieces(dt);
+    updateDismemberedLimbs(dt);
+    updateEnvironmentAndFX(dt, elapsed);
+    updateSecurityCameras();
+
+    renderer.render(scene, camera);
+  }
+
+  applyRoleAndFurVisuals();
+  redrawSaftPanel();
+  renderer.setAnimationLoop(animate);
+
+  // =========================================================================
+  // 15. WEBXR SESSION LAUNCHER (META QUEST 3S STANDALONE)
+  // =========================================================================
+  const overlay = document.getElementById('vr-overlay');
+  const enterBtn = document.getElementById('enter-vr-btn');
+  const statusEl = document.getElementById('vr-status');
+
+  if ('xr' in navigator) {
+    navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+      if (supported) {
+        statusEl.textContent = 'Meta Quest 3S WebXR готов к запуску (72–90 FPS).';
+        enterBtn.disabled = false;
+      } else {
+        statusEl.textContent = 'Открой этот файл в браузере Meta Quest 3S для входа в VR.';
+        enterBtn.disabled = false;
+      }
+    }).catch(() => {
+      statusEl.textContent = 'WebXR доступен на гарнитуре Meta Quest 3S.';
+    });
+  } else {
+    statusEl.textContent = 'Браузер не поддерживает WebXR — запусти в Meta Quest Browser.';
+  }
+
+  enterBtn.addEventListener('click', async () => {
+    initAudio();
+    if (!('xr' in navigator)) {
+      statusEl.textContent = 'Требуется гарнитура Meta Quest 3S с поддержкой WebXR.';
+      return;
+    }
+    try {
+      const session = await navigator.xr.requestSession('immersive-vr', {
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+      });
+      session.addEventListener('end', () => {
+        overlay.classList.remove('hidden');
+      });
+      await renderer.xr.setSession(session);
+      if (typeof renderer.xr.setFoveation === 'function') {
+        renderer.xr.setFoveation(1);
+      }
+      overlay.classList.add('hidden');
+    } catch (err) {
+      statusEl.textContent = 'Не удалось запустить VR-сессию: ' + (err && err.message ? err.message : 'откройте на Quest 3S');
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+})();
+</script>
+</body>
+</html>

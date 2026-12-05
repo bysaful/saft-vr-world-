@@ -1,0 +1,3655 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>UFC VR: SAFT BOY — Meta Quest 3S</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #050505;
+    color: #F2F5FA;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #vr-launch-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 35%, rgba(30, 107, 255, 0.16), transparent 55%),
+                radial-gradient(circle at 50% 80%, rgba(255, 107, 0, 0.14), transparent 50%),
+                #050505;
+    z-index: 10;
+    padding: 24px;
+    text-align: center;
+  }
+  .brand-kicker {
+    font-size: 12px;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    color: #1E6BFF;
+    font-weight: 700;
+    margin-bottom: 14px;
+  }
+  .brand-title {
+    font-size: clamp(32px, 6vw, 64px);
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    line-height: 1.05;
+    color: #FFFFFF;
+    text-shadow: 0 0 36px rgba(30, 107, 255, 0.45);
+  }
+  .brand-title span {
+    color: #FF6B00;
+    text-shadow: 0 0 32px rgba(255, 107, 0, 0.5);
+  }
+  .brand-sub {
+    margin-top: 10px;
+    font-size: 14px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(242, 245, 250, 0.62);
+  }
+  .vr-divider {
+    width: 120px;
+    height: 2px;
+    margin: 28px 0;
+    background: linear-gradient(90deg, transparent, #1E6BFF, #FF6B00, transparent);
+  }
+  #enter-vr-btn {
+    appearance: none;
+    border: 1.5px solid #1E6BFF;
+    background: linear-gradient(135deg, rgba(30, 107, 255, 0.22), rgba(255, 107, 0, 0.18));
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    padding: 18px 42px;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 0 32px rgba(30, 107, 255, 0.3), inset 0 0 18px rgba(255, 107, 0, 0.15);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  #enter-vr-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: #FF6B00;
+    box-shadow: 0 0 42px rgba(255, 107, 0, 0.45);
+  }
+  #enter-vr-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: none;
+  }
+  #vr-status {
+    margin-top: 18px;
+    font-size: 13px;
+    color: rgba(242, 245, 250, 0.72);
+    max-width: 460px;
+    line-height: 1.5;
+  }
+  .quest-badge {
+    margin-top: 28px;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.38);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js"></script>
+</head>
+<body>
+<div id="vr-launch-screen">
+  <div class="brand-kicker">SAFT PRESENTS</div>
+  <h1 class="brand-title">UFC VR: <span>SAFT BOY</span></h1>
+  <div class="brand-sub">Made by bysaful</div>
+  <div class="vr-divider"></div>
+  <button id="enter-vr-btn" disabled>ПРОВЕРКА META QUEST 3S...</button>
+  <div id="vr-status">Инициализация WebXR (immersive-vr) для Meta Quest Browser + Touch Plus...</div>
+  <div class="quest-badge">META QUEST 3S ONLY &bull; TOUCH PLUS HAPTICS &bull; NO-HUD 90 FPS</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // =========================================================================
+  // 1. CONSTANTS, PALETTE, CAREER PERSISTENCE & PROCEDURAL ROSTERS
+  // =========================================================================
+  const PALETTE = {
+    BG: 0x050505,
+    BLUE: 0x1E6BFF,
+    ORANGE: 0xFF6B00,
+    WHITE: 0xF4F7FF,
+    DARK_METAL: 0x11151E,
+    CONCRETE: 0x1B1F26,
+    GOLD: 0xE6B422,
+    RED: 0xD21034,
+    GREEN: 0x007A3D
+  };
+
+  const STORAGE_KEY = 'saft_ufc_vr_career_v1';
+
+  const DEFAULT_CAREER = {
+    streetWins: 0,
+    streetDefeated: [],
+    selectedStreetIndex: 0,
+    ufcUnlocked: false,
+    ufcWins: 0,
+    selectedUfcIndex: 0,
+    isChampion: false,
+    pressRageBonus: 0
+  };
+
+  function loadCareer() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return Object.assign({}, DEFAULT_CAREER, { streetDefeated: [] });
+      const parsed = JSON.parse(raw);
+      return Object.assign({}, DEFAULT_CAREER, parsed, {
+        streetDefeated: Array.isArray(parsed.streetDefeated) ? parsed.streetDefeated : []
+      });
+    } catch (e) {
+      return Object.assign({}, DEFAULT_CAREER, { streetDefeated: [] });
+    }
+  }
+
+  function saveCareer() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(career));
+    } catch (e) {
+      // Storage unavailable in restricted context
+    }
+  }
+
+  const career = loadCareer();
+
+  // Deterministic PRNG for 30 unique street fighters
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const STREET_FIRST_NAMES = [
+    'Артур', 'Тимур', 'Руслан', 'Денис', 'Мурад', 'Кирилл', 'Ахмед', 'Илья', 'Заур', 'Максим',
+    'Шамиль', 'Егор', 'Ислам', 'Антон', 'Расул', 'Никита', 'Адам', 'Виктор', 'Саид', 'Роман',
+    'Хамзат', 'Павел', 'Али', 'Стас', 'Билал', 'Олег', 'Зелим', 'Артём', 'Ибрагим', 'Даниил'
+  ];
+  const STREET_NICKNAMES = [
+    'Гаражный', 'Бетон', 'Шустрый', 'Кувалда', 'Тень', 'Кастет', 'Волк', 'Лом', 'Искра', 'Молот',
+    'Барс', 'Шрам', 'Резкий', 'Камень', 'Клык', 'Гром', 'Ночной', 'Скала', 'Свист', 'Железный',
+    'Сталь', 'Дикий', 'Буря', 'Хищник', 'Фонарь', 'Тайфун', 'Чёрный', 'Броня', 'Кобра', 'Босс Двора'
+  ];
+  const STREET_STYLES = ['speedster', 'brawler', 'counter', 'tank', 'wildcard'];
+  const STYLE_LABELS = {
+    speedster: 'БЫСТРЫЙ УДАРНИК',
+    brawler: 'УЛИЧНЫЙ РУБАКА',
+    counter: 'КОНТРПАНЧЕР',
+    tank: 'ТЯЖЁЛЫЙ ГРОМИЛА',
+    wildcard: 'НЕПРЕДСКАЗУЕМЫЙ'
+  };
+  const SKIN_TONES = [0xE0B191, 0xD29B76, 0xC68B63, 0xA86E4B, 0x7A4B31, 0xECC5A8];
+  const STREET_TOP_COLORS = [0x1A1E28, 0x292D36, 0x3D1A1A, 0x16293F, 0x2B251A, 0x1D2D24, 0x3A2312];
+  const STREET_SHORT_COLORS = [0x0D0F14, 0x191D26, 0x261B16, 0x13202E, 0x222222];
+
+  function buildStreetRoster() {
+    const rng = mulberry32(20260303);
+    const list = [];
+    for (let i = 0; i < 30; i++) {
+      const style = STREET_STYLES[i % STREET_STYLES.length];
+      let height = 1.72 + rng() * 0.24;
+      let width = 0.90 + rng() * 0.34;
+      let speed = 1.0 + rng() * 0.35;
+      let power = 1.0 + rng() * 0.35;
+      let hp = 95 + i * 3.2;
+
+      if (style === 'speedster') { height -= 0.05; width -= 0.10; speed += 0.32; power -= 0.10; }
+      if (style === 'tank') { height += 0.08; width += 0.18; speed -= 0.16; power += 0.38; hp += 28; }
+      if (style === 'brawler') { width += 0.08; power += 0.22; }
+      if (style === 'counter') { speed += 0.22; }
+      if (style === 'wildcard') { speed += 0.12; power += 0.15; }
+
+      list.push({
+        id: 'street_' + i,
+        index: i,
+        league: 'street',
+        name: STREET_FIRST_NAMES[i] + ' «' + STREET_NICKNAMES[i] + '»',
+        shortName: STREET_FIRST_NAMES[i].toUpperCase(),
+        style: style,
+        styleLabel: STYLE_LABELS[style],
+        height: Number(height.toFixed(2)),
+        shoulderScale: Number(width.toFixed(2)),
+        skinColor: SKIN_TONES[Math.floor(rng() * SKIN_TONES.length)],
+        shirtColor: STREET_TOP_COLORS[Math.floor(rng() * STREET_TOP_COLORS.length)],
+        shortsColor: STREET_SHORT_COLORS[Math.floor(rng() * STREET_SHORT_COLORS.length)],
+        gloveColor: i % 2 === 0 ? 0x22252E : 0x3A2418,
+        shirtless: i % 3 === 0,
+        maxHp: Math.round(hp),
+        speed: Number(speed.toFixed(2)),
+        power: Number(power.toFixed(2)),
+        aggression: Number((0.45 + (i / 30) * 0.35 + rng() * 0.15).toFixed(2)),
+        evasion: Number((0.28 + (i / 30) * 0.32 + (style === 'counter' || style === 'speedster' ? 0.16 : 0)).toFixed(2))
+      });
+    }
+    return list;
+  }
+
+  const STREET_ROSTER = buildStreetRoster();
+
+  const UFC_ROSTER = [
+    {
+      id: 'ufc_0', index: 0, league: 'ufc',
+      name: 'МАРКУС «ВАЙПЕР» ВЭНС', shortName: 'ВЭНС',
+      style: 'speedster', styleLabel: 'UFC #5 • КИКБОКСЁР',
+      height: 1.82, shoulderScale: 1.02, skinColor: 0x7A4B31,
+      shirtColor: 0x111111, shortsColor: 0x142A52, gloveColor: 0x11151E,
+      shirtless: true, maxHp: 165, speed: 1.38, power: 1.25, aggression: 0.68, evasion: 0.58
+    },
+    {
+      id: 'ufc_1', index: 1, league: 'ufc',
+      name: 'ДИЕГО «ЭЛЬ ТОРО» СИЛЬВА', shortName: 'СИЛЬВА',
+      style: 'brawler', styleLabel: 'UFC #4 • МУАЙ-ТАЙ',
+      height: 1.84, shoulderScale: 1.12, skinColor: 0xC68B63,
+      shirtColor: 0x111111, shortsColor: 0x3D1418, gloveColor: 0x11151E,
+      shirtless: true, maxHp: 185, speed: 1.28, power: 1.42, aggression: 0.78, evasion: 0.50
+    },
+    {
+      id: 'ufc_2', index: 2, league: 'ufc',
+      name: 'ВИКТОР «ЛЕДЯНОЙ» КОВАЧ', shortName: 'КОВАЧ',
+      style: 'counter', styleLabel: 'UFC #3 • БОКСЁР',
+      height: 1.87, shoulderScale: 1.08, skinColor: 0xE6BD9E,
+      shirtColor: 0x111111, shortsColor: 0x1A202C, gloveColor: 0x11151E,
+      shirtless: true, maxHp: 195, speed: 1.45, power: 1.35, aggression: 0.65, evasion: 0.72
+    },
+    {
+      id: 'ufc_3', index: 3, league: 'ufc',
+      name: 'БРУНО «ТИТАН» КРУЗ', shortName: 'КРУЗ',
+      style: 'tank', styleLabel: 'UFC #1 ПРЕТЕНДЕНТ',
+      height: 1.93, shoulderScale: 1.24, skinColor: 0xB57A52,
+      shirtColor: 0x111111, shortsColor: 0x2E2110, gloveColor: 0x11151E,
+      shirtless: true, maxHp: 225, speed: 1.22, power: 1.62, aggression: 0.80, evasion: 0.54
+    },
+    {
+      id: 'ufc_4', index: 4, league: 'ufc', isTitleFight: true,
+      name: 'АЛЕКС «ИМПЕРАТОР» КРОСС', shortName: 'КРОСС (ЧЕМПИОН)',
+      style: 'wildcard', styleLabel: 'ЧЕМПИОН UFC • ТИТУЛЬНЫЙ БОЙ',
+      height: 1.90, shoulderScale: 1.20, skinColor: 0xD8A37E,
+      shirtColor: 0x111111, shortsColor: 0x0B0D12, gloveColor: 0xB88A1E,
+      shirtless: true, maxHp: 260, speed: 1.52, power: 1.72, aggression: 0.84, evasion: 0.76
+    }
+  ];
+
+  // =========================================================================
+  // 2. PROCEDURAL WEB AUDIO ENGINE (NO EXTERNAL AUDIO FILES)
+  // =========================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.noiseBuf = null;
+      this.droneNodes = null;
+      this.crowdNode = null;
+      this.crowdGain = null;
+      this.breathTimer = 0;
+      this.heartTimer = 0;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.85;
+      this.master.connect(this.ctx.destination);
+
+      // Pre-generate 2 seconds of white noise
+      const len = this.ctx.sampleRate * 2;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+    }
+
+    startIntroDrone() {
+      if (!this.ctx || this.droneNodes) return;
+      const now = this.ctx.currentTime;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + 1.4);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(95, now);
+      filter.frequency.linearRampToValueAtTime(160, now + 6.0);
+
+      const osc1 = this.ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.value = 41.2;
+
+      const osc2 = this.ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.value = 61.7;
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      osc1.start(now);
+      osc2.start(now);
+      this.droneNodes = { osc1, osc2, gain };
+    }
+
+    stopIntroDrone() {
+      if (!this.ctx || !this.droneNodes) return;
+      const now = this.ctx.currentTime;
+      this.droneNodes.gain.gain.cancelScheduledValues(now);
+      this.droneNodes.gain.gain.setValueAtTime(Math.max(0.001, this.droneNodes.gain.gain.value), now);
+      this.droneNodes.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+      const old = this.droneNodes;
+      this.droneNodes = null;
+      setTimeout(() => {
+        try { old.osc1.stop(); old.osc2.stop(); } catch (e) {}
+      }, 900);
+    }
+
+    playImaxImpact(pitch = 1.0) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(115 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+      g.gain.setValueAtTime(0.55, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 1.2);
+
+      // Metallic shimmer burst
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900 * pitch, now);
+      bp.Q.value = 2.0;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.24, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.5);
+    }
+
+    setCrowdAmbience(level) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (level <= 0.001) {
+        if (this.crowdGain) {
+          this.crowdGain.gain.cancelScheduledValues(now);
+          this.crowdGain.gain.setTargetAtTime(0.0001, now, 0.35);
+        }
+        return;
+      }
+      if (!this.crowdNode) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        src.loop = true;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 460;
+        bp.Q.value = 0.85;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.001;
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(this.master);
+        src.start(now);
+        this.crowdNode = src;
+        this.crowdGain = g;
+      }
+      this.crowdGain.gain.cancelScheduledValues(now);
+      this.crowdGain.gain.setTargetAtTime(level, now, 0.3);
+    }
+
+    playCrowdCheer(intensity = 0.5) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(650, now);
+      bp.frequency.linearRampToValueAtTime(1150, now + 0.4);
+      bp.frequency.linearRampToValueAtTime(520, now + 1.5);
+      bp.Q.value = 1.1;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.28 * intensity, now + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(now);
+      src.stop(now + 1.65);
+    }
+
+    playWhoosh(speed = 1.0) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(280 * speed, now);
+      bp.frequency.exponentialRampToValueAtTime(980 * speed, now + 0.09);
+      bp.frequency.exponentialRampToValueAtTime(180, now + 0.22);
+      bp.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.01, now);
+      g.gain.linearRampToValueAtTime(Math.min(0.32, 0.14 * speed), now + 0.07);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.25);
+    }
+
+    playPunchHit(zone, power) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const p = Math.min(1.5, Math.max(0.4, power));
+
+      // Low flesh/leather thump
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = zone === 'jaw' ? 'sawtooth' : 'sine';
+      const baseF = zone === 'liver' ? 78 : (zone === 'jaw' ? 155 : (zone === 'block' ? 110 : 125));
+      osc.frequency.setValueAtTime(baseF * p, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.14);
+      g.gain.setValueAtTime(0.42 * p, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.19);
+
+      // Leather snap noise
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = zone === 'block' ? 'lowpass' : 'bandpass';
+      lp.frequency.value = zone === 'jaw' ? 1450 : (zone === 'liver' ? 420 : 880);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.34 * p, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      src.connect(lp);
+      lp.connect(ng);
+      ng.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.12);
+
+      // Liver groan
+      if (zone === 'liver' && p > 0.75) {
+        const groan = this.ctx.createOscillator();
+        const gg = this.ctx.createGain();
+        groan.type = 'sawtooth';
+        groan.frequency.setValueAtTime(140, now + 0.04);
+        groan.frequency.linearRampToValueAtTime(82, now + 0.45);
+        const gf = this.ctx.createBiquadFilter();
+        gf.type = 'lowpass';
+        gf.frequency.value = 320;
+        gg.gain.setValueAtTime(0.18, now + 0.04);
+        gg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        groan.connect(gf);
+        gf.connect(gg);
+        gg.connect(this.master);
+        groan.start(now + 0.04);
+        groan.stop(now + 0.5);
+      }
+    }
+
+    playBell() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const freqs = [520, 1046, 1580, 2110];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freqs[i];
+        g.gain.setValueAtTime(0.24 / (i + 1), now);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 1.9 - i * 0.25);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 2.0);
+      }
+    }
+
+    playFenceRattle() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2400;
+      bp.Q.value = 4.5;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.35);
+    }
+
+    playMouthguardSnap() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(860, now + 0.06);
+      g.gain.setValueAtTime(0.25, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    playWaterGulp() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const t = now + i * 0.14;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(240 + i * 35, t);
+        osc.frequency.exponentialRampToValueAtTime(520 + i * 40, t + 0.09);
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(t);
+        osc.stop(t + 0.12);
+      }
+    }
+
+    playBottleHit() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.16);
+      g.gain.setValueAtTime(0.32, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    }
+
+    playMarkerSqueak() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1850 + Math.random() * 400, now);
+      osc.frequency.linearRampToValueAtTime(1400, now + 0.05);
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    }
+
+    playCameraFlash() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 3200;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.09, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.045);
+    }
+
+    playUiClick() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.05);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+
+    updatePhysiology(dt, staminaNorm, hpNorm) {
+      if (!this.ctx) return;
+      // Heavy breathing when low stamina
+      if (staminaNorm < 0.42) {
+        this.breathTimer -= dt;
+        if (this.breathTimer <= 0) {
+          this.breathTimer = 0.55 + staminaNorm * 0.85;
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 720;
+          bp.Q.value = 1.8;
+          const g = this.ctx.createGain();
+          const vol = (0.42 - staminaNorm) * 0.24;
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(vol, now + 0.14);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(this.master);
+          src.start(now);
+          src.stop(now + 0.4);
+        }
+      }
+      // Heartbeat when hurt
+      if (hpNorm < 0.45) {
+        this.heartTimer -= dt;
+        if (this.heartTimer <= 0) {
+          this.heartTimer = 0.42 + hpNorm * 0.65;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(64, now);
+          osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+          g.gain.setValueAtTime((0.45 - hpNorm) * 0.42, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(g);
+          g.connect(this.master);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        }
+      }
+    }
+  }
+
+  const audio = new SoundEngine();
+
+  // =========================================================================
+  // 3. THREE.JS CORE, WEBXR SETUP & 3-LIGHT BUDGET
+  // =========================================================================
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    alpha: false
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType('local-floor');
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(PALETTE.BG);
+  scene.fog = new THREE.FogExp2(PALETTE.BG, 0.045);
+
+  // Player Rig (allows moving player smoothly during walkout & repositioning between scenes)
+  const playerRig = new THREE.Group();
+  scene.add(playerRig);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 80);
+  camera.position.set(0, 1.65, 0);
+  playerRig.add(camera);
+
+  // Strictly MAX 3 Lights total across the entire application
+  const hemiLight = new THREE.HemisphereLight(0x4A78CC, 0x110D0A, 0.65);
+  scene.add(hemiLight);
+
+  const mainDirLight = new THREE.DirectionalLight(0xFFFFFF, 1.15);
+  mainDirLight.position.set(2.5, 6.5, 3.0);
+  scene.add(mainDirLight);
+
+  const accentPointLight = new THREE.PointLight(PALETTE.ORANGE, 1.4, 18, 1.6);
+  accentPointLight.position.set(0, 3.2, -2.0);
+  scene.add(accentPointLight);
+
+  function configureLights(mode) {
+    if (mode === 'intro') {
+      hemiLight.color.setHex(0x1E6BFF);
+      hemiLight.groundColor.setHex(0x050505);
+      hemiLight.intensity = 0.35;
+      mainDirLight.color.setHex(0x1E6BFF);
+      mainDirLight.intensity = 0.6;
+      mainDirLight.position.set(0, 4, 2);
+      accentPointLight.color.setHex(PALETTE.ORANGE);
+      accentPointLight.intensity = 1.2;
+      accentPointLight.position.set(0, 1.8, -2.5);
+      scene.fog.density = 0.06;
+    } else if (mode === 'locker') {
+      hemiLight.color.setHex(0x6D94DF);
+      hemiLight.groundColor.setHex(0x12141A);
+      hemiLight.intensity = 0.85;
+      mainDirLight.color.setHex(0xE8F0FF);
+      mainDirLight.intensity = 1.05;
+      mainDirLight.position.set(1.5, 4.5, 2.0);
+      accentPointLight.color.setHex(PALETTE.BLUE);
+      accentPointLight.intensity = 1.25;
+      accentPointLight.position.set(-1.5, 2.4, -1.6);
+      scene.fog.density = 0.03;
+    } else if (mode === 'street') {
+      hemiLight.color.setHex(0x223866);
+      hemiLight.groundColor.setHex(0x14100C);
+      hemiLight.intensity = 0.55;
+      mainDirLight.color.setHex(0xFFCC88);
+      mainDirLight.intensity = 0.95;
+      mainDirLight.position.set(-3.0, 5.2, 2.0);
+      accentPointLight.color.setHex(PALETTE.ORANGE);
+      accentPointLight.intensity = 1.8;
+      accentPointLight.position.set(0.0, 3.6, -1.5);
+      scene.fog.density = 0.042;
+    } else if (mode === 'press') {
+      hemiLight.color.setHex(0x88A8E8);
+      hemiLight.groundColor.setHex(0x181414);
+      hemiLight.intensity = 0.95;
+      mainDirLight.color.setHex(0xFFFFFF);
+      mainDirLight.intensity = 1.15;
+      mainDirLight.position.set(0, 4.5, 2.5);
+      accentPointLight.color.setHex(PALETTE.BLUE);
+      accentPointLight.intensity = 1.5;
+      accentPointLight.position.set(0, 2.5, -2.2);
+      scene.fog.density = 0.025;
+    } else if (mode === 'walkout') {
+      hemiLight.color.setHex(0x1E6BFF);
+      hemiLight.groundColor.setHex(0x0A0808);
+      hemiLight.intensity = 0.65;
+      mainDirLight.color.setHex(0xD8E6FF);
+      mainDirLight.intensity = 0.9;
+      mainDirLight.position.set(0, 5.0, -4.0);
+      accentPointLight.color.setHex(PALETTE.ORANGE);
+      accentPointLight.intensity = 1.8;
+      accentPointLight.position.set(0, 3.0, -7.0);
+      scene.fog.density = 0.032;
+    } else if (mode === 'ufc') {
+      hemiLight.color.setHex(0x7DA2EE);
+      hemiLight.groundColor.setHex(0x151822);
+      hemiLight.intensity = 0.9;
+      mainDirLight.color.setHex(0xFFFFFF);
+      mainDirLight.intensity = 1.4;
+      mainDirLight.position.set(0.5, 7.5, 1.5);
+      accentPointLight.color.setHex(PALETTE.BLUE);
+      accentPointLight.intensity = 1.5;
+      accentPointLight.position.set(0, 4.2, -1.0);
+      scene.fog.density = 0.022;
+    }
+  }
+
+  // Diegetic damage / low-stamina peripheral vignette ring (attached to camera, zero 2D HUD bars!)
+  const vignetteGeo = new THREE.RingGeometry(0.14, 0.28, 32);
+  const vignetteMat = new THREE.MeshBasicMaterial({
+    color: 0xAA0000,
+    transparent: true,
+    opacity: 0.0,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const vignetteMesh = new THREE.Mesh(vignetteGeo, vignetteMat);
+  vignetteMesh.position.set(0, 0, -0.18);
+  vignetteMesh.renderOrder = 999;
+  camera.add(vignetteMesh);
+
+  // Pre-allocated scratch math objects (ZERO allocations inside animate!)
+  const _v1 = new THREE.Vector3();
+  const _v2 = new THREE.Vector3();
+  const _v3 = new THREE.Vector3();
+  const _v4 = new THREE.Vector3();
+  const _v5 = new THREE.Vector3();
+  const _headWorld = new THREE.Vector3();
+  const _headQuat = new THREE.Quaternion();
+  const _headEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const _mat4 = new THREE.Matrix4();
+  const _quat = new THREE.Quaternion();
+  const _scale = new THREE.Vector3();
+  const _color = new THREE.Color();
+  const _up = new THREE.Vector3(0, 1, 0);
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+
+  // =========================================================================
+  // 4. POOLED INSTANCED PARTICLE SYSTEM (SWEAT, BLOOD, FLASHES, CONFETTI)
+  // =========================================================================
+  const MAX_PARTICLES = 180;
+  const particleGeo = new THREE.BoxGeometry(0.024, 0.024, 0.024);
+  const particleMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
+  const particleMesh = new THREE.InstancedMesh(particleGeo, particleMat, MAX_PARTICLES);
+  particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  particleMesh.frustumCulled = false;
+  scene.add(particleMesh);
+
+  const particles = [];
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    particles.push({
+      active: false,
+      x: 0, y: -99, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      life: 0, maxLife: 1,
+      size: 1, gravity: 9.8
+    });
+    _mat4.makeTranslation(0, -99, 0);
+    particleMesh.setMatrixAt(i, _mat4);
+    particleMesh.setColorAt(i, _color.setHex(0xFFFFFF));
+  }
+  particleMesh.instanceMatrix.needsUpdate = true;
+  if (particleMesh.instanceColor) particleMesh.instanceColor.needsUpdate = true;
+
+  let particleCursor = 0;
+
+  function spawnParticles(origin, count, colorHex, speed, gravity = 9.2, size = 1.0, life = 0.65) {
+    _color.setHex(colorHex);
+    for (let i = 0; i < count; i++) {
+      const p = particles[particleCursor];
+      particleCursor = (particleCursor + 1) % MAX_PARTICLES;
+      p.active = true;
+      p.x = origin.x + (Math.random() - 0.5) * 0.08;
+      p.y = origin.y + (Math.random() - 0.5) * 0.08;
+      p.z = origin.z + (Math.random() - 0.5) * 0.08;
+      p.vx = (Math.random() - 0.5) * speed;
+      p.vy = (Math.random() * 0.7 + 0.2) * speed;
+      p.vz = (Math.random() - 0.5) * speed;
+      p.life = life * (0.7 + Math.random() * 0.5);
+      p.maxLife = p.life;
+      p.size = size * (0.6 + Math.random() * 0.8);
+      p.gravity = gravity;
+      particleMesh.setColorAt(particleCursor === 0 ? MAX_PARTICLES - 1 : particleCursor - 1, _color);
+    }
+    if (particleMesh.instanceColor) particleMesh.instanceColor.needsUpdate = true;
+  }
+
+  function updateParticles(dt) {
+    let dirty = false;
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = particles[i];
+      if (!p.active) continue;
+      dirty = true;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        _mat4.makeTranslation(0, -99, 0);
+        particleMesh.setMatrixAt(i, _mat4);
+        continue;
+      }
+      p.vy -= p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      if (p.y < 0.02) { p.y = 0.02; p.vx *= 0.4; p.vz *= 0.4; p.vy *= -0.2; }
+      const s = p.size * (p.life / p.maxLife);
+      _scale.set(s, s, s);
+      _quat.setFromAxisAngle(_up, p.life * 6.0);
+      _v1.set(p.x, p.y, p.z);
+      _mat4.compose(_v1, _quat, _scale);
+      particleMesh.setMatrixAt(i, _mat4);
+    }
+    if (dirty) particleMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // =========================================================================
+  // 5. PROCEDURAL TEXTURES (TITLES, FLAGS, POSTERS, SCOREBOARD, LOCKER UI)
+  // =========================================================================
+  function createTitleSlabTexture(mainText, accentColor, subText) {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 256;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+
+    g.fillStyle = 'rgba(5, 5, 5, 0.0)';
+    g.fillRect(0, 0, c.width, c.height);
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = accentColor;
+    g.shadowBlur = 32;
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 84px Arial, sans-serif';
+    g.fillText(mainText, 512, subText ? 108 : 128);
+
+    g.lineWidth = 3;
+    g.strokeStyle = accentColor;
+    g.strokeText(mainText, 512, subText ? 108 : 128);
+
+    if (subText) {
+      g.shadowBlur = 16;
+      g.fillStyle = accentColor;
+      g.font = '700 34px Arial, sans-serif';
+      g.fillText(subText, 512, 186);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // Authentic Chechen Flag texture (green-white-red + golden traditional ornament hoist stripe)
+  function createChechenFlagTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 320;
+    const g = c.getContext('2d');
+
+    // Green top band (approx 65% height)
+    g.fillStyle = '#007A3D';
+    g.fillRect(0, 0, 512, 208);
+
+    // Thin white band
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(0, 208, 512, 24);
+
+    // Red bottom band
+    g.fillStyle = '#D21034';
+    g.fillRect(0, 232, 512, 88);
+
+    // Left vertical white hoist band with traditional golden ornament
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(0, 0, 62, 320);
+
+    g.strokeStyle = '#D4AF37';
+    g.lineWidth = 4.5;
+    for (let y = 16; y < 304; y += 36) {
+      g.beginPath();
+      g.moveTo(14, y + 18);
+      g.quadraticCurveTo(31, y, 48, y + 18);
+      g.quadraticCurveTo(31, y + 36, 14, y + 18);
+      g.stroke();
+
+      g.beginPath();
+      g.arc(31, y + 18, 5, 0, Math.PI * 2);
+      g.fillStyle = '#D4AF37';
+      g.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createOctagonMatTexture() {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 1024;
+    const g = c.getContext('2d');
+
+    g.fillStyle = '#181C24';
+    g.fillRect(0, 0, 1024, 1024);
+
+    // Subtle canvas weave
+    g.strokeStyle = 'rgba(255,255,255,0.03)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 1024; i += 16) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke();
+    }
+
+    // Blue & Orange outer ring
+    g.strokeStyle = '#1E6BFF';
+    g.lineWidth = 14;
+    g.beginPath();
+    g.arc(512, 512, 410, 0, Math.PI * 2);
+    g.stroke();
+
+    g.strokeStyle = '#FF6B00';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(512, 512, 386, 0, Math.PI * 2);
+    g.stroke();
+
+    // Center SAFT UFC logo
+    g.fillStyle = 'rgba(30, 107, 255, 0.14)';
+    g.beginPath();
+    g.arc(512, 512, 170, 0, Math.PI * 2);
+    g.fill();
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 108px Arial, sans-serif';
+    g.fillText('UFC', 512, 476);
+
+    g.fillStyle = '#FF6B00';
+    g.font = '900 54px Arial, sans-serif';
+    g.fillText('SAFT BOY', 512, 560);
+
+    g.fillStyle = 'rgba(255,255,255,0.45)';
+    g.font = '700 22px Arial, sans-serif';
+    g.fillText('MADE BY BYSAFUL', 512, 622);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createFanPosterTexture(headline, subline, accent) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 384;
+    const g = c.getContext('2d');
+
+    g.fillStyle = '#F2F4F8';
+    g.fillRect(0, 0, 512, 384);
+
+    g.strokeStyle = accent;
+    g.lineWidth = 18;
+    g.strokeRect(12, 12, 488, 360);
+
+    g.fillStyle = '#0B0D12';
+    g.textAlign = 'center';
+    g.font = '900 54px Arial, sans-serif';
+    g.fillText(headline, 256, 110);
+
+    g.fillStyle = accent;
+    g.font = '800 32px Arial, sans-serif';
+    g.fillText(subline, 256, 168);
+
+    g.fillStyle = 'rgba(11,13,18,0.22)';
+    g.font = '700 20px Arial, sans-serif';
+    g.fillText('МЕСТО ДЛЯ АВТОГРАФА', 256, 336);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return { canvas: c, ctx: g, texture: tex, signedStrokes: 0 };
+  }
+
+  function createTrashTalkCardTexture(title, line) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0D111A';
+    g.fillRect(0, 0, 512, 256);
+    g.strokeStyle = '#FF6B00';
+    g.lineWidth = 10;
+    g.strokeRect(8, 8, 496, 240);
+    g.fillStyle = '#1E6BFF';
+    g.font = '800 26px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(title, 256, 62);
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 34px Arial, sans-serif';
+    g.fillText(line, 256, 152);
+    g.fillStyle = 'rgba(255,107,0,0.85)';
+    g.font = '700 20px Arial, sans-serif';
+    g.fillText('КОСНИСЬ РУКОЙ ДЛЯ ТРЕШТОКА', 256, 218);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // Diegetic 3D Arena Jumbotron / Scoreboard Canvas
+  const jumbotronCanvas = document.createElement('canvas');
+  jumbotronCanvas.width = 1024;
+  jumbotronCanvas.height = 320;
+  const jumbotronCtx = jumbotronCanvas.getContext('2d');
+  const jumbotronTex = new THREE.CanvasTexture(jumbotronCanvas);
+  jumbotronTex.encoding = THREE.sRGBEncoding;
+
+  function updateJumbotron(oppName, styleLabel, roundNum, secondsLeft, statusMsg, league) {
+    const g = jumbotronCtx;
+    g.fillStyle = '#07090F';
+    g.fillRect(0, 0, 1024, 320);
+
+    g.strokeStyle = league === 'ufc' ? '#1E6BFF' : '#FF6B00';
+    g.lineWidth = 10;
+    g.strokeRect(8, 8, 1008, 304);
+
+    // Header bar
+    g.fillStyle = league === 'ufc' ? '#1E6BFF' : '#FF6B00';
+    g.fillRect(8, 8, 1008, 54);
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 30px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(league === 'ufc' ? 'UFC CHAMPIONSHIP • SAFT ARENA' : 'НОЧНАЯ УЛИЧНАЯ ЛИГА • ЗА ГАРАЖАМИ', 512, 44);
+
+    // Fighters
+    g.textAlign = 'left';
+    g.fillStyle = '#1E6BFF';
+    g.font = '900 44px Arial, sans-serif';
+    g.fillText('SAFT BOY', 44, 136);
+
+    g.textAlign = 'right';
+    g.fillStyle = '#FF6B00';
+    g.font = '900 38px Arial, sans-serif';
+    g.fillText(oppName.slice(0, 22), 980, 136);
+
+    // Round & Timer
+    const mins = Math.floor(Math.max(0, secondsLeft) / 60);
+    const secs = Math.floor(Math.max(0, secondsLeft) % 60);
+    const timeStr = mins + ':' + (secs < 10 ? '0' : '') + secs;
+    g.textAlign = 'center';
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 68px Arial, sans-serif';
+    g.fillText(timeStr, 512, 165);
+
+    g.fillStyle = 'rgba(255,255,255,0.72)';
+    g.font = '800 26px Arial, sans-serif';
+    g.fillText('РАУНД ' + roundNum + '  •  ' + styleLabel, 512, 224);
+
+    if (statusMsg) {
+      g.fillStyle = '#FF6B00';
+      g.font = '900 36px Arial, sans-serif';
+      g.fillText(statusMsg, 512, 282);
+    }
+    jumbotronTex.needsUpdate = true;
+  }
+
+  // =========================================================================
+  // 6. TOUCH PLUS CONTROLLERS, VELOCITY TRACKING & HAPTICS
+  // =========================================================================
+  const hands = [
+    {
+      index: 0,
+      handedness: 'left',
+      controller: renderer.xr.getController(0),
+      grip: renderer.xr.getControllerGrip(0),
+      pos: new THREE.Vector3(),
+      prevPos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      speed: 0,
+      triggerDown: false,
+      triggerJustPressed: false,
+      gripDown: false,
+      gripJustPressed: false,
+      gripJustReleased: false,
+      thumbX: 0,
+      thumbY: 0,
+      gamepad: null,
+      grabbedItem: null,
+      punchCooldown: 0,
+      gloveGroup: null,
+      fingerMesh: null,
+      rayLine: null
+    },
+    {
+      index: 1,
+      handedness: 'right',
+      controller: renderer.xr.getController(1),
+      grip: renderer.xr.getControllerGrip(1),
+      pos: new THREE.Vector3(),
+      prevPos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      speed: 0,
+      triggerDown: false,
+      triggerJustPressed: false,
+      gripDown: false,
+      gripJustPressed: false,
+      gripJustReleased: false,
+      thumbX: 0,
+      thumbY: 0,
+      gamepad: null,
+      grabbedItem: null,
+      punchCooldown: 0,
+      gloveGroup: null,
+      fingerMesh: null,
+      rayLine: null
+    }
+  ];
+
+  // Build detailed 3D Gloves (switches between Street wraps and UFC black-blue/gold open-finger gloves)
+  function createGloveModel(isLeft) {
+    const group = new THREE.Group();
+    const s = isLeft ? 1 : -1;
+
+    // Wrist wrap / cuff
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x10141D, roughness: 0.6, metalness: 0.2 });
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.09, 10), cuffMat);
+    cuff.rotation.x = Math.PI * 0.5;
+    cuff.position.set(0, -0.01, 0.07);
+    group.add(cuff);
+
+    // Accent tape strap (#1E6BFF or #FF6B00)
+    const strapMat = new THREE.MeshStandardMaterial({ color: PALETTE.BLUE, roughness: 0.4, metalness: 0.3, emissive: 0x0A2455, emissiveIntensity: 0.4 });
+    const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.03, 10), strapMat);
+    strap.rotation.x = Math.PI * 0.5;
+    strap.position.set(0, -0.01, 0.065);
+    group.add(strap);
+
+    // Main padded knuckle block
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x151924, roughness: 0.45, metalness: 0.25 });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.068, 0.105), padMat);
+    pad.position.set(0, 0.008, -0.018);
+    group.add(pad);
+
+    // Knuckle ridge stripe
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: PALETTE.ORANGE, roughness: 0.35, emissive: 0x552200, emissiveIntensity: 0.35 });
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.016, 0.025), ridgeMat);
+    ridge.position.set(0, 0.036, -0.048);
+    group.add(ridge);
+
+    // Open-finger tips (skin tone, curl on grip!)
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xD8A382, roughness: 0.7 });
+    const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.032, 0.045), skinMat);
+    fingers.position.set(0, -0.018, -0.075);
+    group.add(fingers);
+
+    // Thumb pad
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.062), padMat);
+    thumb.position.set(s * 0.056, -0.012, -0.012);
+    thumb.rotation.y = -s * 0.35;
+    group.add(thumb);
+
+    group.userData = { cuffMat, strapMat, padMat, ridgeMat, fingers };
+    return group;
+  }
+
+  function applyGloveStyle(league) {
+    for (let i = 0; i < 2; i++) {
+      const ud = hands[i].gloveGroup.userData;
+      if (league === 'street') {
+        ud.padMat.color.setHex(0x2A2826);
+        ud.strapMat.color.setHex(PALETTE.ORANGE);
+        ud.strapMat.emissive.setHex(0x441A00);
+        ud.ridgeMat.color.setHex(0xE6E0D4);
+      } else {
+        ud.padMat.color.setHex(0x101522);
+        ud.strapMat.color.setHex(career.isChampion ? PALETTE.GOLD : PALETTE.BLUE);
+        ud.strapMat.emissive.setHex(career.isChampion ? 0x443200 : 0x0A2455);
+        ud.ridgeMat.color.setHex(career.isChampion ? PALETTE.GOLD : PALETTE.ORANGE);
+      }
+    }
+  }
+
+  // Setup controllers
+  const rayGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, -3.5)
+  ]);
+  const rayMat = new THREE.LineBasicMaterial({ color: PALETTE.BLUE, transparent: true, opacity: 0.7 });
+
+  hands.forEach((h) => {
+    playerRig.add(h.controller);
+    playerRig.add(h.grip);
+
+    h.gloveGroup = createGloveModel(h.index === 0);
+    h.fingerMesh = h.gloveGroup.userData.fingers;
+    h.grip.add(h.gloveGroup);
+
+    h.rayLine = new THREE.Line(rayGeo, rayMat);
+    h.rayLine.visible = false;
+    h.controller.add(h.rayLine);
+
+    h.controller.addEventListener('connected', (evt) => {
+      if (evt.data) {
+        h.handedness = evt.data.handedness || (h.index === 0 ? 'left' : 'right');
+        h.gamepad = evt.data.gamepad || null;
+      }
+    });
+    h.controller.addEventListener('disconnected', () => {
+      h.gamepad = null;
+    });
+  });
+
+  function pulseHaptic(handIndex, intensity, durationMs) {
+    const h = hands[handIndex];
+    if (!h || !h.gamepad) return;
+    const act = h.gamepad.hapticActuators && h.gamepad.hapticActuators[0];
+    if (act && typeof act.pulse === 'function') {
+      try {
+        act.pulse(Math.min(1, Math.max(0.05, intensity)), durationMs);
+      } catch (e) {}
+    } else if (h.gamepad.vibrationActuator && typeof h.gamepad.vibrationActuator.playEffect === 'function') {
+      try {
+        h.gamepad.vibrationActuator.playEffect('dual-rumble', {
+          duration: durationMs,
+          strongMagnitude: intensity,
+          weakMagnitude: intensity * 0.7
+        });
+      } catch (e) {}
+    }
+  }
+
+  function pulseBothHaptics(intensity, durationMs) {
+    pulseHaptic(0, intensity, durationMs);
+    pulseHaptic(1, intensity, durationMs);
+  }
+
+  // =========================================================================
+  // 7. VISIBLE 3D PLAYER BODY (TORSO, SHORTS, IK ARMS)
+  // =========================================================================
+  const playerBody = new THREE.Group();
+  scene.add(playerBody);
+
+  const pSkinMat = new THREE.MeshStandardMaterial({ color: 0xD8A382, roughness: 0.65 });
+  const pShortsMat = new THREE.MeshStandardMaterial({ color: 0x0B0E16, roughness: 0.75 });
+  const pTrimBlue = new THREE.MeshStandardMaterial({ color: PALETTE.BLUE, roughness: 0.4, emissive: 0x0A2455, emissiveIntensity: 0.35 });
+  const pTrimOrange = new THREE.MeshStandardMaterial({ color: PALETTE.ORANGE, roughness: 0.4, emissive: 0x441B00, emissiveIntensity: 0.35 });
+
+  // Torso (visible when looking down!)
+  const pChest = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.21), pSkinMat);
+  pChest.position.set(0, -0.34, 0.04);
+  playerBody.add(pChest);
+
+  const pAbs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.19), pSkinMat);
+  pAbs.position.set(0, -0.58, 0.03);
+  playerBody.add(pAbs);
+
+  // Fight shorts
+  const pWaist = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.23), pTrimBlue);
+  pWaist.position.set(0, -0.73, 0.03);
+  playerBody.add(pWaist);
+
+  const pShorts = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.32, 0.24), pShortsMat);
+  pShorts.position.set(0, -0.92, 0.03);
+  playerBody.add(pShorts);
+
+  const pStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.30, 0.06), pTrimOrange);
+  pStripeL.position.set(-0.185, -0.92, 0.03);
+  playerBody.add(pStripeL);
+  const pStripeR = pStripeL.clone();
+  pStripeR.position.x = 0.185;
+  playerBody.add(pStripeR);
+
+  // Upper thighs
+  const thighGeo = new THREE.CylinderGeometry(0.085, 0.072, 0.34, 8);
+  const pThighL = new THREE.Mesh(thighGeo, pSkinMat);
+  pThighL.position.set(-0.10, -1.16, 0.03);
+  playerBody.add(pThighL);
+  const pThighR = new THREE.Mesh(thighGeo, pSkinMat);
+  pThighR.position.set(0.10, -1.16, 0.03);
+  playerBody.add(pThighR);
+
+  // Dynamic forearms connecting shoulders to Touch Plus gloves
+  const armGeo = new THREE.CylinderGeometry(0.042, 0.052, 1.0, 8);
+  const playerArms = [
+    new THREE.Mesh(armGeo, pSkinMat),
+    new THREE.Mesh(armGeo, pSkinMat)
+  ];
+  playerArms[0].frustumCulled = false;
+  playerArms[1].frustumCulled = false;
+  scene.add(playerArms[0]);
+  scene.add(playerArms[1]);
+
+  let playerBodyYaw = 0;
+
+  function updatePlayerBody(dt) {
+    camera.getWorldPosition(_headWorld);
+    camera.getWorldQuaternion(_headQuat);
+    _headEuler.setFromQuaternion(_headQuat, 'YXZ');
+
+    // Smoothly align torso yaw to headset yaw
+    let diff = _headEuler.y - playerBodyYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    playerBodyYaw += diff * Math.min(1, dt * 6.5);
+
+    playerBody.position.set(_headWorld.x, _headWorld.y, _headWorld.z);
+    playerBody.rotation.set(0, playerBodyYaw, 0);
+
+    // Connect each shoulder to each Touch Plus glove
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -0.22 : 0.22;
+      _v1.set(side, -0.24, 0.03).applyAxisAngle(_up, playerBodyYaw).add(_headWorld);
+      _v2.copy(hands[i].pos);
+      _v3.subVectors(_v2, _v1);
+      const len = Math.max(0.15, Math.min(0.75, _v3.length()));
+      const arm = playerArms[i];
+      arm.position.copy(_v1).addScaledVector(_v3, 0.5);
+      arm.scale.set(1, len, 1);
+      _v3.normalize();
+      arm.quaternion.setFromUnitVectors(_up, _v3);
+    }
+  }
+
+  // =========================================================================
+  // 8. GRABBABLE PHYSICS SYSTEM (MOUTHGUARD, SAFT AQUA, FLAG, MARKER, BELT)
+  // =========================================================================
+  const grabbables = [];
+
+  function registerGrabbable(mesh, opts) {
+    const item = Object.assign({
+      mesh: mesh,
+      type: 'generic',
+      grabRadius: 0.22,
+      heldBy: -1,
+      vel: new THREE.Vector3(),
+      homePos: mesh.position.clone(),
+      homeQuat: mesh.quaternion.clone(),
+      thrown: false,
+      active: true,
+      holdOffset: new THREE.Vector3(0, 0, -0.05),
+      holdEuler: new THREE.Euler(0, 0, 0)
+    }, opts);
+    grabbables.push(item);
+    return item;
+  }
+
+  function clearGrabbables() {
+    for (let i = 0; i < 2; i++) {
+      hands[i].grabbedItem = null;
+    }
+    grabbables.length = 0;
+  }
+
+  function createMouthguardMesh() {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      color: PALETTE.BLUE,
+      roughness: 0.25,
+      emissive: 0x0B2866,
+      emissiveIntensity: 0.45
+    });
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.011, 8, 16, Math.PI * 1.15), mat);
+    arc.rotation.x = Math.PI * 0.5;
+    g.add(arc);
+    return g;
+  }
+
+  function createSaftAquaBottleMesh() {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x42A8FF,
+      roughness: 0.15,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.78
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.19, 12), bodyMat);
+    g.add(body);
+
+    const labelMat = new THREE.MeshStandardMaterial({
+      color: PALETTE.BLUE,
+      roughness: 0.4,
+      emissive: 0x091F4E,
+      emissiveIntensity: 0.35
+    });
+    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.075, 12), labelMat);
+    g.add(label);
+
+    const capMat = new THREE.MeshStandardMaterial({ color: PALETTE.ORANGE, roughness: 0.35 });
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.028, 10), capMat);
+    cap.position.y = 0.112;
+    g.add(cap);
+    return g;
+  }
+
+  function createMarkerMesh() {
+    const g = new THREE.Group();
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x11151E, roughness: 0.4 })
+    );
+    barrel.rotation.x = Math.PI * 0.5;
+    g.add(barrel);
+
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.008, 0.026, 8),
+      new THREE.MeshStandardMaterial({ color: PALETTE.ORANGE, emissive: 0x552200, emissiveIntensity: 0.5 })
+    );
+    tip.rotation.x = -Math.PI * 0.5;
+    tip.position.z = -0.082;
+    g.add(tip);
+    return g;
+  }
+
+  function createChechenFlagObject() {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.016, 1.85, 10),
+      new THREE.MeshStandardMaterial({ color: 0xC8CDD8, metalness: 0.7, roughness: 0.3 })
+    );
+    pole.position.y = 0.45;
+    g.add(pole);
+
+    const finial = new THREE.Mesh(
+      new THREE.SphereGeometry(0.03, 10, 10),
+      new THREE.MeshStandardMaterial({ color: PALETTE.GOLD, metalness: 0.85, roughness: 0.2 })
+    );
+    finial.position.y = 1.38;
+    g.add(finial);
+
+    const flagGeo = new THREE.PlaneGeometry(1.18, 0.74, 14, 6);
+    const flagMat = new THREE.MeshStandardMaterial({
+      map: createChechenFlagTexture(),
+      side: THREE.DoubleSide,
+      roughness: 0.6
+    });
+    const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+    flagMesh.position.set(0.60, 0.98, 0);
+    g.add(flagMesh);
+
+    g.userData = { flagGeo, flagMesh };
+    return g;
+  }
+
+  function createChampionshipBeltMesh() {
+    const g = new THREE.Group();
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x0B0C10, roughness: 0.55 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: PALETTE.GOLD,
+      metalness: 0.9,
+      roughness: 0.18,
+      emissive: 0x3D2A00,
+      emissiveIntensity: 0.45
+    });
+
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.15, 0.03), strapMat);
+    g.add(strap);
+
+    const mainPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 8), goldMat);
+    mainPlate.rotation.x = Math.PI * 0.5;
+    mainPlate.position.z = 0.012;
+    g.add(mainPlate);
+
+    const sidePlateL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.11, 0.035), goldMat);
+    sidePlateL.position.set(-0.20, 0, 0.01);
+    g.add(sidePlateL);
+
+    const sidePlateR = sidePlateL.clone();
+    sidePlateR.position.x = 0.20;
+    g.add(sidePlateR);
+
+    return g;
+  }
+
+  // =========================================================================
+  // 9. ENVIRONMENT GROUPS & INSTANCED MESH BUILDERS
+  // =========================================================================
+  const envRoot = new THREE.Group();
+  scene.add(envRoot);
+
+  // Reusable Instanced Crowd builder
+  function createInstancedCrowd(positions, faceTarget) {
+    const count = positions.length;
+    const torsoGeo = new THREE.BoxGeometry(0.42, 0.68, 0.24);
+    const headGeo = new THREE.SphereGeometry(0.13, 8, 8);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.85 });
+
+    const torsos = new THREE.InstancedMesh(torsoGeo, mat, count);
+    const heads = new THREE.InstancedMesh(headGeo, mat, count);
+
+    const phases = new Float32Array(count);
+    const baseY = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      const p = positions[i];
+      baseY[i] = p.y;
+      phases[i] = Math.random() * Math.PI * 2;
+      const yaw = Math.atan2(faceTarget.x - p.x, faceTarget.z - p.z);
+      _quat.setFromAxisAngle(_up, yaw);
+      _scale.set(1, 1, 1);
+
+      _v1.set(p.x, p.y + 1.05, p.z);
+      _mat4.compose(_v1, _quat, _scale);
+      torsos.setMatrixAt(i, _mat4);
+
+      _v1.set(p.x, p.y + 1.56, p.z);
+      _mat4.compose(_v1, _quat, _scale);
+      heads.setMatrixAt(i, _mat4);
+
+      const shirtC = (i % 5 === 0) ? PALETTE.BLUE : ((i % 7 === 0) ? PALETTE.ORANGE : 0x1A1E28 + (i % 4) * 0x090A0D);
+      torsos.setColorAt(i, _color.setHex(shirtC));
+      heads.setColorAt(i, _color.setHex(SKIN_TONES[i % SKIN_TONES.length]));
+    }
+    torsos.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    if (torsos.instanceColor) torsos.instanceColor.needsUpdate = true;
+    if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
+
+    const grp = new THREE.Group();
+    grp.add(torsos);
+    grp.add(heads);
+    grp.userData = { torsos, heads, positions, phases, baseY, faceTarget, excitement: 0 };
+    return grp;
+  }
+
+  function animateCrowd(crowdGrp, time, dt) {
+    if (!crowdGrp) return;
+    const ud = crowdGrp.userData;
+    ud.excitement = Math.max(0, ud.excitement - dt * 1.4);
+    const amp = 0.025 + ud.excitement * 0.09;
+    const freq = 2.6 + ud.excitement * 5.0;
+    const count = ud.positions.length;
+    _scale.set(1, 1, 1);
+    for (let i = 0; i < count; i++) {
+      const p = ud.positions[i];
+      const bob = Math.abs(Math.sin(time * freq + ud.phases[i])) * amp;
+      const yaw = Math.atan2(ud.faceTarget.x - p.x, ud.faceTarget.z - p.z);
+      _quat.setFromAxisAngle(_up, yaw);
+
+      _v1.set(p.x, ud.baseY[i] + 1.05 + bob, p.z);
+      _mat4.compose(_v1, _quat, _scale);
+      ud.torsos.setMatrixAt(i, _mat4);
+
+      _v1.set(p.x, ud.baseY[i] + 1.56 + bob, p.z);
+      _mat4.compose(_v1, _quat, _scale);
+      ud.heads.setMatrixAt(i, _mat4);
+    }
+    ud.torsos.instanceMatrix.needsUpdate = true;
+    ud.heads.instanceMatrix.needsUpdate = true;
+  }
+
+  // =========================================================================
+  // 10. LIVING OPPONENT RIG, HIT ZONES & SMART AI
+  // =========================================================================
+  class OpponentFighter {
+    constructor(data) {
+      this.data = data;
+      this.hp = data.maxHp;
+      this.maxHp = data.maxHp;
+      this.stamina = 100;
+      this.liverStun = 0;
+      this.headSnapX = 0;
+      this.headSnapY = 0;
+      this.headSnapVelX = 0;
+      this.headSnapVelY = 0;
+      this.torsoBend = 0;
+      this.torsoBendVel = 0;
+
+      this.state = 'IDLE'; // IDLE, EVADE_L, EVADE_R, DUCK, WINDUP, STRIKE, RECOVER, CLINCHED, KNOCKDOWN, KO
+      this.stateTimer = 0.8;
+      this.attackType = 'jab';
+      this.attackHand = 0;
+      this.attackHitChecked = false;
+      this.attackAimPos = new THREE.Vector3();
+      this.strafeDir = 1;
+      this.rage = data.league === 'ufc' ? career.pressRageBonus : 0;
+
+      this.knockdowns = 0;
+      this.fallAngle = 0;
+      this.guardHeight = 1.0;
+
+      // World position & facing
+      this.root = new THREE.Group();
+      this.root.position.set(0, 0, -1.65);
+
+      const hScale = data.height / 1.82;
+      const wScale = data.shoulderScale;
+      this.hScale = hScale;
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: data.skinColor, roughness: 0.65 });
+      const topMat = new THREE.MeshStandardMaterial({ color: data.shirtless ? data.skinColor : data.shirtColor, roughness: 0.72 });
+      const shortsMat = new THREE.MeshStandardMaterial({ color: data.shortsColor, roughness: 0.75 });
+      const gloveMat = new THREE.MeshStandardMaterial({ color: data.gloveColor, roughness: 0.42, metalness: 0.2 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: data.league === 'ufc' ? PALETTE.GOLD : PALETTE.ORANGE, roughness: 0.4 });
+
+      // Pelvis / Hips pivot
+      this.pelvis = new THREE.Group();
+      this.pelvis.position.set(0, 0.96 * hScale, 0);
+      this.root.add(this.pelvis);
+
+      const shortsMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36 * wScale, 0.28 * hScale, 0.24), shortsMat);
+      this.pelvis.add(shortsMesh);
+
+      const beltTrim = new THREE.Mesh(new THREE.BoxGeometry(0.37 * wScale, 0.045, 0.25), trimMat);
+      beltTrim.position.y = 0.13 * hScale;
+      this.pelvis.add(beltTrim);
+
+      // Legs
+      const legGeo = new THREE.CylinderGeometry(0.08 * wScale, 0.058 * wScale, 0.88 * hScale, 8);
+      this.legL = new THREE.Mesh(legGeo, skinMat);
+      this.legL.position.set(-0.11 * wScale, -0.48 * hScale, 0);
+      this.pelvis.add(this.legL);
+      this.legR = new THREE.Mesh(legGeo, skinMat);
+      this.legR.position.set(0.11 * wScale, -0.48 * hScale, 0);
+      this.pelvis.add(this.legR);
+
+      // Torso pivot (bends forward on liver shots!)
+      this.torsoPivot = new THREE.Group();
+      this.torsoPivot.position.set(0, 0.14 * hScale, 0);
+      this.pelvis.add(this.torsoPivot);
+
+      this.torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.40 * wScale, 0.48 * hScale, 0.23), topMat);
+      this.torsoMesh.position.y = 0.24 * hScale;
+      this.torsoPivot.add(this.torsoMesh);
+
+      // Liver target anchor (opponent's right lower ribs)
+      this.liverAnchor = new THREE.Object3D();
+      this.liverAnchor.position.set(-0.13 * wScale, 0.12 * hScale, 0.12);
+      this.torsoPivot.add(this.liverAnchor);
+
+      // Neck / Head pivot (snaps back on punches!)
+      this.headPivot = new THREE.Group();
+      this.headPivot.position.set(0, 0.52 * hScale, 0.02);
+      this.torsoPivot.add(this.headPivot);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.10, 8), skinMat);
+      neck.position.y = 0.04;
+      this.headPivot.add(neck);
+
+      this.headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 12), skinMat);
+      this.headMesh.scale.set(0.92, 1.12, 1.0);
+      this.headMesh.position.y = 0.17;
+      this.headPivot.add(this.headMesh);
+
+      // Hair / Brow detail
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.128, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x121010, roughness: 0.9 })
+      );
+      hair.position.y = 0.185;
+      this.headPivot.add(hair);
+
+      // Jaw anchor
+      this.jawAnchor = new THREE.Object3D();
+      this.jawAnchor.position.set(0, 0.09, 0.10);
+      this.headPivot.add(this.jawAnchor);
+
+      // Left & Right Arms + Gloves
+      const upperArmGeo = new THREE.CylinderGeometry(0.055 * wScale, 0.046 * wScale, 0.54 * hScale, 8);
+      const gloveGeo = new THREE.BoxGeometry(0.11, 0.09, 0.13);
+
+      this.armL = new THREE.Group();
+      this.armL.position.set(-0.26 * wScale, 0.42 * hScale, 0.04);
+      this.torsoPivot.add(this.armL);
+      const armLMesh = new THREE.Mesh(upperArmGeo, skinMat);
+      armLMesh.rotation.x = Math.PI * 0.5;
+      armLMesh.position.set(0, -0.08, 0.22);
+      this.armL.add(armLMesh);
+      this.gloveL = new THREE.Mesh(gloveGeo, gloveMat);
+      this.gloveL.position.set(0.05, 0.02, 0.46);
+      this.armL.add(this.gloveL);
+
+      this.armR = new THREE.Group();
+      this.armR.position.set(0.26 * wScale, 0.42 * hScale, 0.04);
+      this.torsoPivot.add(this.armR);
+      const armRMesh = new THREE.Mesh(upperArmGeo, skinMat);
+      armRMesh.rotation.x = Math.PI * 0.5;
+      armRMesh.position.set(0, -0.08, 0.22);
+      this.armR.add(armRMesh);
+      this.gloveR = new THREE.Mesh(gloveGeo, gloveMat);
+      this.gloveR.position.set(-0.05, 0.02, 0.46);
+      this.armR.add(this.gloveR);
+
+      // World-space hit zone caches
+      this.zoneHead = new THREE.Vector3();
+      this.zoneJaw = new THREE.Vector3();
+      this.zoneTorso = new THREE.Vector3();
+      this.zoneLiver = new THREE.Vector3();
+      this.zoneGloveL = new THREE.Vector3();
+      this.zoneGloveR = new THREE.Vector3();
+      this.zoneNeck = new THREE.Vector3();
+    }
+
+    updateZoneCoords() {
+      this.headMesh.getWorldPosition(this.zoneHead);
+      this.jawAnchor.getWorldPosition(this.zoneJaw);
+      this.torsoMesh.getWorldPosition(this.zoneTorso);
+      this.liverAnchor.getWorldPosition(this.zoneLiver);
+      this.gloveL.getWorldPosition(this.zoneGloveL);
+      this.gloveR.getWorldPosition(this.zoneGloveR);
+      this.headPivot.getWorldPosition(this.zoneNeck);
+    }
+
+    reactToPunch(zone, power, impulseDir) {
+      if (this.state === 'KO') return;
+      if (zone === 'block') {
+        audio.playPunchHit('block', power * 0.7);
+        spawnParticles(this.zoneGloveL, 5, 0xDDEEFF, 2.2, 7.0, 0.6, 0.3);
+        this.stamina = Math.max(0, this.stamina - 4 * power);
+        return;
+      }
+
+      let dmg = 11 * power;
+      if (zone === 'jaw') {
+        dmg *= 1.65;
+        this.headSnapVelX -= 16 * power;
+        this.headSnapVelY += (impulseDir.x > 0 ? 1 : -1) * 14 * power;
+        spawnParticles(this.zoneJaw, 16, 0xCC1122, 3.8, 9.5, 1.0, 0.55);
+        spawnParticles(this.zoneHead, 10, 0xE6F2FF, 4.4, 8.0, 0.8, 0.45);
+      } else if (zone === 'head') {
+        dmg *= 1.25;
+        this.headSnapVelX -= 12 * power;
+        this.headSnapVelY += (impulseDir.x > 0 ? 1 : -1) * 9 * power;
+        spawnParticles(this.zoneHead, 12, 0xE6F2FF, 3.6, 8.5, 0.85, 0.45);
+      } else if (zone === 'liver') {
+        dmg *= 1.45;
+        this.torsoBendVel += 12 * power;
+        this.liverStun = Math.max(this.liverStun, 1.9 + power * 0.5);
+        this.stamina = Math.max(0, this.stamina - 22 * power);
+        spawnParticles(this.zoneLiver, 8, 0xE6F2FF, 2.2, 8.0, 0.7, 0.35);
+      } else {
+        this.torsoBendVel += 6 * power;
+        spawnParticles(this.zoneTorso, 6, 0xE6F2FF, 2.0, 8.0, 0.6, 0.3);
+      }
+
+      // Push opponent back along punch vector
+      this.root.position.x += impulseDir.x * 0.14 * power;
+      this.root.position.z += impulseDir.z * 0.14 * power;
+
+      this.hp = Math.max(0, this.hp - dmg);
+      audio.playPunchHit(zone, power);
+
+      if (activeCrowd) activeCrowd.userData.excitement = Math.min(1, activeCrowd.userData.excitement + 0.45 * power);
+      if (power > 1.05) audio.playCrowdCheer(0.65);
+
+      // Check Knockdown / KO
+      if (this.hp <= 0) {
+        this.knockdowns++;
+        if (this.knockdowns >= 2 || (zone === 'jaw' && power > 1.2)) {
+          this.state = 'KO';
+          this.stateTimer = 99;
+          onFightVictory();
+        } else {
+          this.state = 'KNOCKDOWN';
+          this.stateTimer = 3.2;
+          this.hp = this.maxHp * 0.32;
+          audio.playCrowdCheer(1.0);
+          setFightBanner('НОКДАУН!');
+        }
+      }
+    }
+
+    tryEvadePlayerSwing(playerHandPos, playerHandVel) {
+      if (this.state !== 'IDLE' || this.liverStun > 0) return false;
+      const spd = playerHandVel.length();
+      if (spd < 1.8) return false;
+      const dist = playerHandPos.distanceTo(this.zoneHead);
+      if (dist > 0.78 || dist < 0.24) return false;
+
+      // Probabilistic evasion based on fighter skill + low stamina penalty
+      const chance = this.data.evasion * (this.stamina / 100) * 0.38;
+      if (Math.random() < chance) {
+        const roll = Math.random();
+        if (roll < 0.38) {
+          this.state = 'DUCK';
+          this.stateTimer = 0.42;
+        } else if (roll < 0.69) {
+          this.state = 'EVADE_L';
+          this.stateTimer = 0.38;
+        } else {
+          this.state = 'EVADE_R';
+          this.stateTimer = 0.38;
+        }
+        this.stamina = Math.max(0, this.stamina - 8);
+        audio.playWhoosh(1.1);
+        return true;
+      }
+      return false;
+    }
+
+    update(dt, time, playerHeadWorld, isClinched) {
+      // Spring-damper head & torso physics
+      const kHead = 95, dHead = 11;
+      this.headSnapVelX += (-kHead * this.headSnapX - dHead * this.headSnapVelX) * dt;
+      this.headSnapX += this.headSnapVelX * dt;
+      this.headSnapVelY += (-kHead * this.headSnapY - dHead * this.headSnapVelY) * dt;
+      this.headSnapY += this.headSnapVelY * dt;
+
+      const targetBend = this.liverStun > 0 ? 0.68 : 0.0;
+      this.torsoBendVel += (-60 * (this.torsoBend - targetBend) - 9 * this.torsoBendVel) * dt;
+      this.torsoBend += this.torsoBendVel * dt;
+
+      this.headPivot.rotation.set(
+        THREE.MathUtils.clamp(this.headSnapX, -0.7, 0.5),
+        THREE.MathUtils.clamp(this.headSnapY, -0.8, 0.8),
+        0
+      );
+      this.torsoPivot.rotation.x = THREE.MathUtils.clamp(this.torsoBend, -0.25, 0.82);
+
+      // KO or Knockdown fall physics
+      if (this.state === 'KO' || this.state === 'KNOCKDOWN') {
+        this.fallAngle = THREE.MathUtils.lerp(this.fallAngle, -Math.PI * 0.48, Math.min(1, dt * 6.5));
+        this.root.rotation.x = this.fallAngle;
+        this.pelvis.position.y = THREE.MathUtils.lerp(this.pelvis.position.y, 0.25, Math.min(1, dt * 6.0));
+        if (this.state === 'KNOCKDOWN') {
+          this.stateTimer -= dt;
+          if (this.stateTimer <= 0) {
+            this.state = 'IDLE';
+            this.stateTimer = 0.7;
+            this.root.rotation.x = 0;
+            this.pelvis.position.y = 0.96 * this.hScale;
+            setFightBanner('БОЙ ПРОДОЛЖАЕТСЯ');
+          }
+        }
+        this.updateZoneCoords();
+        return;
+      }
+
+      this.root.rotation.x = THREE.MathUtils.lerp(this.root.rotation.x, 0, Math.min(1, dt * 8));
+      this.stamina = Math.min(100, this.stamina + dt * 6.5);
+      if (this.liverStun > 0) this.liverStun = Math.max(0, this.liverStun - dt);
+
+      // Face player on XZ
+      _v1.set(playerHeadWorld.x - this.root.position.x, 0, playerHeadWorld.z - this.root.position.z);
+      const distToPlayer = _v1.length();
+      const targetYaw = Math.atan2(_v1.x, _v1.z);
+      this.root.rotation.y = targetYaw;
+
+      // Clinch behavior
+      if (isClinched) {
+        this.state = 'CLINCHED';
+        // Keep tight against player chest
+        const desiredDist = 0.56;
+        if (distToPlayer > 0.01) {
+          _v1.normalize();
+          this.root.position.x = THREE.MathUtils.lerp(this.root.position.x, playerHeadWorld.x - _v1.x * desiredDist, dt * 8);
+          this.root.position.z = THREE.MathUtils.lerp(this.root.position.z, playerHeadWorld.z - _v1.z * desiredDist, dt * 8);
+        }
+        // Grappling arm pose
+        this.armL.position.set(-0.22, 0.36 * this.hScale, 0.16);
+        this.armR.position.set(0.22, 0.36 * this.hScale, 0.16);
+        this.armL.rotation.set(0.2, 0.35, 0);
+        this.armR.rotation.set(0.2, -0.35, 0);
+        this.updateZoneCoords();
+        return;
+      } else if (this.state === 'CLINCHED') {
+        this.state = 'IDLE';
+        this.stateTimer = 0.45;
+      }
+
+      // Evasion poses
+      let pelvisOffsetY = 0.96 * this.hScale;
+      let leanZ = 0;
+
+      if (this.state === 'DUCK') {
+        pelvisOffsetY = 0.64 * this.hScale;
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) { this.state = 'IDLE'; this.stateTimer = 0.3; }
+      } else if (this.state === 'EVADE_L' || this.state === 'EVADE_R') {
+        leanZ = this.state === 'EVADE_L' ? 0.38 : -0.38;
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) { this.state = 'IDLE'; this.stateTimer = 0.25; }
+      }
+
+      this.pelvis.position.y = THREE.MathUtils.lerp(this.pelvis.position.y, pelvisOffsetY, Math.min(1, dt * 12));
+      this.torsoPivot.rotation.z = THREE.MathUtils.lerp(this.torsoPivot.rotation.z, leanZ, Math.min(1, dt * 12));
+
+      // Guard / Arm defaults
+      const guardDrop = this.liverStun > 0 ? -0.32 : 0.0;
+      const idleBob = Math.sin(time * 4.2) * 0.03;
+
+      let lArmZ = 0.04, rArmZ = 0.04;
+      let lArmX = -0.22 * this.data.shoulderScale, rArmX = 0.22 * this.data.shoulderScale;
+      let lArmY = (0.42 + guardDrop + idleBob) * this.hScale;
+      let rArmY = (0.42 + guardDrop - idleBob) * this.hScale;
+      let lRotY = 0.22, rRotY = -0.22;
+
+      // AI State Machine
+      if (this.state === 'IDLE') {
+        // Footwork: maintain fighting range (~1.05m) & circle
+        const idealRange = 1.02;
+        if (distToPlayer > 0.01) {
+          _v1.normalize();
+          const moveSpeed = (0.85 + this.data.speed * 0.35) * (this.liverStun > 0 ? 0.35 : 1.0);
+          if (distToPlayer > idealRange + 0.16) {
+            this.root.position.x += _v1.x * moveSpeed * dt;
+            this.root.position.z += _v1.z * moveSpeed * dt;
+          } else if (distToPlayer < idealRange - 0.18) {
+            this.root.position.x -= _v1.x * moveSpeed * 0.85 * dt;
+            this.root.position.z -= _v1.z * moveSpeed * 0.85 * dt;
+          }
+          // Circle strafe
+          this.root.position.x += -_v1.z * this.strafeDir * moveSpeed * 0.45 * dt;
+          this.root.position.z += _v1.x * this.strafeDir * moveSpeed * 0.45 * dt;
+        }
+
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0 && this.liverStun <= 0) {
+          if (Math.random() < 0.25) this.strafeDir *= -1;
+          if (distToPlayer < 1.38) {
+            // Initiate telegraphed strike
+            this.state = 'WINDUP';
+            const r = Math.random();
+            if (r < 0.32) { this.attackType = 'jab'; this.attackHand = 0; }
+            else if (r < 0.62) { this.attackType = 'cross'; this.attackHand = 1; }
+            else if (r < 0.82) { this.attackType = 'hookL'; this.attackHand = 0; }
+            else { this.attackType = 'hookR'; this.attackHand = 1; }
+
+            // Lock aimed head target at windup so player can physically slip/duck it in Quest 3S!
+            this.attackAimPos.copy(playerHeadWorld);
+            const aggrBoost = 1.0 + this.rage * 0.35;
+            this.stateTimer = Math.max(0.24, (0.44 / this.data.speed) / aggrBoost);
+            this.attackHitChecked = false;
+          } else {
+            this.stateTimer = 0.35;
+          }
+        }
+      } else if (this.state === 'WINDUP') {
+        // Clear physical telegraph so player sees punch coming & ducks/slips!
+        if (this.attackHand === 0) {
+          lArmZ = -0.14;
+          lArmX = this.attackType === 'hookL' ? -0.46 : -0.26;
+        } else {
+          rArmZ = -0.16;
+          rArmX = this.attackType === 'hookR' ? 0.46 : 0.26;
+        }
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.state = 'STRIKE';
+          this.stateTimer = 0.20;
+          audio.playWhoosh(1.25);
+        }
+      } else if (this.state === 'STRIKE') {
+        const reach = 0.62;
+        if (this.attackHand === 0) {
+          lArmZ = reach;
+          lArmX = this.attackType === 'hookL' ? 0.08 : -0.06;
+          lRotY = this.attackType === 'hookL' ? 0.65 : 0.08;
+        } else {
+          rArmZ = reach;
+          rArmX = this.attackType === 'hookR' ? -0.08 : 0.06;
+          rRotY = this.attackType === 'hookR' ? -0.65 : -0.08;
+        }
+
+        // Check real Quest 3S head slip/duck vs hit!
+        if (!this.attackHitChecked && this.stateTimer < 0.13) {
+          this.attackHitChecked = true;
+          this.updateZoneCoords();
+          const fistPos = this.attackHand === 0 ? this.zoneGloveL : this.zoneGloveR;
+
+          // Check if player physically blocked with either glove near face
+          let blocked = false;
+          for (let i = 0; i < 2; i++) {
+            if (hands[i].pos.distanceTo(playerHeadWorld) < 0.38 && hands[i].pos.distanceTo(fistPos) < 0.34) {
+              blocked = true;
+              pulseHaptic(i, 0.75, 90);
+              break;
+            }
+          }
+
+          // Check real head displacement from aimed point (real physical duck or slip!)
+          const lateralSlip = Math.hypot(playerHeadWorld.x - this.attackAimPos.x, playerHeadWorld.z - this.attackAimPos.z);
+          const verticalDuck = this.attackAimPos.y - playerHeadWorld.y;
+          const fistDist = fistPos.distanceTo(playerHeadWorld);
+
+          if (blocked) {
+            audio.playPunchHit('block', 0.9);
+            playerStamina = Math.max(0, playerStamina - 5);
+          } else if (verticalDuck > 0.17 || lateralSlip > 0.19 || fistDist > 0.44) {
+            // CLEAN REAL-WORLD DODGE!
+            audio.playWhoosh(1.5);
+            pulseBothHaptics(0.18, 45);
+            playerCounterWindow = 1.1;
+          } else {
+            // Player got hit!
+            const rawDmg = (14 + (this.attackType.includes('hook') ? 6 : 0)) * this.data.power * (1 + this.rage * 0.25);
+            const finalDmg = playerHasMouthguard ? rawDmg * 0.65 : rawDmg;
+            playerHp = Math.max(0, playerHp - finalDmg);
+            playerDamageFlash = Math.min(1.0, playerDamageFlash + 0.65);
+            audio.playPunchHit('jaw', 1.1);
+            pulseBothHaptics(0.95, 160);
+            if (playerHp <= 0) {
+              onPlayerKO();
+            }
+          }
+        }
+
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.state = 'RECOVER';
+          const aggrDelay = Math.max(0.28, (0.95 - this.data.aggression * 0.55) / (1 + this.rage * 0.4));
+          this.stateTimer = aggrDelay;
+        }
+      } else if (this.state === 'RECOVER') {
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.state = 'IDLE';
+          this.stateTimer = 0.25 + Math.random() * 0.4;
+        }
+      }
+
+      const armLerp = Math.min(1, dt * 18);
+      this.armL.position.x = THREE.MathUtils.lerp(this.armL.position.x, lArmX, armLerp);
+      this.armL.position.y = THREE.MathUtils.lerp(this.armL.position.y, lArmY, armLerp);
+      this.armL.position.z = THREE.MathUtils.lerp(this.armL.position.z, lArmZ, armLerp);
+      this.armL.rotation.y = THREE.MathUtils.lerp(this.armL.rotation.y, lRotY, armLerp);
+
+      this.armR.position.x = THREE.MathUtils.lerp(this.armR.position.x, rArmX, armLerp);
+      this.armR.position.y = THREE.MathUtils.lerp(this.armR.position.y, rArmY, armLerp);
+      this.armR.position.z = THREE.MathUtils.lerp(this.armR.position.z, rArmZ, armLerp);
+      this.armR.rotation.y = THREE.MathUtils.lerp(this.armR.rotation.y, rRotY, armLerp);
+
+      // Keep inside arena bounds & trigger flexing octagon fence!
+      if (currentMode === 'UFC_FIGHT') {
+        const r = Math.hypot(this.root.position.x, this.root.position.z);
+        if (r > 3.55) {
+          const ang = Math.atan2(this.root.position.x, this.root.position.z);
+          this.root.position.x = Math.sin(ang) * 3.55;
+          this.root.position.z = Math.cos(ang) * 3.55;
+          flexNearestCagePanel(this.root.position, 0.22);
+        }
+      } else if (currentMode === 'STREET_FIGHT') {
+        const r = Math.hypot(this.root.position.x, this.root.position.z);
+        if (r > 3.3) {
+          const ang = Math.atan2(this.root.position.x, this.root.position.z);
+          this.root.position.x = Math.sin(ang) * 3.3;
+          this.root.position.z = Math.cos(ang) * 3.3;
+        }
+      }
+
+      this.updateZoneCoords();
+    }
+  }
+
+  // =========================================================================
+  // 11. GAME STATE & SCENE MANAGERS
+  // =========================================================================
+  let currentMode = 'NONE'; // IMAX_INTRO, LOCKER_ROOM, STREET_FIGHT, PRESS_CONF, UFC_WALKOUT, UFC_FIGHT
+  let modeTime = 0;
+  let activeCrowd = null;
+  let activeOpponent = null;
+  let activeReferee = null;
+  let cagePanels = [];
+  let walkoutFlagItem = null;
+  let walkoutPosters = [];
+  let pressCards = [];
+  let pressChampGroup = null;
+  let pressChampEnraged = false;
+  let pressCountdown = 0;
+  let introSlabs = [];
+  let introStage = -1;
+  let lockerButtons = [];
+  let lockerScreenCtx = null;
+  let lockerScreenTex = null;
+  let victoryBeltItem = null;
+  let beltCelebrated = false;
+
+  // Player fight stats (diegetic only!)
+  let playerHp = 100;
+  let playerStamina = 100;
+  let playerHasMouthguard = false;
+  let playerDamageFlash = 0;
+  let playerCounterWindow = 0;
+  let fightRound = 1;
+  let fightTimer = 180;
+  let fightEnded = false;
+  let fightBannerText = '';
+  let jumbotronRefreshAccum = 0;
+  let flashTimer = 0;
+
+  function setFightBanner(msg) {
+    fightBannerText = msg;
+    if (activeOpponent) {
+      updateJumbotron(activeOpponent.data.name, activeOpponent.data.styleLabel, fightRound, fightTimer, fightBannerText, activeOpponent.data.league);
+    }
+  }
+
+  function clearEnvironment() {
+    while (envRoot.children.length > 0) {
+      envRoot.remove(envRoot.children[0]);
+    }
+    clearGrabbables();
+    activeCrowd = null;
+    activeOpponent = null;
+    activeReferee = null;
+    cagePanels = [];
+    walkoutFlagItem = null;
+    walkoutPosters = [];
+    pressCards = [];
+    pressChampGroup = null;
+    introSlabs = [];
+    lockerButtons = [];
+    victoryBeltItem = null;
+    beltCelebrated = false;
+    playerRig.position.set(0, 0, 0);
+    playerRig.rotation.set(0, 0, 0);
+    hands[0].rayLine.visible = false;
+    hands[1].rayLine.visible = false;
+  }
+
+  // --- SCENE A: CINEMATIC IMAX VR INTRO ---
+  function enterImaxIntro() {
+    clearEnvironment();
+    currentMode = 'IMAX_INTRO';
+    modeTime = 0;
+    introStage = -1;
+    configureLights('intro');
+    audio.setCrowdAmbience(0);
+    audio.startIntroDrone();
+
+    // Subtle floor neon ring
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(2.2, 2.32, 48),
+      new THREE.MeshBasicMaterial({ color: PALETTE.BLUE, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.01;
+    envRoot.add(ring);
+
+    const specs = [
+      { text: 'SAFT PRESENTS', color: '#1E6BFF', sub: '' },
+      { text: 'UFC VR: SAFT BOY', color: '#FF6B00', sub: 'NEXT-GEN COMBAT SIMULATOR' },
+      { text: 'Made by bysaful', color: '#1E6BFF', sub: 'META QUEST 3S EDITION' }
+    ];
+
+    specs.forEach((sp) => {
+      const grp = new THREE.Group();
+      const tex = createTitleSlabTexture(sp.text, sp.color, sp.sub);
+      // 3 layered planes for volumetric 3D IMAX depth
+      for (let layer = 0; layer < 3; layer++) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: layer === 0 ? 1.0 : 0.25,
+          depthWrite: false
+        });
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.95), mat);
+        plane.position.z = -layer * 0.045;
+        grp.add(plane);
+      }
+      grp.position.set(0, 1.65, -4.5);
+      grp.visible = false;
+      envRoot.add(grp);
+      introSlabs.push(grp);
+    });
+  }
+
+  // --- SCENE B: LOCKER ROOM & 3D CAREER STAND ---
+  function redrawLockerStand() {
+    if (!lockerScreenCtx || !lockerScreenTex) return;
+    const g = lockerScreenCtx;
+    g.fillStyle = '#070A12';
+    g.fillRect(0, 0, 1024, 768);
+
+    g.strokeStyle = '#1E6BFF';
+    g.lineWidth = 10;
+    g.strokeRect(10, 10, 1004, 748);
+
+    g.fillStyle = '#1E6BFF';
+    g.font = '900 32px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('РАЗДЕВАЛКА • КАРЬЕРА SAFT BOY', 512, 66);
+
+    // Career Progress bar
+    g.fillStyle = '#FFFFFF';
+    g.font = '800 28px Arial, sans-serif';
+    const ufcTag = career.ufcUnlocked ? 'КОНТРАКТ UFC: ПОДПИСАН' : 'КОНТРАКТ UFC: ' + career.streetWins + '/3 ПОБЕД НА УЛИЦЕ';
+    const champTag = career.isChampion ? ' • ЧЕМПИОН UFC' : '';
+    g.fillText('УЛИЦА: ' + career.streetWins + '/30   |   ' + ufcTag + champTag, 512, 122);
+
+    // Selected Street Opponent card
+    const st = STREET_ROSTER[career.selectedStreetIndex];
+    g.fillStyle = '#111622';
+    g.fillRect(48, 160, 444, 240);
+    g.strokeStyle = '#FF6B00';
+    g.lineWidth = 5;
+    g.strokeRect(48, 160, 444, 240);
+
+    g.fillStyle = '#FF6B00';
+    g.font = '900 24px Arial, sans-serif';
+    g.fillText('ЛИГА 1: УЛИЧНЫЕ БОИ (#' + (st.index + 1) + '/30)', 270, 204);
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 30px Arial, sans-serif';
+    g.fillText(st.name, 270, 260);
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.font = '700 22px Arial, sans-serif';
+    g.fillText(st.styleLabel, 270, 306);
+    g.fillText('РОСТ ' + st.height + 'м • СИЛА ' + Math.round(st.power * 100) + '%', 270, 346);
+    if (career.streetDefeated.indexOf(st.id) !== -1) {
+      g.fillStyle = '#00E676';
+      g.fillText('ПОБЕЖДЁН ✓', 270, 382);
+    }
+
+    // Selected UFC Opponent card
+    const uf = UFC_ROSTER[career.selectedUfcIndex];
+    g.fillStyle = '#111622';
+    g.fillRect(532, 160, 444, 240);
+    g.strokeStyle = '#1E6BFF';
+    g.lineWidth = 5;
+    g.strokeRect(532, 160, 444, 240);
+
+    g.fillStyle = '#1E6BFF';
+    g.font = '900 24px Arial, sans-serif';
+    g.fillText('ЛИГА 2: ЧЕМПИОНАТ UFC', 754, 204);
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 28px Arial, sans-serif';
+    g.fillText(uf.name, 754, 260);
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.font = '700 22px Arial, sans-serif';
+    g.fillText(uf.styleLabel, 754, 306);
+    g.fillText('ЗЛОСТЬ СОПЕРНИКА: ' + Math.round(career.pressRageBonus * 100) + '%', 754, 346);
+
+    // Gear status
+    g.fillStyle = playerHasMouthguard ? '#00E676' : '#FF6B00';
+    g.font = '800 24px Arial, sans-serif';
+    g.fillText(
+      playerHasMouthguard
+        ? 'КАПА ВСТАВЛЕНА ✓ (УРОН В ЧЕЛЮСТЬ -35%)'
+        : 'ВОЗЬМИ КАПУ И SAFT AQUA НА СКАМЬЕ СПРАВА (GRIP)',
+      512, 462
+    );
+
+    g.fillStyle = 'rgba(255,255,255,0.55)';
+    g.font = '700 20px Arial, sans-serif';
+    g.fillText('НАВЕДИ ЛУЧОМ + TRIGGER ИЛИ КОСНИСЬ КНОПОК НА СТЕНДЕ', 512, 728);
+
+    lockerScreenTex.needsUpdate = true;
+  }
+
+  function addLockerButton(parent, x, y, w, h, label, colorHex, action) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0E1320';
+    g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = '#' + colorHex.toString(16).padStart(6, '0');
+    g.lineWidth = 10;
+    g.strokeRect(6, 6, 500, 116);
+    g.fillStyle = '#FFFFFF';
+    g.font = '900 34px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, 256, 66);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, 0.04),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 })
+    );
+    mesh.position.set(x, y, 0.05);
+    parent.add(mesh);
+    lockerButtons.push({ mesh, action, cooldown: 0 });
+  }
+
+  function enterLockerRoom() {
+    clearEnvironment();
+    currentMode = 'LOCKER_ROOM';
+    modeTime = 0;
+    configureLights('locker');
+    audio.stopIntroDrone();
+    audio.setCrowdAmbience(0.02);
+    applyGloveStyle(career.ufcUnlocked ? 'ufc' : 'street');
+    hands[0].rayLine.visible = true;
+    hands[1].rayLine.visible = true;
+
+    // Floor & minimal dark room walls
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x0E1118, roughness: 0.85 })
+    );
+    floor.rotation.x = -Math.PI * 0.5;
+    envRoot.add(floor);
+
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 3.6, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x090B10, roughness: 0.9 })
+    );
+    backWall.position.set(0, 1.8, -2.4);
+    envRoot.add(backWall);
+
+    // 3D Career Stand
+    const stand = new THREE.Group();
+    stand.position.set(0, 1.45, -1.75);
+    envRoot.add(stand);
+
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 1024;
+    screenCanvas.height = 768;
+    lockerScreenCtx = screenCanvas.getContext('2d');
+    lockerScreenTex = new THREE.CanvasTexture(screenCanvas);
+    lockerScreenTex.encoding = THREE.sRGBEncoding;
+
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 1.58, 0.06),
+      new THREE.MeshStandardMaterial({ map: lockerScreenTex, roughness: 0.35 })
+    );
+    stand.add(board);
+
+    // Interactive 3D buttons mounted on stand
+    addLockerButton(stand, -0.52, -0.22, 0.84, 0.20, 'ЛИГА 1: ЗА ГАРАЖИ', PALETTE.ORANGE, () => {
+      enterStreetFight(STREET_ROSTER[career.selectedStreetIndex]);
+    });
+    addLockerButton(stand, -0.75, -0.46, 0.38, 0.16, '◀ БОЕЦ', 0x445577, () => {
+      career.selectedStreetIndex = (career.selectedStreetIndex + 29) % 30;
+      saveCareer();
+      redrawLockerStand();
+    });
+    addLockerButton(stand, -0.29, -0.46, 0.38, 0.16, 'БОЕЦ ▶', 0x445577, () => {
+      career.selectedStreetIndex = (career.selectedStreetIndex + 1) % 30;
+      saveCareer();
+      redrawLockerStand();
+    });
+
+    addLockerButton(stand, 0.52, -0.22, 0.84, 0.20, 'ЛИГА 2: ВЫХОД В UFC', PALETTE.BLUE, () => {
+      enterUfcWalkout(UFC_ROSTER[career.selectedUfcIndex]);
+    });
+    addLockerButton(stand, 0.52, -0.46, 0.84, 0.16, 'ПРЕСС-КОНФЕРЕНЦИЯ', PALETTE.ORANGE, () => {
+      enterPressConference();
+    });
+
+    redrawLockerStand();
+
+    // Right-side wooden bench with Grabbable Mouthguard & SAFT Aqua Bottle!
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.08, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0x1A1F2A, roughness: 0.7 })
+    );
+    bench.position.set(0.85, 0.82, -0.55);
+    envRoot.add(bench);
+
+    const mg = createMouthguardMesh();
+    mg.position.set(0.68, 0.89, -0.55);
+    envRoot.add(mg);
+    registerGrabbable(mg, { type: 'mouthguard', grabRadius: 0.25 });
+
+    const bottle = createSaftAquaBottleMesh();
+    bottle.position.set(1.02, 0.96, -0.55);
+    envRoot.add(bottle);
+    registerGrabbable(bottle, { type: 'water', grabRadius: 0.26 });
+  }
+
+  // --- SCENE C: LEAGUE 1 — NIGHT STREET FIGHT BEHIND GARAGES ---
+  function enterStreetFight(opponentData) {
+    clearEnvironment();
+    currentMode = 'STREET_FIGHT';
+    modeTime = 0;
+    fightEnded = false;
+    fightRound = 1;
+    fightTimer = 180;
+    fightBannerText = '';
+    playerHp = 100;
+    playerStamina = 100;
+    configureLights('street');
+    applyGloveStyle('street');
+    audio.setCrowdAmbience(0.11);
+    audio.playBell();
+
+    // Asphalt yard
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 32),
+      new THREE.MeshStandardMaterial({ color: 0x14161B, roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI * 0.5;
+    envRoot.add(ground);
+
+    // Chalk fight circle
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(3.35, 3.48, 36),
+      new THREE.MeshBasicMaterial({ color: PALETTE.ORANGE, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.015;
+    envRoot.add(ring);
+
+    // Instanced Concrete Garages lining the courtyard
+    const garGeo = new THREE.BoxGeometry(3.4, 2.9, 5.0);
+    const garMat = new THREE.MeshStandardMaterial({ color: PALETTE.CONCRETE, roughness: 0.92 });
+    const garageInst = new THREE.InstancedMesh(garGeo, garMat, 10);
+    for (let i = 0; i < 10; i++) {
+      const side = i < 5 ? -1 : 1;
+      const idx = i % 5;
+      _v1.set(side * 9.5, 1.45, -7.5 + idx * 3.65);
+      _quat.setFromAxisAngle(_up, side * Math.PI * 0.5);
+      _scale.set(1, 1, 1);
+      _mat4.compose(_v1, _quat, _scale);
+      garageInst.setMatrixAt(i, _mat4);
+    }
+    garageInst.instanceMatrix.needsUpdate = true;
+    envRoot.add(garageInst);
+
+    // 2 Parked Cars with glowing headlight cones illuminating the fight ring
+    for (let c = 0; c < 2; c++) {
+      const car = new THREE.Group();
+      const angle = c === 0 ? -0.58 : 0.58;
+      car.position.set(Math.sin(angle) * 6.8, 0, -Math.cos(angle) * 6.8);
+      car.lookAt(0, 0, 0);
+
+      const chassis = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.72, 4.1),
+        new THREE.MeshStandardMaterial({ color: c === 0 ? 0x10131A : 0x1D1514, roughness: 0.5, metalness: 0.4 })
+      );
+      chassis.position.y = 0.62;
+      car.add(chassis);
+
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.52, 0.58, 2.0),
+        new THREE.MeshStandardMaterial({ color: 0x090C12, roughness: 0.3, metalness: 0.6 })
+      );
+      cabin.position.set(0, 1.22, -0.2);
+      car.add(cabin);
+
+      // Headlights + volumetric light cones
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xFFE6B0,
+        transparent: true,
+        opacity: 0.09,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      for (let h = -1; h <= 1; h += 2) {
+        const lamp = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.16, 0.05),
+          new THREE.MeshBasicMaterial({ color: 0xFFF3D1 })
+        );
+        lamp.position.set(h * 0.58, 0.68, 2.06);
+        car.add(lamp);
+
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.95, 5.2, 12, 1, true), beamMat);
+        cone.rotation.x = -Math.PI * 0.46;
+        cone.position.set(h * 0.58, 0.55, 4.6);
+        car.add(cone);
+      }
+      envRoot.add(car);
+    }
+
+    // Dim overhead streetlamp post
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.08, 4.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x22262E, roughness: 0.8 })
+    );
+    pole.position.set(-4.2, 2.2, -3.5);
+    envRoot.add(pole);
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xFF9944 })
+    );
+    bulb.position.set(-3.7, 4.25, -3.2);
+    envRoot.add(bulb);
+
+    // Diegetic Street Scoreboard hung on garage wall
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 1.06),
+      new THREE.MeshBasicMaterial({ map: jumbotronTex })
+    );
+    board.position.set(0, 3.2, -6.2);
+    envRoot.add(board);
+
+    // Instanced Street Crowd standing in a circle
+    const crowdPos = [];
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2;
+      if (Math.abs(a - Math.PI) < 0.35) continue;
+      const rad = 4.1 + (i % 2) * 0.55;
+      crowdPos.push(new THREE.Vector3(Math.sin(a) * rad, 0, Math.cos(a) * rad));
+    }
+    activeCrowd = createInstancedCrowd(crowdPos, new THREE.Vector3(0, 0, 0));
+    envRoot.add(activeCrowd);
+
+    // Corner crate with SAFT Aqua & Mouthguard
+    const crate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.72, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x241F1A, roughness: 0.9 })
+    );
+    crate.position.set(1.25, 0.36, 0.75);
+    envRoot.add(crate);
+
+    const bottle = createSaftAquaBottleMesh();
+    bottle.position.set(1.25, 0.82, 0.75);
+    envRoot.add(bottle);
+    registerGrabbable(bottle, { type: 'water', grabRadius: 0.28 });
+
+    if (!playerHasMouthguard) {
+      const mg = createMouthguardMesh();
+      mg.position.set(1.12, 0.76, 0.70);
+      envRoot.add(mg);
+      registerGrabbable(mg, { type: 'mouthguard', grabRadius: 0.25 });
+    }
+
+    // Spawn Street Opponent
+    activeOpponent = new OpponentFighter(opponentData);
+    envRoot.add(activeOpponent.root);
+    updateJumbotron(opponentData.name, opponentData.styleLabel, fightRound, fightTimer, 'БОЙ НАЧАЛСЯ!', 'street');
+  }
+
+  // --- SCENE D: UFC PRESS CONFERENCE ---
+  function enterPressConference() {
+    clearEnvironment();
+    currentMode = 'PRESS_CONF';
+    modeTime = 0;
+    pressChampEnraged = false;
+    pressCountdown = 0;
+    configureLights('press');
+    applyGloveStyle('ufc');
+    audio.setCrowdAmbience(0.14);
+
+    // Stage floor & backdrop
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      new THREE.MeshStandardMaterial({ color: 0x0B0E16, roughness: 0.8 })
+    );
+    floor.rotation.x = -Math.PI * 0.5;
+    envRoot.add(floor);
+
+    const backdropTex = createTitleSlabTexture('UFC PRESS CONFERENCE', '#1E6BFF', 'SAFT BOY VS CHAMPION');
+    const backdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 2.2),
+      new THREE.MeshBasicMaterial({ map: backdropTex })
+    );
+    backdrop.position.set(0, 2.2, -3.6);
+    envRoot.add(backdrop);
+
+    // Player desk
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x121722, roughness: 0.5 });
+    const playerDesk = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.88, 0.65), deskMat);
+    playerDesk.position.set(0, 0.44, -0.58);
+    envRoot.add(playerDesk);
+
+    // Microphone on player desk
+    const micBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.06, 0.03, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1E6BFF })
+    );
+    micBase.position.set(-0.32, 0.90, -0.52);
+    envRoot.add(micBase);
+    const micNeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.28, 6),
+      new THREE.MeshStandardMaterial({ color: 0xCCCCCC, metalness: 0.8 })
+    );
+    micNeck.position.set(-0.32, 1.04, -0.48);
+    micNeck.rotation.x = 0.25;
+    envRoot.add(micNeck);
+
+    // Throwable SAFT Aqua water bottle on player desk!
+    const bottle = createSaftAquaBottleMesh();
+    bottle.position.set(0.38, 0.98, -0.48);
+    envRoot.add(bottle);
+    registerGrabbable(bottle, { type: 'water_press', grabRadius: 0.28 });
+
+    // 3 Physical Trash-Talk Cards on desk
+    const trashLines = [
+      { title: 'ТРЕШТОК #1', line: '«СНЕСУ В 1-М РАУНДЕ!»', rage: 0.45 },
+      { title: 'ТРЕШТОК #2', line: '«ТВОЙ ПОЯС УЖЕ МОЙ!»', rage: 0.65 },
+      { title: 'ТРЕШТОК #3', line: '«ТЫ БОИШЬСЯ РАЗМЕНА!»', rage: 0.85 }
+    ];
+    trashLines.forEach((tl, idx) => {
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.02, 0.20),
+        new THREE.MeshStandardMaterial({ map: createTrashTalkCardTexture(tl.title, tl.line), roughness: 0.35 })
+      );
+      card.position.set(-0.42 + idx * 0.42, 0.90, -0.68);
+      card.rotation.x = 0.28;
+      envRoot.add(card);
+      pressCards.push({ mesh: card, rage: tl.rage, triggered: false });
+    });
+
+    // Champion seated across the stage
+    const champDesk = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.88, 0.65), deskMat);
+    champDesk.position.set(0, 0.44, -2.55);
+    envRoot.add(champDesk);
+
+    const champData = UFC_ROSTER[UFC_ROSTER.length - 1];
+    const champObj = new OpponentFighter(champData);
+    champObj.root.position.set(0, -0.18, -2.92);
+    champObj.root.rotation.y = 0;
+    envRoot.add(champObj.root);
+    pressChampGroup = champObj;
+
+    // Press journalists crowd
+    const crowdPos = [];
+    for (let i = 0; i < 24; i++) {
+      const x = -4.5 + (i % 8) * 1.28;
+      const z = 1.6 + Math.floor(i / 8) * 1.1;
+      crowdPos.push(new THREE.Vector3(x, 0, z));
+    }
+    activeCrowd = createInstancedCrowd(crowdPos, new THREE.Vector3(0, 1.2, -1.8));
+    envRoot.add(activeCrowd);
+  }
+
+  function triggerPressRage(amount, reasonText) {
+    career.pressRageBonus = Math.min(1.0, Math.max(career.pressRageBonus, amount));
+    saveCareer();
+    if (!pressChampEnraged) {
+      pressChampEnraged = true;
+      pressCountdown = 3.2;
+      audio.playImaxImpact(1.1);
+      audio.playCrowdCheer(1.0);
+      pulseBothHaptics(0.7, 140);
+      if (activeCrowd) activeCrowd.userData.excitement = 1.0;
+
+      // Floating reaction sign
+      const tex = createTitleSlabTexture('ЧЕМПИОН В ЯРОСТИ!', '#FF6B00', reasonText);
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 0.65),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+      );
+      sign.position.set(0, 2.35, -2.2);
+      envRoot.add(sign);
+    }
+  }
+
+  // --- SCENE E: UFC WALKOUT TUNNEL (CHECHEN FLAG + AUTOGRAPHS) ---
+  function enterUfcWalkout(opponentData) {
+    clearEnvironment();
+    currentMode = 'UFC_WALKOUT';
+    modeTime = 0;
+    configureLights('walkout');
+    applyGloveStyle('ufc');
+    audio.setCrowdAmbience(0.24);
+    audio.playCrowdCheer(0.8);
+
+    // Store target UFC opponent for octagon entry
+    window._pendingUfcOpponent = opponentData;
+
+    // Tunnel runway leading from z = 0 to z = -12
+    const runway = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0C101A, roughness: 0.75 })
+    );
+    runway.rotation.x = -Math.PI * 0.5;
+    runway.position.set(0, 0, -6);
+    envRoot.add(runway);
+
+    // Neon side strips along runway
+    const stripGeo = new THREE.BoxGeometry(0.08, 0.04, 14);
+    const stripL = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: PALETTE.BLUE }));
+    stripL.position.set(-1.55, 0.03, -6);
+    envRoot.add(stripL);
+    const stripR = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: PALETTE.ORANGE }));
+    stripR.position.set(1.55, 0.03, -6);
+    envRoot.add(stripR);
+
+    // Neon tunnel arches
+    for (let i = 0; i < 4; i++) {
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(2.3, 0.06, 8, 24, Math.PI),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? PALETTE.BLUE : PALETTE.ORANGE })
+      );
+      arch.position.set(0, 0.2, -1.5 - i * 3.0);
+      envRoot.add(arch);
+    }
+
+    // Grabbable Chechen Flag right beside the player at tunnel start!
+    const flagObj = createChechenFlagObject();
+    flagObj.position.set(-0.55, 0.65, -0.72);
+    envRoot.add(flagObj);
+    walkoutFlagItem = registerGrabbable(flagObj, {
+      type: 'flag',
+      grabRadius: 0.35,
+      holdOffset: new THREE.Vector3(0, 0.05, -0.06),
+      holdEuler: new THREE.Euler(-0.35, 0, 0)
+    });
+
+    // Fan barriers on the right side with Grabbable Marker & 3 Drawable Fan Posters!
+    const barrier = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 1.05, 8.5),
+      new THREE.MeshStandardMaterial({ color: 0x161B26, roughness: 0.6 })
+    );
+    barrier.position.set(1.25, 0.52, -5.2);
+    envRoot.add(barrier);
+
+    const marker = createMarkerMesh();
+    marker.position.set(1.12, 1.08, -2.4);
+    envRoot.add(marker);
+    registerGrabbable(marker, { type: 'marker', grabRadius: 0.28, holdOffset: new THREE.Vector3(0, 0, -0.04) });
+
+    const posterSpecs = [
+      { z: -3.2, h: 'SAFT BOY!', s: 'ЧЕЧНЯ СИЛА!', c: '#007A3D' },
+      { z: -5.2, h: 'UFC CHAMP', s: 'BYSAFUL LEGEND', c: '#1E6BFF' },
+      { z: -7.2, h: 'НОКАУТ!', s: 'ДАЙ АВТОГРАФ!', c: '#FF6B00' }
+    ];
+    posterSpecs.forEach((ps) => {
+      const data = createFanPosterTexture(ps.h, ps.s, ps.c);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.76, 0.56),
+        new THREE.MeshStandardMaterial({ map: data.texture, roughness: 0.5, side: THREE.DoubleSide })
+      );
+      mesh.position.set(1.12, 1.38, ps.z);
+      mesh.rotation.y = -Math.PI * 0.5;
+      envRoot.add(mesh);
+      walkoutPosters.push({ mesh, data });
+    });
+
+    // Octagon Entrance Gate at z = -11.5
+    const gateTex = createTitleSlabTexture('ВХОД В ОКТАГОН', '#FF6B00', 'ПРОЙДИ ВПЕРЁД (СТИК) ДЛЯ БОЯ');
+    const gateSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.85),
+      new THREE.MeshBasicMaterial({ map: gateTex, transparent: true })
+    );
+    gateSign.position.set(0, 2.25, -11.4);
+    envRoot.add(gateSign);
+
+    const gateRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1.05, 24),
+      new THREE.MeshBasicMaterial({ color: PALETTE.ORANGE, side: THREE.DoubleSide })
+    );
+    gateRing.rotation.x = -Math.PI * 0.5;
+    gateRing.position.set(0, 0.02, -10.8);
+    envRoot.add(gateRing);
+
+    // Instanced Arena Fans lining both sides of the tunnel
+    const crowdPos = [];
+    for (let i = 0; i < 44; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = -1.2 - Math.floor(i / 2) * 0.52;
+      const x = side * (1.85 + (i % 3) * 0.45);
+      crowdPos.push(new THREE.Vector3(x, 0, z));
+    }
+    activeCrowd = createInstancedCrowd(crowdPos, new THREE.Vector3(0, 1.4, -5.5));
+    envRoot.add(activeCrowd);
+  }
+
+  // --- SCENE F: LEAGUE 2 — UFC OCTAGON CHAMPIONSHIP FIGHT ---
+  function flexNearestCagePanel(worldPos, strength) {
+    let best = null;
+    let bestD = 999;
+    for (let i = 0; i < cagePanels.length; i++) {
+      const d = cagePanels[i].basePos.distanceTo(worldPos);
+      if (d < bestD) { bestD = d; best = cagePanels[i]; }
+    }
+    if (best && bestD < 2.1) {
+      best.flexVel += strength * 14;
+      audio.playFenceRattle();
+    }
+  }
+
+  function enterUfcFight(opponentData) {
+    clearEnvironment();
+    currentMode = 'UFC_FIGHT';
+    modeTime = 0;
+    fightEnded = false;
+    fightRound = 1;
+    fightTimer = 300;
+    fightBannerText = '';
+    playerHp = 100;
+    playerStamina = 100;
+    configureLights('ufc');
+    applyGloveStyle('ufc');
+    audio.setCrowdAmbience(0.22);
+    audio.playBell();
+
+    // 8-Sided Octagon Floor Mat
+    const matGeo = new THREE.CylinderGeometry(4.2, 4.2, 0.16, 8);
+    const matMesh = new THREE.Mesh(
+      matGeo,
+      new THREE.MeshStandardMaterial({ map: createOctagonMatTexture(), roughness: 0.78 })
+    );
+    matMesh.position.y = -0.08;
+    envRoot.add(matMesh);
+
+    // Dark Arena Floor outside Octagon
+    const arenaFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(24, 32),
+      new THREE.MeshStandardMaterial({ color: 0x06080D, roughness: 0.95 })
+    );
+    arenaFloor.rotation.x = -Math.PI * 0.5;
+    arenaFloor.position.y = -0.2;
+    envRoot.add(arenaFloor);
+
+    // 8 Padded Corner Posts + 8 Springy Flexing Chain-Link Fence Panels!
+    const radius = 3.95;
+    const postGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.85, 8);
+    const fenceMat = new THREE.MeshStandardMaterial({
+      color: 0x202633,
+      wireframe: true,
+      roughness: 0.5,
+      metalness: 0.6
+    });
+    const topPadMat = new THREE.MeshStandardMaterial({ color: PALETTE.BLUE, roughness: 0.45 });
+
+    for (let i = 0; i < 8; i++) {
+      const a1 = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const a2 = ((i + 1) / 8) * Math.PI * 2 + Math.PI / 8;
+      const x1 = Math.sin(a1) * radius, z1 = Math.cos(a1) * radius;
+      const x2 = Math.sin(a2) * radius, z2 = Math.cos(a2) * radius;
+
+      const postColor = i % 2 === 0 ? PALETTE.BLUE : PALETTE.ORANGE;
+      const post = new THREE.Mesh(postGeo, new THREE.MeshStandardMaterial({ color: postColor, roughness: 0.45 }));
+      post.position.set(x1, 0.92, z1);
+      envRoot.add(post);
+
+      const midX = (x1 + x2) * 0.5;
+      const midZ = (z1 + z2) * 0.5;
+      const segLen = Math.hypot(x2 - x1, z2 - z1);
+      const panelGrp = new THREE.Group();
+      panelGrp.position.set(midX, 0.92, midZ);
+      panelGrp.lookAt(0, 0.92, 0);
+
+      const meshPanel = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 1.72, 10, 6), fenceMat);
+      panelGrp.add(meshPanel);
+
+      const topPad = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.12, 0.12), topPadMat);
+      topPad.position.y = 0.88;
+      panelGrp.add(topPad);
+
+      envRoot.add(panelGrp);
+      const outward = new THREE.Vector3(midX, 0, midZ).normalize();
+      cagePanels.push({
+        group: panelGrp,
+        basePos: new THREE.Vector3(midX, 0.92, midZ),
+        outward: outward,
+        flex: 0,
+        flexVel: 0
+      });
+    }
+
+    // Overhead 3D Arena Jumbotron (Diegetic, zero 2D HUD!)
+    const jumbo = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 1.2, 0.18),
+      new THREE.MeshBasicMaterial({ map: jumbotronTex })
+    );
+    jumbo.position.set(0, 4.1, -3.9);
+    jumbo.rotation.x = 0.22;
+    envRoot.add(jumbo);
+
+    // Tiered Instanced UFC Arena Crowd (90 spectators around octagon)
+    const crowdPos = [];
+    for (let ringIdx = 0; ringIdx < 3; ringIdx++) {
+      const r = 6.4 + ringIdx * 1.8;
+      const y = 0.2 + ringIdx * 1.1;
+      const cnt = 26 + ringIdx * 6;
+      for (let i = 0; i < cnt; i++) {
+        const a = (i / cnt) * Math.PI * 2;
+        crowdPos.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r));
+      }
+    }
+    activeCrowd = createInstancedCrowd(crowdPos, new THREE.Vector3(0, 1.0, 0));
+    envRoot.add(activeCrowd);
+
+    // Corner stool with SAFT Aqua & Mouthguard
+    const stool = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.24, 0.62, 10),
+      new THREE.MeshStandardMaterial({ color: 0x151A24, roughness: 0.6 })
+    );
+    stool.position.set(1.45, 0.31, 1.15);
+    envRoot.add(stool);
+
+    const bottle = createSaftAquaBottleMesh();
+    bottle.position.set(1.45, 0.72, 1.15);
+    envRoot.add(bottle);
+    registerGrabbable(bottle, { type: 'water', grabRadius: 0.28 });
+
+    if (!playerHasMouthguard) {
+      const mg = createMouthguardMesh();
+      mg.position.set(1.32, 0.66, 1.08);
+      envRoot.add(mg);
+      registerGrabbable(mg, { type: 'mouthguard', grabRadius: 0.25 });
+    }
+
+    // 3D Referee standing near edge of Octagon
+    activeReferee = new THREE.Group();
+    const refShirt = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.52, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x14161A, roughness: 0.8 })
+    );
+    refShirt.position.y = 1.25;
+    activeReferee.add(refShirt);
+    const refHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xD2A07E, roughness: 0.7 })
+    );
+    refHead.position.y = 1.66;
+    activeReferee.add(refHead);
+    const refLegs = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.92, 0.20),
+      new THREE.MeshStandardMaterial({ color: 0x0B0C0E, roughness: 0.85 })
+    );
+    refLegs.position.y = 0.46;
+    activeReferee.add(refLegs);
+    activeReferee.position.set(-2.4, 0, -1.8);
+    activeReferee.lookAt(0, 0, -1.0);
+    envRoot.add(activeReferee);
+
+    // Spawn UFC Opponent
+    activeOpponent = new OpponentFighter(opponentData);
+    envRoot.add(activeOpponent.root);
+    updateJumbotron(opponentData.name, opponentData.styleLabel, fightRound, fightTimer, 'ТИТУЛЬНЫЙ БОЙ!', 'ufc');
+  }
+
+  // =========================================================================
+  // 12. FIGHT OUTCOMES (VICTORY, BELT SPAWN, KO)
+  // =========================================================================
+  function onFightVictory() {
+    if (fightEnded) return;
+    fightEnded = true;
+    audio.playBell();
+    audio.playCrowdCheer(1.0);
+    pulseBothHaptics(0.85, 220);
+    if (activeCrowd) activeCrowd.userData.excitement = 1.0;
+
+    const opp = activeOpponent.data;
+    if (opp.league === 'street') {
+      if (career.streetDefeated.indexOf(opp.id) === -1) {
+        career.streetDefeated.push(opp.id);
+        career.streetWins = career.streetDefeated.length;
+      }
+      if (career.streetWins >= 3) career.ufcUnlocked = true;
+      career.selectedStreetIndex = (opp.index + 1) % 30;
+      saveCareer();
+      setFightBanner('НОКАУТ! ПОБЕДА SAFT BOY!');
+      setTimeout(() => {
+        if (currentMode === 'STREET_FIGHT') enterLockerRoom();
+      }, 4500);
+    } else {
+      career.ufcWins++;
+      career.pressRageBonus = 0;
+      if (opp.isTitleFight) {
+        career.isChampion = true;
+        setFightBanner('НОВЫЙ ЧЕМПИОН UFC! ПОДНИМИ ПОЯС!');
+        // Spawn grabbable Championship Belt on pedestal right in front of player!
+        const belt = createChampionshipBeltMesh();
+        belt.position.set(0, 1.15, -0.78);
+        envRoot.add(belt);
+        victoryBeltItem = registerGrabbable(belt, {
+          type: 'belt',
+          grabRadius: 0.34,
+          holdOffset: new THREE.Vector3(0, 0, -0.06)
+        });
+      } else {
+        career.selectedUfcIndex = Math.min(UFC_ROSTER.length - 1, opp.index + 1);
+        setFightBanner('ПОБЕДА НОКАУТОМ В UFC!');
+        setTimeout(() => {
+          if (currentMode === 'UFC_FIGHT') enterLockerRoom();
+        }, 4500);
+      }
+      saveCareer();
+    }
+  }
+
+  function onPlayerKO() {
+    if (fightEnded) return;
+    fightEnded = true;
+    audio.playBell();
+    pulseBothHaptics(1.0, 350);
+    setFightBanner('НОКАУТ... ВОЗВРАТ В РАЗДЕВАЛКУ');
+    setTimeout(() => {
+      if (currentMode === 'STREET_FIGHT' || currentMode === 'UFC_FIGHT') {
+        enterLockerRoom();
+      }
+    }, 3600);
+  }
+
+  // =========================================================================
+  // 13. MAIN INPUT, GRAB, CLINCH & COMBAT LOOP
+  // =========================================================================
+  const raycaster = new THREE.Raycaster();
+  const _rayOrigin = new THREE.Vector3();
+  const _rayDir = new THREE.Vector3();
+
+  function updateControllers(dt) {
+    for (let i = 0; i < 2; i++) {
+      const h = hands[i];
+      h.prevPos.copy(h.pos);
+      h.grip.getWorldPosition(h.pos);
+      if (dt > 0.0001) {
+        h.vel.subVectors(h.pos, h.prevPos).divideScalar(dt);
+        h.speed = h.vel.length();
+      }
+      if (h.punchCooldown > 0) h.punchCooldown -= dt;
+
+      let trig = false;
+      let grip = false;
+      h.thumbX = 0;
+      h.thumbY = 0;
+
+      if (h.gamepad) {
+        const btns = h.gamepad.buttons;
+        if (btns[0]) trig = btns[0].pressed || btns[0].value > 0.5;
+        if (btns[1]) grip = btns[1].pressed || btns[1].value > 0.5;
+        const axes = h.gamepad.axes;
+        if (axes && axes.length >= 4) {
+          h.thumbX = Math.abs(axes[2]) > 0.18 ? axes[2] : 0;
+          h.thumbY = Math.abs(axes[3]) > 0.18 ? axes[3] : 0;
+        }
+      }
+
+      h.triggerJustPressed = trig && !h.triggerDown;
+      h.gripJustPressed = grip && !h.gripDown;
+      h.gripJustReleased = !grip && h.gripDown;
+      h.triggerDown = trig;
+      h.gripDown = grip;
+
+      // Animate open fingers curling into fist on grip/trigger
+      if (h.fingerMesh) {
+        const curl = (grip || trig) ? 0.85 : 0.0;
+        h.fingerMesh.rotation.x = THREE.MathUtils.lerp(h.fingerMesh.rotation.x, curl, Math.min(1, dt * 16));
+      }
+    }
+  }
+
+  function updateGrabbables(dt, time) {
+    // Mouth position relative to headset
+    _v4.set(0, -0.10, -0.08).applyQuaternion(_headQuat).add(_headWorld);
+
+    for (let i = 0; i < 2; i++) {
+      const h = hands[i];
+
+      // Start grab
+      if (h.gripJustPressed && !h.grabbedItem) {
+        let best = null;
+        let bestDist = 999;
+        for (let g = 0; g < grabbables.length; g++) {
+          const item = grabbables[g];
+          if (!item.active || item.heldBy !== -1) continue;
+          const d = h.pos.distanceTo(item.mesh.position);
+          if (d < item.grabRadius && d < bestDist) {
+            bestDist = d;
+            best = item;
+          }
+        }
+        if (best) {
+          best.heldBy = i;
+          best.thrown = false;
+          h.grabbedItem = best;
+          pulseHaptic(i, 0.35, 45);
+          audio.playUiClick();
+        }
+      }
+
+      // Release / Throw
+      if (h.gripJustReleased && h.grabbedItem) {
+        const item = h.grabbedItem;
+        item.heldBy = -1;
+        item.vel.copy(h.vel);
+        item.thrown = true;
+        h.grabbedItem = null;
+      }
+    }
+
+    // Update each grabbable object
+    for (let g = 0; g < grabbables.length; g++) {
+      const item = grabbables[g];
+      if (!item.active) continue;
+
+      if (item.heldBy !== -1) {
+        const h = hands[item.heldBy];
+        h.grip.getWorldQuaternion(_quat);
+        _v1.copy(item.holdOffset).applyQuaternion(_quat).add(h.pos);
+        item.mesh.position.copy(_v1);
+        item.mesh.quaternion.copy(_quat);
+
+        // Mouthguard insertion
+        if (item.type === 'mouthguard' && item.mesh.position.distanceTo(_v4) < 0.17) {
+          playerHasMouthguard = true;
+          item.active = false;
+          item.mesh.visible = false;
+          hands[item.heldBy].grabbedItem = null;
+          item.heldBy = -1;
+          audio.playMouthguardSnap();
+          pulseBothHaptics(0.5, 90);
+          if (currentMode === 'LOCKER_ROOM') redrawLockerStand();
+          continue;
+        }
+
+        // Drinking SAFT Aqua water bottle
+        if ((item.type === 'water' || item.type === 'water_press') && item.mesh.position.distanceTo(_v4) < 0.20) {
+          if (!item.drinkCooldown || item.drinkCooldown <= 0) {
+            item.drinkCooldown = 1.4;
+            playerStamina = 100;
+            audio.playWaterGulp();
+            pulseHaptic(item.heldBy, 0.32, 180);
+            spawnParticles(_v4, 8, 0x42A8FF, 1.2, 6.0, 0.5, 0.35);
+          }
+        }
+        if (item.drinkCooldown > 0) item.drinkCooldown -= dt;
+
+        // Autograph Marker drawing on UFC Fan Posters!
+        if (item.type === 'marker' && currentMode === 'UFC_WALKOUT') {
+          for (let p = 0; p < walkoutPosters.length; p++) {
+            const poster = walkoutPosters[p];
+            _v2.copy(item.mesh.position).sub(poster.mesh.position);
+            if (Math.abs(_v2.x) < 0.14 && Math.abs(_v2.y) < 0.28 && Math.abs(_v2.z) < 0.38) {
+              const u = (-_v2.z / 0.76) + 0.5;
+              const v = 0.5 - (_v2.y / 0.56);
+              if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+                const ctx = poster.data.ctx;
+                ctx.fillStyle = '#FF6B00';
+                ctx.beginPath();
+                ctx.arc(u * 512, v * 384, 7, 0, Math.PI * 2);
+                ctx.fill();
+                poster.data.texture.needsUpdate = true;
+                poster.data.signedStrokes++;
+                if (poster.data.signedStrokes % 6 === 1) {
+                  audio.playMarkerSqueak();
+                  pulseHaptic(item.heldBy, 0.2, 30);
+                }
+                if (poster.data.signedStrokes === 14) {
+                  audio.playCrowdCheer(0.75);
+                  if (activeCrowd) activeCrowd.userData.excitement = 0.9;
+                }
+              }
+            }
+          }
+        }
+
+        // Championship Belt lifted above head!
+        if (item.type === 'belt' && !beltCelebrated && item.mesh.position.y > _headWorld.y + 0.22) {
+          beltCelebrated = true;
+          audio.playImaxImpact(1.2);
+          audio.playCrowdCheer(1.0);
+          pulseBothHaptics(0.85, 320);
+          setFightBanner('ЧЕМПИОН МИРА UFC — SAFT BOY!');
+          spawnParticles(item.mesh.position, 40, PALETTE.GOLD, 5.2, 4.5, 1.4, 1.6);
+          spawnParticles(item.mesh.position, 30, PALETTE.BLUE, 4.8, 4.5, 1.2, 1.5);
+          setTimeout(() => {
+            if (currentMode === 'UFC_FIGHT') enterLockerRoom();
+          }, 5500);
+        }
+      } else if (item.thrown) {
+        // Ballistic physics for thrown bottle / items
+        item.vel.y -= 9.8 * dt;
+        item.mesh.position.addScaledVector(item.vel, dt);
+        item.mesh.rotation.x += dt * 5.0;
+
+        // Check if thrown water bottle hit the Champion at Press Conference!
+        if (item.type === 'water_press' && currentMode === 'PRESS_CONF' && pressChampGroup) {
+          _v5.copy(pressChampGroup.root.position); _v5.y += 1.25;
+          if (item.mesh.position.distanceTo(_v5) < 0.72) {
+            audio.playBottleHit();
+            spawnParticles(item.mesh.position, 22, 0x42A8FF, 4.0, 8.5, 1.0, 0.7);
+            triggerPressRage(1.0, 'ТЫ ШВЫРНУЛ В НЕГО БУТЫЛКУ SAFT AQUA!');
+            item.thrown = false;
+            item.mesh.position.copy(item.homePos);
+            item.mesh.quaternion.copy(item.homeQuat);
+          }
+        }
+
+        if (item.mesh.position.y < 0.08) {
+          item.mesh.position.y = 0.08;
+          item.vel.multiplyScalar(0.35);
+          if (item.vel.length() < 0.25) {
+            item.thrown = false;
+            // Respawn corner/desk items gently so player never loses them
+            if (item.type === 'water' || item.type === 'water_press' || item.type === 'marker') {
+              item.mesh.position.copy(item.homePos);
+              item.mesh.quaternion.copy(item.homeQuat);
+            }
+          }
+        }
+      }
+
+      // Real-time cloth wave animation for the Chechen Flag!
+      if (item.type === 'flag' && item.mesh.userData.flagGeo) {
+        const posAttr = item.mesh.userData.flagGeo.attributes.position;
+        const speedBoost = item.heldBy !== -1 ? hands[item.heldBy].speed * 1.4 : 0;
+        for (let k = 0; k < posAttr.count; k++) {
+          const x = posAttr.getX(k);
+          const normX = (x + 0.59) / 1.18;
+          const wave = Math.sin(time * (5.5 + speedBoost) - normX * 5.2) * 0.09 * normX;
+          posAttr.setZ(k, wave);
+        }
+        posAttr.needsUpdate = true;
+      }
+    }
+  }
+
+  function updateLockerInteractions(dt) {
+    for (let b = 0; b < lockerButtons.length; b++) {
+      if (lockerButtons[b].cooldown > 0) lockerButtons[b].cooldown -= dt;
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const h = hands[i];
+      // Direct glove touch on 3D buttons
+      for (let b = 0; b < lockerButtons.length; b++) {
+        const btn = lockerButtons[b];
+        if (btn.cooldown > 0) continue;
+        btn.mesh.getWorldPosition(_v1);
+        if (h.pos.distanceTo(_v1) < 0.22) {
+          btn.cooldown = 0.5;
+          audio.playUiClick();
+          pulseHaptic(i, 0.45, 50);
+          btn.action();
+          return;
+        }
+      }
+
+      // Laser pointer + Trigger click
+      if (h.triggerJustPressed) {
+        h.controller.getWorldPosition(_rayOrigin);
+        h.controller.getWorldQuaternion(_quat);
+        _rayDir.set(0, 0, -1).applyQuaternion(_quat).normalize();
+        raycaster.set(_rayOrigin, _rayDir);
+        const meshes = lockerButtons.map((b) => b.mesh);
+        const hits = raycaster.intersectObjects(meshes, false);
+        if (hits.length > 0) {
+          const hitObj = hits[0].object;
+          const found = lockerButtons.find((b) => b.mesh === hitObj);
+          if (found && found.cooldown <= 0) {
+            found.cooldown = 0.4;
+            audio.playUiClick();
+            pulseHaptic(i, 0.45, 50);
+            found.action();
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  function updateCombat(dt, time) {
+    if (!activeOpponent) return;
+
+    // Smooth thumbstick movement inside arena/cage
+    const moveX = hands[0].thumbX;
+    const moveY = hands[0].thumbY;
+    if (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05) {
+      _fwd.set(0, 0, -1).applyAxisAngle(_up, _headEuler.y);
+      _right.set(1, 0, 0).applyAxisAngle(_up, _headEuler.y);
+      playerRig.position.addScaledVector(_fwd, -moveY * 1.8 * dt);
+      playerRig.position.addScaledVector(_right, moveX * 1.8 * dt);
+      const maxR = currentMode === 'UFC_FIGHT' ? 3.45 : 3.2;
+      const pr = Math.hypot(playerRig.position.x, playerRig.position.z);
+      if (pr > maxR) {
+        const ang = Math.atan2(playerRig.position.x, playerRig.position.z);
+        playerRig.position.x = Math.sin(ang) * maxR;
+        playerRig.position.z = Math.cos(ang) * maxR;
+      }
+    }
+
+    // Stamina recovery & physiology audio
+    playerStamina = Math.min(100, playerStamina + dt * 7.5);
+    if (playerCounterWindow > 0) playerCounterWindow = Math.max(0, playerCounterWindow - dt);
+    if (playerDamageFlash > 0) playerDamageFlash = Math.max(0, playerDamageFlash - dt * 1.8);
+    vignetteMat.opacity = Math.max(playerDamageFlash * 0.48, (1 - playerHp / 100) * 0.25);
+    audio.updatePhysiology(dt, playerStamina / 100, playerHp / 100);
+
+    // Check Clinch: BOTH hands holding Grip near opponent's neck/shoulders!
+    const bothGrip = hands[0].gripDown && hands[1].gripDown && !hands[0].grabbedItem && !hands[1].grabbedItem;
+    const clinchDistL = hands[0].pos.distanceTo(activeOpponent.zoneNeck);
+    const clinchDistR = hands[1].pos.distanceTo(activeOpponent.zoneNeck);
+    const isClinched = !fightEnded && bothGrip && clinchDistL < 0.45 && clinchDistR < 0.45;
+    if (isClinched) {
+      // Push opponent toward octagon cage using player movement!
+      pulseBothHaptics(0.16, 30);
+    }
+
+    // Update Opponent AI & Physics
+    activeOpponent.update(dt, time, _headWorld, isClinched);
+
+    // Check Player Punches against Opponent Hit Zones
+    if (!fightEnded && activeOpponent.state !== 'KO' && activeOpponent.state !== 'KNOCKDOWN') {
+      for (let i = 0; i < 2; i++) {
+        const h = hands[i];
+        if (h.grabbedItem || h.punchCooldown > 0) continue;
+
+        // Give AI a chance to physically dodge telegraphed punches
+        activeOpponent.tryEvadePlayerSwing(h.pos, h.vel);
+
+        if (h.speed < 1.25) continue;
+
+        const power = THREE.MathUtils.clamp((h.speed - 0.9) / 2.6, 0.45, 1.65)
+                    * (playerCounterWindow > 0 ? 1.35 : 1.0)
+                    * (playerStamina < 20 ? 0.65 : 1.0);
+
+        _v1.copy(h.vel).normalize();
+
+        // 1. Check Opponent Guard Gloves first (unless liver stunned or clinched)
+        let hitZone = null;
+        if (activeOpponent.liverStun <= 0 && !isClinched) {
+          if (h.pos.distanceTo(activeOpponent.zoneGloveL) < 0.17 || h.pos.distanceTo(activeOpponent.zoneGloveR) < 0.17) {
+            hitZone = 'block';
+          }
+        }
+        // 2. Jaw (highest KO power)
+        if (!hitZone && h.pos.distanceTo(activeOpponent.zoneJaw) < 0.16) {
+          hitZone = 'jaw';
+        }
+        // 3. Head
+        if (!hitZone && h.pos.distanceTo(activeOpponent.zoneHead) < 0.21) {
+          hitZone = 'head';
+        }
+        // 4. Liver (opponent folds & drops guard!)
+        if (!hitZone && h.pos.distanceTo(activeOpponent.zoneLiver) < 0.19) {
+          hitZone = 'liver';
+        }
+        // 5. Torso
+        if (!hitZone && h.pos.distanceTo(activeOpponent.zoneTorso) < 0.26) {
+          hitZone = 'torso';
+        }
+
+        if (hitZone) {
+          h.punchCooldown = 0.24;
+          playerStamina = Math.max(0, playerStamina - 6.5);
+          activeOpponent.reactToPunch(hitZone, power, _v1);
+          pulseHaptic(i, Math.min(1.0, 0.35 + power * 0.5), hitZone === 'jaw' ? 140 : 85);
+        }
+      }
+    }
+
+    // Update springy flexing Octagon fence panels
+    for (let i = 0; i < cagePanels.length; i++) {
+      const p = cagePanels[i];
+      if (Math.abs(p.flex) > 0.0005 || Math.abs(p.flexVel) > 0.0005) {
+        p.flexVel += (-140 * p.flex - 14 * p.flexVel) * dt;
+        p.flex += p.flexVel * dt;
+        p.group.position.copy(p.basePos).addScaledVector(p.outward, p.flex);
+      }
+    }
+
+    // Update 3D Referee reaction
+    if (activeReferee) {
+      if (fightEnded) {
+        activeReferee.position.lerp(_v1.set(activeOpponent.root.position.x - 0.65, 0, activeOpponent.root.position.z + 0.4), dt * 2.5);
+      }
+      activeReferee.lookAt(activeOpponent.root.position.x, 1.2, activeOpponent.root.position.z);
+    }
+
+    // Round Timer & Diegetic 3D Jumbotron update (1 Hz to keep 90 FPS!)
+    if (!fightEnded) {
+      fightTimer -= dt;
+      if (fightTimer <= 0) {
+        fightRound++;
+        fightTimer = currentMode === 'UFC_FIGHT' ? 300 : 180;
+        playerStamina = 100;
+        audio.playBell();
+        setFightBanner('РАУНД ' + fightRound);
+      }
+      jumbotronRefreshAccum += dt;
+      if (jumbotronRefreshAccum >= 1.0) {
+        jumbotronRefreshAccum = 0;
+        updateJumbotron(activeOpponent.data.name, activeOpponent.data.styleLabel, fightRound, fightTimer, fightBannerText, activeOpponent.data.league);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 14. MAIN XR ANIMATION LOOP (72–90 FPS, ZERO ALLOCATIONS)
+  // =========================================================================
+  let lastTime = 0;
+
+  renderer.setAnimationLoop((timestamp) => {
+    const time = timestamp * 0.001;
+    const dt = Math.min(0.05, Math.max(0.001, time - lastTime));
+    lastTime = time;
+    modeTime += dt;
+
+    updateControllers(dt);
+    updatePlayerBody(dt);
+    updateGrabbables(dt, time);
+    updateParticles(dt);
+
+    if (activeCrowd) animateCrowd(activeCrowd, time, dt);
+
+    // Scene-specific updates
+    if (currentMode === 'IMAX_INTRO') {
+      // Allow skip after 1.8s by squeezing both triggers
+      if (modeTime > 1.8 && hands[0].triggerDown && hands[1].triggerDown) {
+        enterLockerRoom();
+      } else {
+        const stage = Math.floor(modeTime / 2.6);
+        if (stage !== introStage && stage < 3) {
+          introStage = stage;
+          audio.playImaxImpact(1.0 + stage * 0.12);
+          pulseBothHaptics(0.65, 130);
+        }
+        for (let i = 0; i < introSlabs.length; i++) {
+          const slab = introSlabs[i];
+          const localT = modeTime - i * 2.6;
+          if (localT >= 0 && localT < 2.55) {
+            slab.visible = true;
+            const z = THREE.MathUtils.lerp(-6.2, -2.5, Math.min(1, localT / 0.55));
+            slab.position.set(0, 1.65 + Math.sin(localT * 2.0) * 0.04, z);
+          } else {
+            slab.visible = false;
+          }
+        }
+        if (modeTime >= 8.0) {
+          enterLockerRoom();
+        }
+      }
+    } else if (currentMode === 'LOCKER_ROOM') {
+      updateLockerInteractions(dt);
+    } else if (currentMode === 'PRESS_CONF') {
+      // Touch trash-talk cards on desk
+      for (let c = 0; c < pressCards.length; c++) {
+        const card = pressCards[c];
+        if (card.triggered) continue;
+        card.mesh.getWorldPosition(_v1);
+        if (hands[0].pos.distanceTo(_v1) < 0.22 || hands[1].pos.distanceTo(_v1) < 0.22) {
+          card.triggered = true;
+          card.mesh.position.y -= 0.02;
+          triggerPressRage(card.rage, 'ЧЕМПИОН ПОЛЕЗЕТ В ЖЁСТКИЙ РАЗМЕН!');
+        }
+      }
+      if (pressChampGroup && pressChampEnraged) {
+        // Champion stands up furiously & shakes fists
+        pressChampGroup.root.position.y = THREE.MathUtils.lerp(pressChampGroup.root.position.y, 0.12, dt * 6);
+        pressChampGroup.armL.position.y = 0.55 + Math.sin(time * 18) * 0.08;
+        pressChampGroup.armR.position.y = 0.55 + Math.cos(time * 18) * 0.08;
+        pressCountdown -= dt;
+        if (pressCountdown <= 0) {
+          enterUfcWalkout(UFC_ROSTER[UFC_ROSTER.length - 1]);
+        }
+      }
+      // Periodic camera flashes
+      flashTimer -= dt;
+      if (flashTimer <= 0) {
+        flashTimer = 0.55 + Math.random() * 1.1;
+        _v1.set((Math.random() - 0.5) * 6, 1.7, 2.2);
+        spawnParticles(_v1, 2, 0xFFFFFF, 0.2, 0, 4.5, 0.09);
+        audio.playCameraFlash();
+      }
+    } else if (currentMode === 'UFC_WALKOUT') {
+      // Walk forward down tunnel using left thumbstick (or physical walking)
+      const moveY = hands[0].thumbY;
+      const moveX = hands[0].thumbX;
+      if (Math.abs(moveY) > 0.05 || Math.abs(moveX) > 0.05) {
+        _fwd.set(0, 0, -1).applyAxisAngle(_up, _headEuler.y);
+        _right.set(1, 0, 0).applyAxisAngle(_up, _headEuler.y);
+        playerRig.position.addScaledVector(_fwd, -moveY * 2.2 * dt);
+        playerRig.position.addScaledVector(_right, moveX * 1.6 * dt);
+        playerRig.position.x = THREE.MathUtils.clamp(playerRig.position.x, -1.2, 1.2);
+      }
+      // Periodic arena flashes
+      flashTimer -= dt;
+      if (flashTimer <= 0) {
+        flashTimer = 0.35 + Math.random() * 0.65;
+        _v1.set((Math.random() < 0.5 ? -2.4 : 2.4), 1.6 + Math.random(), _headWorld.z - 2.0 + Math.random() * 4.0);
+        spawnParticles(_v1, 2, 0xFFFFFF, 0.1, 0, 5.0, 0.08);
+        audio.playCameraFlash();
+      }
+      // Step into Octagon Gate!
+      if (_headWorld.z < -10.2) {
+        enterUfcFight(window._pendingUfcOpponent || UFC_ROSTER[career.selectedUfcIndex]);
+      }
+    } else if (currentMode === 'STREET_FIGHT' || currentMode === 'UFC_FIGHT') {
+      updateCombat(dt, time);
+    }
+
+    renderer.render(scene, camera);
+  });
+
+  // =========================================================================
+  // 15. PURE META QUEST 3S WEBXR ENTRY (NO PC/MOBILE FALLBACK CONTROLS)
+  // =========================================================================
+  const launchScreen = document.getElementById('vr-launch-screen');
+  const enterBtn = document.getElementById('enter-vr-btn');
+  const statusEl = document.getElementById('vr-status');
+
+  async function initWebXRCheck() {
+    if (!('xr' in navigator)) {
+      enterBtn.textContent = 'ТРЕБУЕТСЯ META QUEST 3S';
+      enterBtn.disabled = true;
+      statusEl.textContent = 'WebXR не обнаружен. Откройте этот файл в Meta Quest Browser на гарнитуре Meta Quest 3S.';
+      return;
+    }
+    try {
+      const supported = await navigator.xr.isSessionSupported('immersive-vr');
+      if (supported) {
+        enterBtn.textContent = 'ВОЙТИ В VR (QUEST 3S)';
+        enterBtn.disabled = false;
+        statusEl.textContent = 'Meta Quest 3S готов • Touch Plus Haptics активны • Нажмите для входа в IMAX VR.';
+      } else {
+        enterBtn.textContent = 'ТОЛЬКО IMMERSIVE-VR';
+        enterBtn.disabled = true;
+        statusEl.textContent = 'Режим immersive-vr недоступен на этом устройстве. Запустите в Meta Quest Browser.';
+      }
+    } catch (err) {
+      enterBtn.textContent = 'ОШИБКА WEBXR';
+      enterBtn.disabled = true;
+      statusEl.textContent = 'Не удалось проверить поддержку immersive-vr: ' + err.message;
+    }
+  }
+
+  enterBtn.addEventListener('click', async () => {
+    if (!navigator.xr) return;
+    audio.init();
+    enterBtn.disabled = true;
+    statusEl.textContent = 'Запуск сессии Meta Quest 3S...';
+    try {
+      const session = await navigator.xr.requestSession('immersive-vr', {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: ['bounded-floor']
+      });
+      if (typeof renderer.xr.setFoveation === 'function') {
+        renderer.xr.setFoveation(1);
+      }
+      await renderer.xr.setSession(session);
+      launchScreen.style.display = 'none';
+      enterImaxIntro();
+
+      session.addEventListener('end', () => {
+        audio.stopIntroDrone();
+        audio.setCrowdAmbience(0);
+        currentMode = 'NONE';
+        launchScreen.style.display = 'flex';
+        enterBtn.disabled = false;
+        statusEl.textContent = 'VR-сессия завершена. Нажмите кнопку, чтобы вернуться в UFC VR: SAFT BOY.';
+      });
+    } catch (err) {
+      enterBtn.disabled = false;
+      statusEl.textContent = 'Не удалось запустить VR-сессию: ' + err.message;
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  initWebXRCheck();
+})();
+</script>
+</body>
+</html>

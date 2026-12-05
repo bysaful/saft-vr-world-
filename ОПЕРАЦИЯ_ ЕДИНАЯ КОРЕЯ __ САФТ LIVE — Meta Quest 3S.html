@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ОПЕРАЦИЯ: ЕДИНАЯ КОРЕЯ // САФТ LIVE — Meta Quest 3S</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #02040a;
+      font-family: 'Courier New', Courier, monospace;
+      color: #e2e8f0;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #vr-entry {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 30px;
+      background: radial-gradient(circle at center, #0c1631 0%, #02040a 75%);
+      padding: 24px;
+    }
+    .saft-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .saft-title {
+      font-size: clamp(20px, 3.6vw, 34px);
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #4ade80;
+      text-shadow: 0 0 24px rgba(74, 222, 128, 0.5);
+      text-align: center;
+    }
+    #btn-enter-vr {
+      cursor: pointer;
+      border: 2px solid #22c55e;
+      background: linear-gradient(135deg, #15803d, #14532d);
+      color: #ffffff;
+      padding: 20px 42px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      box-shadow: 0 0 36px rgba(34, 197, 94, 0.45);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    #btn-enter-vr:hover {
+      transform: scale(1.03);
+      box-shadow: 0 0 52px rgba(34, 197, 94, 0.8);
+    }
+    #vr-status {
+      font-size: 13px;
+      color: #94a3b8;
+      letter-spacing: 1px;
+      text-align: center;
+      max-width: 520px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="vr-entry">
+    <div class="saft-brand">
+      <svg viewBox="0 0 18 14" width="110" height="86" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+        <path fill="#1e40af" d="M8 0h2v2H8zM2 2h14v3H2zM1 5h16v3H1zM0 6h1v2H0zm17 0h1v2h-1zM2 8h14v2H2zM3 10h2v4H3zm3 0h2v4H6zm4 0h2v4h-2zm3 0h2v4h-2zM2 13h1v1H2zm13 0h1v1h-1z"/>
+        <path fill="#050814" d="M5 5h2v3H5zm6 0h2v3h-2z"/>
+      </svg>
+      <div class="saft-title">ОПЕРАЦИЯ: ЕДИНАЯ КОРЕЯ // САФТ LIVE</div>
+    </div>
+    <button id="btn-enter-vr">ВОЙТИ В VR (META QUEST 3S)</button>
+    <div id="vr-status">Чистый WebXR для Meta Quest 3S (Touch Plus + Hand Tracking + Haptics)</div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+    function makeCanvasTex(w, h, drawFn, repX = 1, repY = 1) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      drawFn(ctx, w, h);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repX, repY);
+      return tex;
+    }
+
+    const TEX = {};
+    function generateAllTextures() {
+      TEX.concrete = makeCanvasTex(512, 512, (g, w, h) => {
+        g.fillStyle = '#262d38';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 8500; i++) {
+          const v = 25 + ((Math.random() * 32) | 0);
+          g.fillStyle = `rgba(${v},${v + 4},${v + 10},0.65)`;
+          g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 1 + Math.random() * 4);
+        }
+        g.strokeStyle = 'rgba(8,12,18,0.55)';
+        g.lineWidth = 2;
+        for (let i = 0; i <= w; i += 128) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke();
+          g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke();
+        }
+        for (let c = 0; c < 24; c++) {
+          g.strokeStyle = 'rgba(10,14,20,0.6)';
+          g.lineWidth = rand(0.8, 2.0);
+          let cx = Math.random() * w, cy = Math.random() * h;
+          g.beginPath();
+          g.moveTo(cx, cy);
+          for (let s = 0; s < 7; s++) {
+            cx += rand(-24, 24);
+            cy += rand(-24, 24);
+            g.lineTo(cx, cy);
+          }
+          g.stroke();
+        }
+      }, 6, 6);
+
+      TEX.marble = makeCanvasTex(512, 512, (g, w, h) => {
+        g.fillStyle = '#1b2028';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 55; i++) {
+          g.strokeStyle = `rgba(200,215,235,${rand(0.04, 0.24)})`;
+          g.lineWidth = rand(1, 4.5);
+          let x = Math.random() * w, y = 0;
+          g.beginPath();
+          g.moveTo(x, y);
+          while (y < h) {
+            y += 20;
+            x += rand(-32, 32);
+            g.lineTo(x, y);
+          }
+          g.stroke();
+        }
+        g.strokeStyle = '#090d12';
+        g.lineWidth = 3;
+        for (let i = 0; i <= w; i += 128) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke();
+          g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke();
+        }
+      }, 5, 5);
+
+      TEX.mahogany = makeCanvasTex(512, 512, (g, w, h) => {
+        g.fillStyle = '#3f1d12';
+        g.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 2) {
+          const r = 58 + ((Math.sin(y * 0.08) * 18) | 0);
+          g.fillStyle = `rgba(${r},22,12,0.4)`;
+          g.fillRect(0, y, w, 2);
+        }
+        g.strokeStyle = '#1f0b05';
+        g.lineWidth = 4;
+        for (let x = 0; x < w; x += 64) {
+          g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+        }
+      }, 3, 3);
+
+      TEX.metal = makeCanvasTex(512, 512, (g, w, h) => {
+        g.fillStyle = '#1f2630';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 2400; i++) {
+          g.fillStyle = `rgba(255,255,255,${rand(0.015, 0.07)})`;
+          g.fillRect(Math.random() * w, Math.random() * h, rand(20, 110), 1);
+        }
+        g.fillStyle = '#0d1117';
+        for (let x = 20; x < w; x += 64) {
+          for (let y = 20; y < h; y += 64) {
+            g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+          }
+        }
+      }, 4, 4);
+
+      TEX.carpet = makeCanvasTex(256, 256, (g, w, h) => {
+        g.fillStyle = '#630d0d';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 2800; i++) {
+          g.fillStyle = Math.random() > 0.5 ? 'rgba(150,24,24,0.32)' : 'rgba(42,4,4,0.32)';
+          g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+        }
+        g.fillStyle = '#d97706';
+        g.fillRect(0, 0, 16, h);
+        g.fillRect(w - 16, 0, 16, h);
+        g.fillStyle = '#fef08a';
+        g.fillRect(20, 0, 4, h);
+        g.fillRect(w - 24, 0, 4, h);
+      }, 1, 14);
+
+      TEX.uniform = makeCanvasTex(256, 256, (g, w, h) => {
+        g.fillStyle = '#3b4329';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 2500; i++) {
+          g.fillStyle = 'rgba(18,22,10,0.2)';
+          g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+        }
+      }, 1, 1);
+
+      TEX.bookshelf = makeCanvasTex(512, 512, (g, w, h) => {
+        g.fillStyle = '#29150c';
+        g.fillRect(0, 0, w, h);
+        const colors = ['#7f1d1d', '#1e3a8a', '#14532d', '#78350f', '#312e81', '#4c1d95'];
+        for (let row = 0; row < 4; row++) {
+          const sy = row * 128;
+          g.fillStyle = '#3f1d12';
+          g.fillRect(0, sy + 112, w, 16);
+          let bx = 10;
+          while (bx < w - 28) {
+            const bw = rand(14, 28);
+            const bh = rand(78, 106);
+            g.fillStyle = pick(colors);
+            g.fillRect(bx, sy + 112 - bh, bw, bh);
+            g.fillStyle = 'rgba(255,215,100,0.4)';
+            g.fillRect(bx + 2, sy + 112 - bh + 12, bw - 4, 4);
+            bx += bw + 2;
+          }
+        }
+      }, 1, 1);
+
+      TEX.painting = makeCanvasTex(512, 384, (g, w, h) => {
+        const grad = g.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.6, '#7f1d1d');
+        grad.addColorStop(1, '#1c1917');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#090d14';
+        g.beginPath();
+        g.moveTo(0, h);
+        g.lineTo(140, 140);
+        g.lineTo(260, 230);
+        g.lineTo(390, 110);
+        g.lineTo(w, h);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = '#ca8a04';
+        g.lineWidth = 18;
+        g.strokeRect(9, 9, w - 18, h - 18);
+      }, 1, 1);
+
+      TEX.posters = [
+        makeCanvasTex(256, 384, (g, w, h) => {
+          g.fillStyle = '#991b1b'; g.fillRect(0, 0, w, h);
+          g.fillStyle = '#fef08a'; g.fillRect(14, 14, w - 28, h - 28);
+          g.fillStyle = '#7f1d1d'; g.fillRect(22, 22, w - 44, h - 44);
+          g.fillStyle = '#dc2626'; g.beginPath(); g.arc(128, 145, 58, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#facc15';
+          g.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a = -Math.PI / 2 + i * 2 * Math.PI / 5;
+            const a2 = a + Math.PI / 5;
+            if (i === 0) g.moveTo(128 + Math.cos(a) * 40, 145 + Math.sin(a) * 40);
+            else g.lineTo(128 + Math.cos(a) * 40, 145 + Math.sin(a) * 40);
+            g.lineTo(128 + Math.cos(a2) * 16, 145 + Math.sin(a2) * 16);
+          }
+          g.closePath(); g.fill();
+          g.fillStyle = '#fef08a'; g.font = 'bold 24px monospace'; g.textAlign = 'center';
+          g.fillText('주체 혁명', 128, 268);
+          g.font = 'bold 15px monospace';
+          g.fillText('СЛУЖБА БЕЗОПАСНОСТИ', 128, 314);
+        }),
+        makeCanvasTex(256, 384, (g, w, h) => {
+          g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h);
+          g.strokeStyle = '#dc2626'; g.lineWidth = 10; g.strokeRect(12, 12, w - 24, h - 24);
+          g.fillStyle = '#dc2626'; g.fillRect(28, 56, w - 56, 86);
+          g.fillStyle = '#ffffff'; g.font = 'bold 26px monospace'; g.textAlign = 'center';
+          g.fillText('ВНИМАНИЕ!', 128, 108);
+          g.fillStyle = '#cbd5e1'; g.font = 'bold 16px monospace';
+          g.fillText('ЗАКРЫТАЯ ЗОНА', 128, 206);
+          g.fillText('ПРОПУСК ОФИЦЕРА', 128, 240);
+          g.fillStyle = '#facc15'; g.fillRect(64, 282, 128, 44);
+          g.fillStyle = '#000000'; g.fillText('КПП-01', 128, 310);
+        })
+      ];
+
+      TEX.hqMap = makeCanvasTex(512, 512, (g, w, h) => {
+        g.fillStyle = '#04120c'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#166534'; g.lineWidth = 1;
+        for (let i = 0; i < w; i += 32) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke();
+          g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke();
+        }
+        g.strokeStyle = '#4ade80'; g.lineWidth = 3;
+        g.strokeRect(64, 64, 384, 384);
+        g.strokeRect(128, 128, 256, 256);
+        g.fillStyle = '#ef4444';
+        g.beginPath(); g.arc(256, 128, 12, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#4ade80'; g.font = 'bold 20px monospace';
+        g.fillText('ПХЕНЬЯН // ШТАБ-КВАРТИРА', 90, 42);
+        g.fillStyle = '#facc15';
+        g.fillText('ЦЕЛЬ: ПЕНТХАУС (5 ЭТАЖ)', 106, 485);
+      });
+    }
+
+    // 3D SPATIAL WEB AUDIO ENGINE
+    let audioCtx = null, noiseBuf = null, masterGain = null;
+    let sirenOsc = null, sirenGain = null, tinnitusOsc = null, tinnitusGain = null;
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.92;
+      masterGain.connect(audioCtx.destination);
+      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function createPanner(pos) {
+      if (!audioCtx || !pos) return masterGain;
+      const p = audioCtx.createPanner();
+      p.panningModel = 'HRTF';
+      p.distanceModel = 'inverse';
+      p.refDistance = 2.2;
+      p.maxDistance = 65;
+      p.rolloffFactor = 1.05;
+      p.setPosition(pos.x, pos.y, pos.z);
+      p.connect(masterGain);
+      return p;
+    }
+
+    function playTone3D(freq, dur, type = 'sine', vol = 0.15, endFreq = null, filterFreq = null, pos = null) {
+      if (!audioCtx) return;
+      const t = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      const dst = createPanner(pos);
+      if (filterFreq) {
+        const f = audioCtx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = filterFreq;
+        osc.connect(f);
+        f.connect(g);
+      } else {
+        osc.connect(g);
+      }
+      g.connect(dst);
+      osc.start(t);
+      osc.stop(t + dur);
+    }
+
+    function playNoise3D(dur, vol = 0.2, freq = 900, q = 1, pos = null) {
+      if (!audioCtx || !noiseBuf) return;
+      const t = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource();
+      const f = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+      src.buffer = noiseBuf;
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = q;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(f);
+      f.connect(g);
+      g.connect(createPanner(pos));
+      src.start(t);
+      src.stop(t + dur);
+    }
+
+    const SFX = {
+      tick: () => playTone3D(1540, 0.022, 'square', 0.045, 1100),
+      radio: () => {
+        playNoise3D(0.24, 0.24, 1850, 3.2);
+        playTone3D(1020, 0.06, 'sine', 0.09);
+        setTimeout(() => playNoise3D(0.16, 0.14, 2400, 4.0), 230);
+      },
+      shotSup: (p) => {
+        playNoise3D(0.09, 0.3, 1500, 1.2, p);
+        playTone3D(210, 0.08, 'triangle', 0.22, 52, null, p);
+      },
+      shotLoud: (p) => {
+        playNoise3D(0.28, 0.6, 720, 0.6, p);
+        playTone3D(145, 0.19, 'sawtooth', 0.34, 38, null, p);
+      },
+      ricochet: (p) => {
+        playTone3D(rand(1900, 2900), 0.16, 'sine', 0.14, 750, null, p);
+        playNoise3D(0.06, 0.12, 3400, 2.0, p);
+      },
+      jam: () => playTone3D(460, 0.05, 'square', 0.16, 240),
+      magOut: (p) => {
+        playTone3D(340, 0.07, 'triangle', 0.16, 170, null, p);
+        playNoise3D(0.06, 0.1, 2400, 2, p);
+      },
+      magIn: (p) => playTone3D(230, 0.08, 'square', 0.18, 480, null, p),
+      rack: (p) => {
+        playNoise3D(0.08, 0.16, 3200, 1.5, p);
+        playTone3D(520, 0.05, 'triangle', 0.12, 680, null, p);
+      },
+      dynamo: (chg) => playTone3D(150 + chg * 440, 0.09, 'sawtooth', 0.11, 220 + chg * 460, 1200),
+      step: (loud, p) => playNoise3D(loud ? 0.09 : 0.05, loud ? 0.17 : 0.05, loud ? 460 : 270, 1.5, p),
+      salute: (p) => playTone3D(180, 0.06, 'triangle', 0.15, 90, null, p),
+      glass: (p) => {
+        playNoise3D(0.6, 0.55, 4000, 0.45, p);
+        playTone3D(2800, 0.22, 'sine', 0.16, 920, null, p);
+        playTone3D(3550, 0.16, 'triangle', 0.14, 1600, null, p);
+      },
+      heli: (p) => playNoise3D(0.16, 0.28, 92, 2.4, p),
+      heart: () => {
+        playTone3D(62, 0.1, 'sine', 0.3, 38);
+        setTimeout(() => playTone3D(54, 0.12, 'sine', 0.22, 34), 140);
+      },
+      breath: () => playNoise3D(0.45, 0.08, 520, 1.8),
+      emp: () => {
+        playNoise3D(0.9, 0.65, 280, 0.55);
+        playTone3D(640, 0.95, 'sawtooth', 0.36, 42);
+      },
+      spark: (p) => {
+        playNoise3D(0.07, 0.15, 4200, 2.5, p);
+        playTone3D(1800, 0.04, 'sawtooth', 0.09, 900, null, p);
+      }
+    };
+
+    function setAlarmSiren(on) {
+      if (!audioCtx) return;
+      if (on && !sirenOsc) {
+        sirenOsc = audioCtx.createOscillator();
+        sirenGain = audioCtx.createGain();
+        sirenOsc.type = 'sawtooth';
+        sirenGain.gain.value = 0.045;
+        sirenOsc.connect(sirenGain);
+        sirenGain.connect(masterGain);
+        sirenOsc.start();
+      }
+      if (sirenGain) sirenGain.gain.value = on ? 0.045 : 0;
+    }
+
+    function setTinnitus(vol) {
+      if (!audioCtx) return;
+      if (vol > 0 && !tinnitusOsc) {
+        tinnitusOsc = audioCtx.createOscillator();
+        tinnitusGain = audioCtx.createGain();
+        tinnitusOsc.type = 'sine';
+        tinnitusOsc.frequency.value = 4150;
+        tinnitusGain.gain.value = 0;
+        tinnitusOsc.connect(tinnitusGain);
+        tinnitusGain.connect(masterGain);
+        tinnitusOsc.start();
+      }
+      if (tinnitusGain) tinnitusGain.gain.value = vol;
+    }
+
+    function speakGeneral(text, pitch = 0.62) {
+      SFX.radio();
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'ru-RU';
+          u.pitch = pitch;
+          u.rate = 0.88;
+          u.volume = 0.94;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+    }
+
+    // THREE.JS CORE SCENE
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02050c);
+    scene.fog = new THREE.FogExp2(0x030712, 0.02);
+
+    const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.04, 240);
+    const rig = new THREE.Group();
+    rig.position.set(0, 0, 20);
+    rig.add(camera);
+    scene.add(rig);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // Security Camera RenderTarget (preserve prevTarget in VR!)
+    const secRT = new THREE.WebGLRenderTarget(256, 256);
+    const secCam = new THREE.PerspectiveCamera(65, 1, 0.1, 95);
+    secCam.position.set(0, 4.3, 6);
+    secCam.lookAt(0, 1.4, -10);
+
+    const hemi = new THREE.HemisphereLight(0x475569, 0x090d16, 0.65);
+    scene.add(hemi);
+    const moonLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+    moonLight.position.set(22, 48, 16);
+    scene.add(moonLight);
+
+    generateAllTextures();
+
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+    const sphGeo = new THREE.SphereGeometry(1, 14, 12);
+
+    const MAT = {
+      concrete: new THREE.MeshStandardMaterial({ map: TEX.concrete, roughness: 0.88, metalness: 0.08 }),
+      marble: new THREE.MeshStandardMaterial({ map: TEX.marble, roughness: 0.22, metalness: 0.16 }),
+      mahogany: new THREE.MeshStandardMaterial({ map: TEX.mahogany, roughness: 0.5, metalness: 0.06 }),
+      metal: new THREE.MeshStandardMaterial({ map: TEX.metal, roughness: 0.42, metalness: 0.78 }),
+      carpet: new THREE.MeshStandardMaterial({ map: TEX.carpet, roughness: 0.92, metalness: 0.02 }),
+      uniform: new THREE.MeshStandardMaterial({ map: TEX.uniform, roughness: 0.78, metalness: 0.05 }),
+      bookshelf: new THREE.MeshStandardMaterial({ map: TEX.bookshelf, roughness: 0.75, metalness: 0.05 }),
+      gold: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.26, metalness: 0.88 }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.65 }),
+      leather: new THREE.MeshStandardMaterial({ color: 0x261410, roughness: 0.6, metalness: 0.1 }),
+      rust: new THREE.MeshStandardMaterial({ color: 0x452c1e, roughness: 0.78, metalness: 0.35 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.25, roughness: 0.08, metalness: 0.1 }),
+      emGreen: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+      emRed: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+      emYellow: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      emCyan: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+      emTracer: new THREE.MeshBasicMaterial({ color: 0xff3b30 })
+    };
+
+    const colliders = [];
+    function addBox(x, y, z, w, h, d, mat, col = true, climb = false, parent = scene) {
+      const m = new THREE.Mesh(boxGeo, mat);
+      m.position.set(x, y, z);
+      m.scale.set(w, h, d);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      if (col) {
+        colliders.push({
+          minX: x - w / 2, maxX: x + w / 2,
+          minY: y - h / 2, maxY: y + h / 2,
+          minZ: z - d / 2, maxZ: z + d / 2,
+          climbable: climb, mesh: m
+        });
+      }
+      return m;
+    }
+
+    function addCyl(x, y, z, r, h, mat, col = true, climb = false, parent = scene) {
+      const m = new THREE.Mesh(cylGeo, mat);
+      m.position.set(x, y, z);
+      m.scale.set(r, h, r);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      if (col) {
+        colliders.push({
+          minX: x - r, maxX: x + r,
+          minY: y - h / 2, maxY: y + h / 2,
+          minZ: z - r, maxZ: z + r,
+          climbable: climb, mesh: m
+        });
+      }
+      return m;
+    }
+
+    function addPoster(x, y, z, ry, idx) {
+      const mat = new THREE.MeshStandardMaterial({ map: TEX.posters[idx % TEX.posters.length], roughness: 0.6 });
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.5), mat);
+      p.position.set(x, y, z);
+      p.rotation.y = ry;
+      scene.add(p);
+    }
+
+    function addSofa(x, y, z, ry) {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      g.rotation.y = ry;
+      addBox(0, 0.28, 0, 2.6, 0.42, 0.95, MAT.leather, false, false, g);
+      addBox(0, 0.68, -0.36, 2.6, 0.65, 0.24, MAT.leather, false, false, g);
+      addBox(-1.2, 0.48, 0, 0.22, 0.52, 0.95, MAT.leather, false, false, g);
+      addBox(1.2, 0.48, 0, 0.22, 0.52, 0.95, MAT.leather, false, false, g);
+      scene.add(g);
+    }
+
+    function addDeskLamp(x, y, z) {
+      addCyl(x, y + 0.03, z, 0.12, 0.05, MAT.gold, false);
+      addCyl(x, y + 0.22, z, 0.02, 0.38, MAT.gold, false);
+      addBox(x, y + 0.42, z, 0.26, 0.14, 0.18, MAT.emYellow, false);
+    }
+
+    const buildingLights = [];
+    function addFloorLight(x, y, z, col = 0xe2e8f0, int = 1.15, dist = 24) {
+      const pl = new THREE.PointLight(col, int, dist);
+      pl.position.set(x, y, z);
+      scene.add(pl);
+      buildingLights.push({ light: pl, base: int });
+      const bulb = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: col }));
+      bulb.position.set(x, y + 0.32, z);
+      bulb.scale.set(1.3, 0.08, 0.32);
+      scene.add(bulb);
+    }
+
+    // OUTER SKYSCRAPER SHELL (40m x 32m x 98m)
+    addBox(0, -0.25, -20, 40, 0.5, 98, MAT.marble, true);
+    addBox(-20, 15, -20, 0.8, 32, 98, MAT.concrete, true);
+    addBox(20, 15, -20, 0.8, 32, 98, MAT.concrete, true);
+    addBox(0, 15, 29, 40, 32, 0.8, MAT.concrete, true);
+    addBox(0, 30.8, -20, 40, 0.8, 98, MAT.dark, true);
+
+    // FLOOR 0 (Y=0): GRAND MARBLE LOBBY & CHECKPOINT (Disguise Zone)
+    addBox(0, 0.02, 5, 4.4, 0.04, 42, MAT.carpet, false);
+    for (let z = 18; z >= -14; z -= 8) {
+      addCyl(-7.5, 2.5, z, 0.68, 5.0, MAT.marble, true);
+      addBox(-7.5, 0.25, z, 1.7, 0.5, 1.7, MAT.marble, false);
+      addBox(-7.5, 4.75, z, 1.7, 0.5, 1.7, MAT.marble, false);
+      addCyl(7.5, 2.5, z, 0.68, 5.0, MAT.marble, true);
+      addBox(7.5, 0.25, z, 1.7, 0.5, 1.7, MAT.marble, false);
+      addBox(7.5, 4.75, z, 1.7, 0.5, 1.7, MAT.marble, false);
+      addFloorLight(0, 4.5, z, 0xfef3c7, 1.15, 22);
+    }
+    // Sofas, Reception Desk, Metal Detector Arch & CCTV Monitor
+    addSofa(-13, 0, 14, Math.PI / 2);
+    addSofa(-13, 0, 6, Math.PI / 2);
+    addSofa(13, 0, 14, -Math.PI / 2);
+    addSofa(13, 0, 6, -Math.PI / 2);
+    addBox(0, 0.6, 5, 6.2, 1.2, 1.8, MAT.mahogany, true);
+    addDeskLamp(-2.1, 1.2, 5);
+    addDeskLamp(2.1, 1.2, 5);
+    // Metal detector arch at Z=-7
+    addBox(-1.6, 1.35, -7, 0.28, 2.7, 0.65, MAT.metal, true);
+    addBox(1.6, 1.35, -7, 0.28, 2.7, 0.65, MAT.metal, true);
+    addBox(0, 2.75, -7, 3.5, 0.32, 0.65, MAT.metal, true);
+    addBox(-11, 2.5, -8, 17, 5, 0.6, MAT.concrete, true);
+    addBox(11, 2.5, -8, 17, 5, 0.6, MAT.concrete, true);
+    // Live CCTV Monitor showing secRT
+    const secMonitor = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.9), new THREE.MeshBasicMaterial({ map: secRT.texture }));
+    secMonitor.position.set(-4.8, 2.7, -7.65);
+    scene.add(secMonitor);
+    addPoster(-19.5, 2.7, 10, Math.PI / 2, 0);
+    addPoster(19.5, 2.7, 10, -Math.PI / 2, 1);
+    addPoster(-19.5, 2.7, -2, Math.PI / 2, 1);
+    addPoster(19.5, 2.7, -2, -Math.PI / 2, 0);
+
+    // Grand Staircase Floor 0 -> Floor 1 (X=12, Z=-18..-32)
+    for (let s = 0; s < 14; s++) {
+      addBox(12, 0.2 + s * 0.36, -18 - s * 0.9, 4.4, 0.4, 1.1, MAT.concrete, true);
+    }
+    // Elevator Shaft (X=-14, Z=-24)
+    addBox(-14, 15, -20.5, 5.2, 30, 0.45, MAT.metal, true);
+    addBox(-11.4, 15, -24, 0.45, 30, 7.2, MAT.metal, true);
+    addBox(-16.6, 15, -24, 0.45, 30, 7.2, MAT.metal, true);
+
+    // FLOOR 1 (Y=5): BARRACKS, SERVER ROOMS & BRIEFING HALL
+    addBox(-4, 5, -16, 28, 0.5, 64, MAT.concrete, true);
+    addBox(12, 5, 4, 16, 0.5, 40, MAT.concrete, true);
+    // Server Racks + Blinking LEDs
+    const ledInst = new THREE.InstancedMesh(boxGeo, MAT.emCyan, 64);
+    const dummy = new THREE.Object3D();
+    let ledIdx = 0;
+    for (let r = 0; r < 8; r++) {
+      const rx = -15 + r * 3.8, rz = -15;
+      addBox(rx, 6.4, rz, 1.2, 2.8, 1.6, MAT.metal, true);
+      for (let k = 0; k < 8; k++) {
+        dummy.position.set(rx + rand(-0.4, 0.4), 5.6 + k * 0.25, rz + 0.82);
+        dummy.scale.set(0.08, 0.05, 0.02);
+        dummy.updateMatrix();
+        ledInst.setMatrixAt(ledIdx++, dummy.matrix);
+      }
+    }
+    scene.add(ledInst);
+    // Briefing Table with Pyongyang HQ Map + Lamps + Chairs
+    addBox(4, 5.8, 2, 5.0, 0.9, 3.0, MAT.mahogany, true);
+    addDeskLamp(2.0, 6.25, 1.0);
+    addDeskLamp(6.0, 6.25, 3.0);
+    const mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 2.3), new THREE.MeshBasicMaterial({ map: TEX.hqMap }));
+    mapMesh.position.set(4, 6.27, 2);
+    mapMesh.rotation.x = -Math.PI / 2;
+    scene.add(mapMesh);
+    for (let z = 12; z >= -36; z -= 12) addFloorLight(0, 9.4, z, 0x93c5fd, 1.0, 22);
+
+    // FLOOR 2 (Y=10): POPPY PLAYTIME VERTICAL PARKOUR SHAFT & PIPES
+    addBox(0, 10, 8, 38, 0.5, 24, MAT.metal, true);
+    addBox(0, 10, -46, 38, 0.5, 24, MAT.metal, true);
+    const parkourPlatforms = [
+      [0, 10.3, -8, 4.6, 0.4, 4.2],
+      [-5.2, 11.2, -14, 3.4, 0.4, 5.2],
+      [4.8, 12.1, -20, 3.4, 0.4, 5.2],
+      [0, 13.0, -27, 4.4, 0.4, 5.0],
+      [-4.2, 14.0, -33, 3.6, 0.4, 4.6]
+    ];
+    parkourPlatforms.forEach(([x, y, z, w, h, d]) => addBox(x, y, z, w, h, d, MAT.rust, true, true));
+    for (let i = 0; i < 6; i++) addCyl(-8 + i * 3.2, 12.5, -15 - i * 3.8, 0.3, 6.8, MAT.rust, true, true);
+    // Spinning/broken ventilation fan in shaft
+    const ventFan = addBox(-9, 13.0, -24, 0.2, 4.2, 0.45, MAT.metal, false);
+    // Jammer Core (triggers Stage 2 EMP Blackout!)
+    addBox(0, 11.0, -40, 2.4, 1.8, 2.4, MAT.dark, true);
+    const jammerCore = new THREE.Mesh(sphGeo, MAT.emRed);
+    jammerCore.position.set(0, 12.3, -40);
+    jammerCore.scale.setScalar(0.38);
+    scene.add(jammerCore);
+    // Stairs Floor 2 -> Floor 3 (X=-12, Z=-42..-54)
+    for (let s = 0; s < 14; s++) addBox(-12, 10.2 + s * 0.36, -42 - s * 0.9, 4.4, 0.4, 1.1, MAT.metal, true);
+
+    // FLOOR 3 (Y=15): ELITE GUARD DECK & EXECUTIVE HALLWAY
+    addBox(2, 15, -16, 32, 0.5, 76, MAT.mahogany, true);
+    addBox(0, 15.03, -16, 4.2, 0.04, 72, MAT.carpet, false);
+    [[-4, 15.8, -44], [4, 15.8, -36], [-5, 15.8, -26], [5, 15.8, -16], [0, 15.8, -6]].forEach(([x, y, z]) => addBox(x, y, z, 2.8, 1.3, 1.2, MAT.metal, true));
+    addBox(6, 15.7, -46, 1.9, 0.9, 1.3, MAT.gold, true);
+    const pickupRifle = addBox(6, 16.25, -46, 0.12, 0.16, 0.95, MAT.dark, false);
+    for (let z = 12; z >= -48; z -= 12) addFloorLight(0, 19.4, z, 0xfde68a, 1.05, 22);
+    // Stairs Floor 3 -> Floor 4 Penthouse (X=12, Z=8..20)
+    for (let s = 0; s < 14; s++) addBox(12, 15.2 + s * 0.36, 8 + s * 0.9, 4.4, 0.4, 1.1, MAT.marble, true);
+
+    // FLOOR 4 (Y=20): SISTER'S LUXURY PANORAMIC PENTHOUSE OFFICE
+    addBox(0, 20, -22, 36, 0.5, 84, MAT.marble, true);
+    addBox(0, 20.03, -22, 6.4, 0.04, 74, MAT.carpet, false);
+    // Mahogany Executive Desk, Leather Chair, Bookshelves & Framed Paintings
+    addBox(0, 20.75, -52, 6.0, 1.15, 2.4, MAT.mahogany, true);
+    addDeskLamp(-2.2, 21.35, -52);
+    addDeskLamp(2.2, 21.35, -52);
+    addBox(0, 20.9, -54.5, 1.2, 1.6, 1.1, MAT.leather, true);
+    addBox(-17.2, 22.5, -46, 0.9, 4.6, 8.0, MAT.bookshelf, true);
+    addBox(17.2, 22.5, -46, 0.9, 4.6, 8.0, MAT.bookshelf, true);
+    const paintMat = new THREE.MeshStandardMaterial({ map: TEX.painting, roughness: 0.45 });
+    const paintL = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.0), paintMat);
+    paintL.position.set(-17.4, 23.2, -32); paintL.rotation.y = Math.PI / 2; scene.add(paintL);
+    const paintR = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.0), paintMat);
+    paintR.position.set(17.4, 23.2, -32); paintR.rotation.y = -Math.PI / 2; scene.add(paintR);
+    addFloorLight(0, 27.5, -52, 0xfef08a, 1.6, 38);
+
+    // Floor-to-ceiling Panoramic Windows at Z=-66
+    const glassPanels = [];
+    for (let gx = -15; gx <= 15; gx += 5) {
+      addBox(gx, 25.0, -66, 4.9, 9.5, 0.22, MAT.glass, true);
+      const col = colliders[colliders.length - 1];
+      col.glass = true;
+      col.broken = false;
+      glassPanels.push(col);
+    }
+
+    // NIGHT PYONGYANG SKYLINE OUTSIDE (Instanced Skyscrapers + Lit Windows)
+    const cityInst = new THREE.InstancedMesh(boxGeo, MAT.dark, 54);
+    for (let i = 0; i < 54; i++) {
+      const cx = rand(-120, 120), cz = rand(-190, -82), ch = rand(24, 85);
+      dummy.position.set(cx, ch / 2 - 12, cz);
+      dummy.scale.set(rand(8, 16), ch, rand(8, 16));
+      dummy.updateMatrix();
+      cityInst.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(cityInst);
+
+    // DETAILED 3D DPRK OFFICER BODY, 5-FINGERED GLOVES, BELT & SMART-WATCH
+    const playerBody = new THREE.Group();
+    scene.add(playerBody);
+    addBox(0, 1.18, 0, 0.42, 0.58, 0.24, MAT.uniform, false, false, playerBody);
+    addBox(-0.17, 1.49, 0, 0.13, 0.032, 0.075, MAT.gold, false, false, playerBody);
+    addBox(0.17, 1.49, 0, 0.13, 0.032, 0.075, MAT.gold, false, false, playerBody);
+    addBox(0, 1.28, 0.125, 0.16, 0.05, 0.015, MAT.emRed, false, false, playerBody);
+    addBox(0, 0.88, 0, 0.46, 0.11, 0.28, MAT.dark, false, false, playerBody);
+    for (let i = -2; i <= 2; i++) {
+      if (i !== 0) addBox(i * 0.1, 0.88, 0.15, 0.062, 0.125, 0.055, MAT.rust, false, false, playerBody);
+    }
+    addBox(0.24, 0.84, 0.04, 0.078, 0.16, 0.1, MAT.dark, false, false, playerBody);
+
+    function createGlovedHand(isLeft) {
+      const g = new THREE.Group();
+      addBox(0, 0, 0, 0.076, 0.032, 0.092, MAT.dark, false, false, g);
+      const fingers = [];
+      for (let f = 0; f < 5; f++) {
+        const fg = new THREE.Group();
+        fg.position.set(f === 0 ? (isLeft ? 0.046 : -0.046) : (-0.03 + (f - 1) * 0.02), 0, f === 0 ? 0.01 : -0.048);
+        const s1 = new THREE.Group();
+        addBox(0, 0, -0.018, 0.013, 0.013, 0.035, MAT.rust, false, false, s1);
+        const s2 = new THREE.Group();
+        s2.position.set(0, 0, -0.035);
+        addBox(0, 0, -0.014, 0.011, 0.011, 0.027, MAT.dark, false, false, s2);
+        s1.add(s2);
+        fg.add(s1);
+        g.add(fg);
+        fingers.push({ root: fg, seg2: s2 });
+      }
+      return { group: g, fingers };
+    }
+
+    const leftHand = createGlovedHand(true);
+    const rightHand = createGlovedHand(false);
+    scene.add(leftHand.group);
+    scene.add(rightHand.group);
+    const lArm = addBox(0, 0, 0, 0.072, 0.072, 0.34, MAT.uniform, false);
+    const rArm = addBox(0, 0, 0, 0.072, 0.072, 0.34, MAT.uniform, false);
+
+    // 512x512 OLED SMART-WATCH ON LEFT WRIST
+    const watchCanvas = document.createElement('canvas');
+    watchCanvas.width = 512;
+    watchCanvas.height = 512;
+    const wCtx = watchCanvas.getContext('2d');
+    const watchTex = new THREE.CanvasTexture(watchCanvas);
+    const watchMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07, 0.018, 0.08),
+      new THREE.MeshBasicMaterial({ map: watchTex })
+    );
+    watchMesh.position.set(0, 0.025, 0.056);
+    leftHand.group.add(watchMesh);
+
+    // WEAPONS: SUPPRESSED ASSAULT RIFLE + DYNAMO PISTOL
+    const rifleGroup = new THREE.Group();
+    addBox(0, 0, -0.1, 0.048, 0.088, 0.56, MAT.dark, false, false, rifleGroup);
+    addBox(0, 0.018, -0.5, 0.025, 0.025, 0.38, MAT.metal, false, false, rifleGroup);
+    const rifleMag = addBox(0, -0.098, -0.08, 0.032, 0.15, 0.056, MAT.rust, false, false, rifleGroup);
+    addBox(0, 0.068, -0.06, 0.038, 0.038, 0.078, MAT.metal, false, false, rifleGroup);
+    const reticle = new THREE.Mesh(sphGeo, MAT.emRed);
+    reticle.position.set(0, 0.068, -0.06);
+    reticle.scale.setScalar(0.0036);
+    rifleGroup.add(reticle);
+    scene.add(rifleGroup);
+
+    const pistolGroup = new THREE.Group();
+    addBox(0, 0.012, -0.06, 0.031, 0.042, 0.23, MAT.dark, false, false, pistolGroup);
+    addBox(0, -0.05, 0.02, 0.028, 0.1, 0.042, MAT.rust, false, false, pistolGroup);
+    const pistolMag = addBox(0, -0.06, 0.02, 0.022, 0.09, 0.032, MAT.metal, false, false, pistolGroup);
+    const dynamoCrank = new THREE.Group();
+    dynamoCrank.position.set(-0.026, -0.02, -0.08);
+    addBox(0, -0.032, 0, 0.012, 0.068, 0.016, MAT.emYellow, false, false, dynamoCrank);
+    pistolGroup.add(dynamoCrank);
+    const flashLight = new THREE.SpotLight(0xe0f2fe, 0, 36, Math.PI / 5, 0.42, 1.15);
+    flashLight.position.set(0, 0, -0.17);
+    const flashTgt = new THREE.Object3D();
+    flashTgt.position.set(0, 0, -14);
+    pistolGroup.add(flashLight);
+    pistolGroup.add(flashTgt);
+    flashLight.target = flashTgt;
+    scene.add(pistolGroup);
+
+    // SPATIAL VR-HUD (3D PLANES ON HMD CAMERA)
+    const vrHudGroup = new THREE.Group();
+    scene.add(vrHudGroup);
+
+    const saftCanvas = document.createElement('canvas');
+    saftCanvas.width = 512;
+    saftCanvas.height = 160;
+    const sCtx = saftCanvas.getContext('2d');
+    const saftTex = new THREE.CanvasTexture(saftCanvas);
+    const saftPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.28, 0.088),
+      new THREE.MeshBasicMaterial({ map: saftTex, transparent: true, depthTest: false })
+    );
+    saftPlane.position.set(0.32, 0.22, -0.82);
+    saftPlane.renderOrder = 999;
+    vrHudGroup.add(saftPlane);
+
+    const saftImg = new Image();
+    saftImg.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg viewBox="0 0 18 14" width="64" height="50" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><path fill="#1e40af" d="M8 0h2v2H8zM2 2h14v3H2zM1 5h16v3H1zM0 6h1v2H0zm17 0h1v2h-1zM2 8h14v2H2zM3 10h2v4H3zm3 0h2v4H6zm4 0h2v4h-2zm3 0h2v4h-2zM2 13h1v1H2zm13 0h1v1h-1z"/><path fill="#050814" d="M5 5h2v3H5zm6 0h2v3h-2z"/></svg>'
+    );
+
+    function drawSaftHud(t) {
+      sCtx.clearRect(0, 0, 512, 160);
+      sCtx.fillStyle = 'rgba(5,8,20,0.84)';
+      sCtx.fillRect(0, 0, 512, 160);
+      sCtx.strokeStyle = 'rgba(239,68,68,0.8)';
+      sCtx.lineWidth = 6;
+      sCtx.strokeRect(3, 3, 506, 154);
+      if (saftImg.complete) sCtx.drawImage(saftImg, 16, 24, 112, 88);
+      if (Math.sin(t * 5) > 0) {
+        sCtx.fillStyle = '#ef4444';
+        sCtx.beginPath();
+        sCtx.arc(165, 80, 14, 0, Math.PI * 2);
+        sCtx.fill();
+      }
+      sCtx.fillStyle = '#f8fafc';
+      sCtx.font = 'bold 34px Courier New';
+      sCtx.fillText('SAFT LIVE // REC', 195, 90);
+      saftTex.needsUpdate = true;
+    }
+
+    const subCanvas = document.createElement('canvas');
+    subCanvas.width = 1024;
+    subCanvas.height = 192;
+    const subCtx = subCanvas.getContext('2d');
+    const subTex = new THREE.CanvasTexture(subCanvas);
+    const subPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.7, 0.132),
+      new THREE.MeshBasicMaterial({ map: subTex, transparent: true, depthTest: false })
+    );
+    subPlane.position.set(0, -0.25, -0.85);
+    subPlane.renderOrder = 999;
+    vrHudGroup.add(subPlane);
+
+    // VIGNETTE & FADE SPHERE AROUND HMD CAMERA (Crimson heartbeat + Blackout)
+    const fadeSphere = new THREE.Mesh(
+      sphGeo,
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false })
+    );
+    fadeSphere.scale.setScalar(0.35);
+    fadeSphere.renderOrder = 1000;
+    camera.add(fadeSphere);
+
+    const crimsonSphere = new THREE.Mesh(
+      sphGeo,
+      new THREE.MeshBasicMaterial({ color: 0x991b1b, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false })
+    );
+    crimsonSphere.scale.setScalar(0.32);
+    crimsonSphere.renderOrder = 998;
+    camera.add(crimsonSphere);
+
+    // PARTICLES: TRACERS, SPARKS, GLASS SHARDS & DUST
+    const tracers = [];
+    const sparks = [];
+    const glassShards = [];
+    const dustMotes = [];
+
+    function spawnTracer(from, to, isHeli = false) {
+      const dir = to.clone().sub(from);
+      const len = Math.min(dir.length(), 4.5);
+      const m = new THREE.Mesh(boxGeo, isHeli ? MAT.emTracer : MAT.emYellow);
+      m.scale.set(0.025, 0.025, len);
+      m.position.copy(from);
+      m.lookAt(to);
+      scene.add(m);
+      tracers.push({ mesh: m, vel: dir.normalize().multiplyScalar(isHeli ? 88 : 110), life: 0.45 });
+    }
+
+    function spawnSparks(pos, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(boxGeo, MAT.emYellow);
+        m.scale.setScalar(0.035);
+        m.position.copy(pos);
+        scene.add(m);
+        sparks.push({
+          mesh: m,
+          vel: new THREE.Vector3(rand(-4, 4), rand(1, 5), rand(-4, 4)),
+          life: rand(0.25, 0.55)
+        });
+      }
+    }
+
+    function shatterWindow(panel) {
+      if (panel.broken) return;
+      panel.broken = true;
+      panel.mesh.visible = false;
+      const p = panel.mesh.position;
+      SFX.glass(p);
+      for (let i = 0; i < 28; i++) {
+        const s = new THREE.Mesh(boxGeo, MAT.glass);
+        s.scale.set(rand(0.18, 0.55), rand(0.18, 0.55), 0.04);
+        s.position.set(p.x + rand(-2.1, 2.1), p.y + rand(-3.8, 3.8), p.z);
+        scene.add(s);
+        glassShards.push({
+          mesh: s,
+          vel: new THREE.Vector3(rand(-2.5, 2.5), rand(-1, 2.5), rand(-5, 2)),
+          rot: new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6)),
+          life: 3.5
+        });
+      }
+    }
+
+    // ENEMIES, BOSS & 3 ATTACK HELICOPTERS
+    const enemies = [];
+    function spawnGuard(x, y, z, role = 'GUARD') {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const isBoss = role === 'BOSS', isElite = role === 'ELITE';
+      const mat = isBoss ? new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.42 }) : (isElite ? MAT.dark : MAT.uniform);
+      addBox(0, 1.08, 0, 0.44, 0.72, 0.26, mat, false, false, g);
+      addBox(0, 1.58, 0, 0.23, 0.25, 0.23, MAT.dark, false, false, g);
+      addBox(0, 1.6, 0.12, 0.18, 0.06, 0.03, isBoss ? MAT.emRed : (isElite ? MAT.emCyan : MAT.emYellow), false, false, g);
+      addBox(-0.12, 0.4, 0, 0.16, 0.75, 0.18, MAT.dark, false, false, g);
+      addBox(0.12, 0.4, 0, 0.16, 0.75, 0.18, MAT.dark, false, false, g);
+      const rArm = new THREE.Group();
+      rArm.position.set(0.28, 1.35, 0);
+      addBox(0, -0.15, 0.16, 0.08, 0.08, 0.44, MAT.dark, false, false, rArm);
+      g.add(rArm);
+      scene.add(g);
+      enemies.push({
+        group: g, rArm, hp: isBoss ? 320 : (isElite ? 150 : 85),
+        role, state: 'PATROL', saluted: false, shootCd: 0, originX: x, dir: 1, dead: false
+      });
+    }
+
+    [[-4, 0, 10], [4, 0, 10], [-3, 0, -6], [3, 0, -6]].forEach(([x, y, z]) => spawnGuard(x, y, z, 'LOBBY'));
+    [[-6, 5, -8], [6, 5, -18], [0, 5, -28], [-5, 5, -36]].forEach(([x, y, z]) => spawnGuard(x, y, z, 'GUARD'));
+    [[-5, 15, -34], [5, 15, -22], [0, 15, -10], [4, 15, 2]].forEach(([x, y, z]) => spawnGuard(x, y, z, 'ELITE'));
+    spawnGuard(0, 20, -54, 'BOSS');
+
+    // 3 ATTACK HELICOPTERS OUTSIDE PANORAMIC WINDOWS
+    const helis = [];
+    const heliOffsets = [[-11, 25.0, -82], [0, 26.8, -86], [11, 24.5, -82]];
+    for (let i = 0; i < 3; i++) {
+      const [hx, hy, hz] = heliOffsets[i];
+      const h = new THREE.Group();
+      h.position.set(hx, hy, hz);
+      h.visible = false;
+      addBox(0, 0, 0, 2.2, 1.5, 5.2, MAT.dark, false, false, h);
+      addBox(0, 0.2, 3.6, 0.55, 0.55, 3.2, MAT.dark, false, false, h);
+      addBox(-1.3, -0.2, 0.2, 0.7, 0.4, 1.4, MAT.metal, false, false, h);
+      addBox(1.3, -0.2, 0.2, 0.7, 0.4, 1.4, MAT.metal, false, false, h);
+      const rotor = addBox(0, 0.96, 0, 8.6, 0.06, 0.32, MAT.metal, false, false, h);
+      const spot = new THREE.SpotLight(0xfef9c3, 12, 85, Math.PI / 6.5, 0.25);
+      spot.position.set(0, -0.6, -1.6);
+      const tgt = new THREE.Object3D();
+      tgt.position.set(0, -4, 28);
+      h.add(spot);
+      h.add(tgt);
+      spot.target = tgt;
+      scene.add(h);
+      helis.push({ group: h, rotor, spot, tgt, shootCd: rand(0.05, 0.2), baseX: hx, baseY: hy });
+    }
+
+    // UNIFIED KOREA MEMORIAL HALL (EPILOGUE)
+    const memorial = new THREE.Group();
+    memorial.visible = false;
+    memorial.position.set(0, 20, -52);
+    const flagTex = makeCanvasTex(512, 320, (g, w, h) => {
+      g.fillStyle = '#f8fafc'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#2563eb';
+      g.beginPath(); g.ellipse(256, 160, 38, 92, 0.18, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(230, 118, 18, 0, Math.PI * 2); g.fill();
+    });
+    const flagM = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 3.0), new THREE.MeshBasicMaterial({ map: flagTex }));
+    flagM.position.set(0, 3.8, -3.2);
+    memorial.add(flagM);
+
+    const plqTex = makeCanvasTex(512, 160, (g, w, h) => {
+      g.fillStyle = '#ca8a04'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#fef08a'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = '#1c1917'; g.font = 'bold 34px Courier New'; g.textAlign = 'center';
+      g.fillText('ГЕРОЙ ЕДИНОЙ КОРЕИ!', 256, 92);
+    });
+    const plqM = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.92), new THREE.MeshBasicMaterial({ map: plqTex }));
+    plqM.position.set(0, 1.25, -2.6);
+    memorial.add(plqM);
+
+    const portTex = makeCanvasTex(256, 320, (g, w, h) => {
+      g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#334155';
+      g.beginPath(); g.arc(128, 110, 48, 0, Math.PI * 2); g.fill();
+      g.fillRect(58, 168, 140, 152);
+      g.strokeStyle = '#eab308'; g.lineWidth = 10; g.strokeRect(5, 5, 246, 310);
+    });
+    const portM = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.48), new THREE.MeshBasicMaterial({ map: portTex }));
+    portM.position.set(0, 2.4, -2.8);
+    memorial.add(portM);
+    scene.add(memorial);
+
+    const state = {
+      started: false,
+      stage: 0,
+      hp: 100,
+      bpm: 70,
+      missionTime: 0,
+      disguised: true,
+      weaponHolstered: true,
+      stealth: 'GREEN',
+      noiseLevel: 0,
+      lastNoisePos: new THREE.Vector3(),
+      weapon: 'RIFLE',
+      rifleAmmo: 30,
+      rifleReserve: 90,
+      rifleJammed: false,
+      pistolAmmo: 12,
+      pistolReserve: 48,
+      magOut: false,
+      reloading: false,
+      dynamoCharge: 0,
+      watchBroken: false,
+      finalSequence: false,
+      memorial: false,
+      vel: new THREE.Vector3(),
+      onGround: true,
+      yaw: 0,
+      stepDist: 0,
+      heartTimer: 0,
+      breathTimer: 0,
+      shakeAmt: 0,
+      lastCrankY: 0,
+      lastSnapTurn: 0,
+      fadeVal: 0,
+      vrCtrl: [null, null],
+      vrHand: [null, null],
+      handPinch: [false, false]
+    };
+
+    // MW2 (2009) Spatial Subtitles Queue
+    let subTimer = null, subQueue = [], subTextNow = '', subVisible = false;
+    function drawSubCanvas() {
+      subCtx.clearRect(0, 0, 1024, 192);
+      if (!subVisible || !subTextNow) {
+        subTex.needsUpdate = true;
+        return;
+      }
+      subCtx.fillStyle = 'rgba(2,6,14,0.75)';
+      subCtx.fillRect(18, 18, 988, 156);
+      subCtx.fillStyle = '#22c55e';
+      subCtx.fillRect(18, 18, 8, 156);
+      subCtx.fillStyle = '#4ade80';
+      subCtx.font = 'bold 27px Courier New';
+      const words = subTextNow.split(' ');
+      let line = '', y = 68;
+      for (const w of words) {
+        const test = line + w + ' ';
+        if (subCtx.measureText(test).width > 940) {
+          subCtx.fillText(line, 42, y);
+          line = w + ' ';
+          y += 40;
+        } else {
+          line = test;
+        }
+      }
+      subCtx.fillText(line, 42, y);
+      subTex.needsUpdate = true;
+    }
+
+    function showSub(speaker, text, isGeneral = false) {
+      subQueue.push({ speaker, text, isGeneral });
+      if (!subTimer) nextSub();
+    }
+
+    function nextSub() {
+      if (!subQueue.length) {
+        subTimer = null;
+        return;
+      }
+      const { speaker, text, isGeneral } = subQueue.shift();
+      const full = `[${speaker}]: ${text}`;
+      let idx = 0;
+      subVisible = true;
+      subTextNow = '';
+      if (isGeneral) speakGeneral(text, 0.62);
+      const iv = setInterval(() => {
+        subTextNow = full.slice(0, ++idx);
+        if (idx % 2 === 0) SFX.tick();
+        drawSubCanvas();
+        if (idx >= full.length) {
+          clearInterval(iv);
+          subTimer = setTimeout(() => {
+            subVisible = false;
+            drawSubCanvas();
+            subTimer = setTimeout(nextSub, 340);
+          }, 3100);
+        }
+      }, 25);
+    }
+
+    function pulseHaptic(idx, strength = 0.65, ms = 65) {
+      const s = renderer.xr.getSession();
+      if (!s) return;
+      const src = s.inputSources[idx];
+      if (src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
+        src.gamepad.hapticActuators[0].pulse(strength, ms);
+      }
+    }
+
+    const droppedMags = [];
+    function dropMag(pos) {
+      const m = new THREE.Mesh(boxGeo, MAT.rust);
+      m.scale.set(0.032, 0.135, 0.052);
+      m.position.copy(pos);
+      scene.add(m);
+      droppedMags.push({ mesh: m, vy: 0, life: 9 });
+    }
+
+    function makeNoise(pos, amt) {
+      state.noiseLevel = Math.max(state.noiseLevel, amt);
+      state.lastNoisePos.copy(pos);
+      if (amt > 0.32 && state.stealth === 'GREEN') state.stealth = 'YELLOW';
+    }
+
+    function ejectOrReload(fromBelt = false) {
+      if (state.reloading || state.finalSequence || state.weaponHolstered) return;
+      if (!state.magOut && !fromBelt) {
+        state.magOut = true;
+        const p = new THREE.Vector3();
+        (state.weapon === 'RIFLE' ? rifleGroup : pistolGroup).getWorldPosition(p);
+        SFX.magOut(p);
+        pulseHaptic(1, 0.45, 55);
+        dropMag(p);
+        makeNoise(p, 0.45);
+        showSub('СИСТЕМА', 'Магазин сброшен! Возьмите новый с пояса.');
+      } else if (state.magOut && fromBelt) {
+        state.reloading = true;
+        setTimeout(() => {
+          if (state.weapon === 'RIFLE') {
+            const n = Math.min(30 - state.rifleAmmo, state.rifleReserve);
+            state.rifleAmmo += n;
+            state.rifleReserve -= n;
+          } else {
+            const n = Math.min(12 - state.pistolAmmo, state.pistolReserve);
+            state.pistolAmmo += n;
+            state.pistolReserve -= n;
+          }
+          state.magOut = false;
+          state.reloading = false;
+          const p = new THREE.Vector3();
+          rightHand.group.getWorldPosition(p);
+          SFX.magIn(p);
+          setTimeout(() => SFX.rack(p), 140);
+          pulseHaptic(1, 0.8, 85);
+        }, 320);
+      }
+    }
+
+    function pumpDynamo() {
+      if (state.weapon !== 'PISTOL' || state.weaponHolstered) return;
+      state.dynamoCharge = clamp(state.dynamoCharge + 0.22, 0, 1);
+      dynamoCrank.rotation.x += 1.15;
+      SFX.dynamo(state.dynamoCharge);
+      pulseHaptic(0, 0.45, 45);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    function fireWeapon() {
+      if (state.reloading || state.memorial) return;
+      if (state.weaponHolstered) {
+        state.weaponHolstered = false;
+        state.disguised = false;
+        return;
+      }
+      if (state.finalSequence) {
+        const p = new THREE.Vector3();
+        pistolGroup.getWorldPosition(p);
+        SFX.shotLoud(p);
+        pulseHaptic(1, 1.0, 220);
+        triggerMemorialEnding();
+        return;
+      }
+      const p = new THREE.Vector3();
+      (state.weapon === 'RIFLE' ? rifleGroup : pistolGroup).getWorldPosition(p);
+      if (state.weapon === 'RIFLE') {
+        if (state.rifleJammed) {
+          SFX.jam();
+          showSub('АГЕНТ', 'Автомат заклинил! Достаю пистолет с динамо.');
+          state.weapon = 'PISTOL';
+          return;
+        }
+        if (state.magOut || state.rifleAmmo <= 0) {
+          SFX.jam();
+          return;
+        }
+        state.rifleAmmo--;
+        state.stage <= 1 ? SFX.shotSup(p) : SFX.shotLoud(p);
+        pulseHaptic(1, 0.72, 55);
+        makeNoise(rig.position, state.stage <= 1 ? 0.35 : 0.95);
+        raycastHit(state.stage <= 1 ? 45 : 58, p);
+      } else {
+        if (state.magOut || state.pistolAmmo <= 0) {
+          SFX.jam();
+          return;
+        }
+        state.pistolAmmo--;
+        SFX.shotSup(p);
+        pulseHaptic(1, 0.52, 45);
+        makeNoise(rig.position, 0.35);
+        raycastHit(36, p);
+      }
+    }
+
+    function raycastHit(dmg, muzzlePos) {
+      const orig = new THREE.Vector3(), dir = new THREE.Vector3();
+      rightHand.group.getWorldPosition(orig);
+      rightHand.group.getWorldDirection(dir).negate();
+      raycaster.set(orig, dir);
+      const farPt = orig.clone().addScaledVector(dir, 35);
+      spawnTracer(muzzlePos, farPt, false);
+
+      for (const gp of glassPanels) {
+        if (!gp.broken) {
+          const h = raycaster.intersectObject(gp.mesh);
+          if (h.length && h[0].distance < 38) shatterWindow(gp);
+        }
+      }
+      for (const en of enemies) {
+        if (en.dead) continue;
+        const h = raycaster.intersectObject(en.group, true);
+        if (h.length && h[0].distance < 62) {
+          spawnSparks(h[0].point, 6);
+          en.hp -= dmg;
+          en.state = 'COMBAT';
+          state.stealth = 'RED';
+          state.disguised = false;
+          if (en.hp <= 0) {
+            en.dead = true;
+            en.group.rotation.x = -Math.PI / 2;
+            en.group.position.y += 0.25;
+            if (en.role === 'BOSS' && state.stage === 4 && !state.finalSequence) {
+              en.group.position.set(0, 18.2, -70);
+              shatterWindow(glassPanels[3]);
+              startHelicopterFinale();
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // STORY STAGES
+    function setStage(n) {
+      state.stage = n;
+      if (n === 0) {
+        showSub('КУРАТОР (СЕУЛ)', 'Вы в форме офицера КНДР. Оружие в кобуре. Пройдите КПП в служебное крыло.', true);
+      } else if (n === 1) {
+        state.disguised = false;
+        state.weaponHolstered = false;
+        showSub('КУРАТОР (СЕУЛ)', 'Вы в закрытой зоне. Начинайте скрытный прорыв через шахту паркура.', true);
+      } else if (n === 2) {
+        state.rifleJammed = true;
+        state.weapon = 'PISTOL';
+        state.watchBroken = true;
+        buildingLights.forEach(b => b.light.intensity = 0.03);
+        scene.fog.density = 0.072;
+        SFX.emp();
+        jammerCore.visible = false;
+        showSub('КУРАТОР (СЕУЛ)', 'Взрыв глушилки! Свет вырублен, локатор искрит, автомат заклинил! Качайте динамо!', true);
+      } else if (n === 3) {
+        buildingLights.forEach(b => b.light.intensity = b.base * 0.72);
+        scene.fog.density = 0.025;
+        state.rifleJammed = false;
+        state.weapon = 'RIFLE';
+        state.rifleAmmo = 30;
+        state.rifleReserve = 120;
+        pickupRifle.visible = false;
+        SFX.magIn(rig.position);
+        showSub('АГЕНТ', 'Трофейный автомат у меня. Прорываюсь на этаж пентхауса.');
+      } else if (n === 4) {
+        showSub('СЕСТРА КИМА', 'Ты опоздал, южанин! Корея никогда не станет единой!');
+      }
+    }
+
+    function startHelicopterFinale() {
+      state.finalSequence = true;
+      state.weapon = 'PISTOL';
+      state.pistolAmmo = 1;
+      state.weaponHolstered = false;
+      state.stealth = 'RED';
+      helis.forEach(h => h.group.visible = true);
+      setTinnitus(0.035);
+      showSub('КУРАТОР (СЕУЛ)', 'Прости, сынок... Эвакуации не будет. Не дай им взять тебя живым.', true);
+    }
+
+    function triggerMemorialEnding() {
+      state.fadeVal = 1;
+      setTinnitus(0);
+      setAlarmSiren(false);
+      setTimeout(() => {
+        state.memorial = true;
+        state.finalSequence = false;
+        crimsonSphere.material.opacity = 0;
+        helis.forEach(h => h.group.visible = false);
+        memorial.visible = true;
+        rig.position.set(0, 20, -48.5);
+        state.yaw = 0;
+        state.fadeVal = 0;
+        showSub('ОБЪЕДИНЁННЫЙ ШТАБ', 'Сеул и Пхеньян подписали мир. Его имя высечено в золоте навсегда.', true);
+      }, 1900);
+    }
+
+    // 512x512 OLED SMART-WATCH
+    function drawWatch() {
+      const c = wCtx;
+      c.fillStyle = '#020617';
+      c.fillRect(0, 0, 512, 512);
+      const col = state.stealth === 'GREEN' ? '#22c55e' : (state.stealth === 'YELLOW' ? '#facc15' : '#ef4444');
+      c.strokeStyle = col;
+      c.lineWidth = 28;
+      c.strokeRect(14, 14, 484, 484);
+      c.fillStyle = col;
+      c.font = 'bold 36px Courier New';
+      c.textAlign = 'center';
+      c.fillText(
+        state.stealth === 'GREEN' ? (state.disguised ? 'МАСКИРОВКА: ОК' : 'СТЕЛС: ЧИСТО') :
+        (state.stealth === 'YELLOW' ? 'ШУМ / ПОДОЗРЕНИЕ' : 'ТРЕВОГА!'),
+        256, 78
+      );
+      const mm = String(Math.floor(state.missionTime / 60)).padStart(2, '0');
+      const ss = String(Math.floor(state.missionTime % 60)).padStart(2, '0');
+      c.fillStyle = '#e2e8f0';
+      c.font = 'bold 52px Courier New';
+      c.fillText(`${mm}:${ss}`, 256, 158);
+      c.fillStyle = state.bpm > 150 ? '#ef4444' : '#38bdf8';
+      c.font = 'bold 42px Courier New';
+      c.fillText(`♥ ${Math.round(state.bpm)} BPM`, 256, 222);
+
+      if (state.watchBroken && state.stage === 2) {
+        c.fillStyle = '#facc15';
+        c.font = 'bold 30px Courier New';
+        c.fillText('ЛОКАТОР СГОРЕЛ!', 256, 315);
+        for (let i = 0; i < 24; i++) {
+          c.fillStyle = Math.random() > 0.5 ? '#ffffff' : '#38bdf8';
+          c.fillRect(rand(50, 450), rand(250, 445), rand(10, 48), 4);
+        }
+      } else {
+        c.strokeStyle = '#38bdf8';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(256, 355, 82, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = '#4ade80';
+        c.beginPath();
+        c.arc(256, 300, 12, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#94a3b8';
+        c.font = '24px Courier New';
+        c.fillText(
+          state.weaponHolstered ? 'ОРУЖИЕ В КОБУРЕ' :
+          `${state.weapon === 'RIFLE' ? state.rifleAmmo : state.pistolAmmo} ПАТР.`,
+          256, 472
+        );
+      }
+      watchTex.needsUpdate = true;
+    }
+
+    // PURE WEBXR ENTRY (META QUEST 3S ONLY)
+    const btnVR = document.getElementById('btn-enter-vr');
+    const statusEl = document.getElementById('vr-status');
+
+    btnVR.addEventListener('click', async () => {
+      initAudio();
+      if (!navigator.xr) {
+        statusEl.textContent = 'WebXR недоступен. Откройте страницу в браузере Meta Quest 3S.';
+        return;
+      }
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        if (!supported) {
+          statusEl.textContent = 'Гарнитура Meta Quest 3S не обнаружена.';
+          return;
+        }
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        renderer.xr.setSession(session);
+        for (let i = 0; i < 2; i++) {
+          const ctrl = renderer.xr.getController(i);
+          ctrl.addEventListener('selectstart', () => {
+            if (i === 1) fireWeapon();
+            else pumpDynamo();
+          });
+          ctrl.addEventListener('squeeze', () => {
+            if (i === 0) {
+              const lp = new THREE.Vector3();
+              ctrl.getWorldPosition(lp);
+              const beltPos = new THREE.Vector3(rig.position.x, rig.position.y + 0.88, rig.position.z);
+              if (lp.distanceTo(beltPos) < 0.44) ejectOrReload(true);
+              else if (state.weapon === 'PISTOL') pumpDynamo();
+            } else if (state.stage === 0) {
+              state.weaponHolstered = !state.weaponHolstered;
+              if (!state.weaponHolstered) state.disguised = false;
+            }
+          });
+          rig.add(ctrl);
+          state.vrCtrl[i] = ctrl;
+          const hand = renderer.xr.getHand(i);
+          rig.add(hand);
+          state.vrHand[i] = hand;
+        }
+        document.getElementById('vr-entry').style.display = 'none';
+        state.started = true;
+        setStage(0);
+      } catch (err) {
+        statusEl.textContent = 'Ошибка WebXR: ' + err.message;
+      }
+    });
+
+    // WEBXR INPUT & BONELAB PHYSICS
+    function updateXRInputAndPhysics(dt, t) {
+      if (state.memorial) return;
+      const sess = renderer.xr.getSession();
+      let mx = 0, mz = 0, jump = false;
+
+      if (sess) {
+        for (let idx = 0; idx < sess.inputSources.length; idx++) {
+          const src = sess.inputSources[idx];
+          const isL = src.handedness === 'left', isR = src.handedness === 'right';
+          if (src.gamepad) {
+            const ax = src.gamepad.axes, bt = src.gamepad.buttons;
+            if (isL && ax.length >= 4) { mx += ax[2]; mz += ax[3]; }
+            if (isR && ax.length >= 4 && Math.abs(ax[2]) > 0.65 && t - state.lastSnapTurn > 0.32) {
+              state.yaw -= Math.sign(ax[2]) * Math.PI / 6;
+              state.lastSnapTurn = t;
+            }
+            if (isR && bt[4]?.pressed && state.onGround) jump = true;
+            if (isR && bt[5]?.pressed && !state.magOut) ejectOrReload(false);
+            if (isL && bt[4]?.pressed) state.weapon = state.weapon === 'RIFLE' ? 'PISTOL' : 'RIFLE';
+          }
+          if (src.hand && renderer.xr.getFrame) {
+            const frame = renderer.xr.getFrame(), ref = renderer.xr.getReferenceSpace();
+            if (frame && ref) {
+              const thumb = src.hand.get('thumb-tip'), index = src.hand.get('index-finger-tip');
+              if (thumb && index) {
+                const tp = frame.getJointPose(thumb, ref), ip = frame.getJointPose(index, ref);
+                if (tp && ip) {
+                  const d = Math.hypot(
+                    tp.transform.position.x - ip.transform.position.x,
+                    tp.transform.position.y - ip.transform.position.y,
+                    tp.transform.position.z - ip.transform.position.z
+                  );
+                  const hi = isL ? 0 : 1;
+                  if (d < 0.024 && !state.handPinch[hi]) {
+                    state.handPinch[hi] = true;
+                    if (hi === 1) fireWeapon();
+                    else pumpDynamo();
+                  } else if (d > 0.04) {
+                    state.handPinch[hi] = false;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const headQ = new THREE.Quaternion();
+      camera.getWorldQuaternion(headQ);
+      const headE = new THREE.Euler().setFromQuaternion(headQ, 'YXZ');
+      const moveYaw = state.yaw + headE.y;
+      const fwd = new THREE.Vector3(-Math.sin(moveYaw), 0, -Math.cos(moveYaw));
+      const rgt = new THREE.Vector3(Math.cos(moveYaw), 0, -Math.sin(moveYaw));
+      const move = new THREE.Vector3().addScaledVector(fwd, -mz).addScaledVector(rgt, mx);
+      const speed = move.length() > 0.8 ? 5.4 : 3.2;
+
+      if (move.lengthSq() > 0.02) {
+        move.normalize().multiplyScalar(speed * dt);
+        rig.position.x += move.x;
+        rig.position.z += move.z;
+        state.stepDist += move.length();
+        if (state.stepDist > 1.1) {
+          state.stepDist = 0;
+          const loud = speed > 4.5;
+          SFX.step(loud, rig.position);
+          if (loud && !state.disguised) makeNoise(rig.position, 0.52);
+        }
+      }
+
+      if (jump && state.onGround) {
+        state.vel.y = 6.5;
+        state.onGround = false;
+      }
+      state.vel.y -= 15.5 * dt;
+      rig.position.y += state.vel.y * dt;
+      state.onGround = false;
+      rig.rotation.y = state.yaw;
+
+      for (const c of colliders) {
+        if (c.broken) continue;
+        if (rig.position.x > c.minX - 0.35 && rig.position.x < c.maxX + 0.35 && rig.position.z > c.minZ - 0.35 && rig.position.z < c.maxZ + 0.35) {
+          if (rig.position.y <= c.maxY && rig.position.y > c.maxY - 0.68 && state.vel.y <= 0) {
+            rig.position.y = c.maxY;
+            state.vel.y = 0;
+            state.onGround = true;
+          } else if (c.climbable && rig.position.y < c.maxY && rig.position.y > c.minY - 1.1) {
+            state.vel.y = 3.6;
+          }
+        }
+      }
+      if (rig.position.y < 0) {
+        rig.position.y = 0;
+        state.vel.y = 0;
+        state.onGround = true;
+      }
+      rig.position.x = clamp(rig.position.x, -18.5, 18.5);
+      rig.position.z = clamp(rig.position.z, -65, 27);
+
+      // Floor-based Story Transitions
+      if (state.stage === 0 && rig.position.z < -8) setStage(1);
+      if (state.stage === 1 && rig.position.y >= 9.5 && rig.position.z < -36) setStage(2);
+      if (state.stage === 2 && rig.position.y >= 14.5 && rig.position.z < -42) setStage(3);
+      if (state.stage === 3 && rig.position.y >= 19.5 && rig.position.z < -12) setStage(4);
+    }
+
+    function updateBodyWeaponsHud(dt, t) {
+      const camPos = new THREE.Vector3(), camQuat = new THREE.Quaternion();
+      camera.getWorldPosition(camPos);
+      camera.getWorldQuaternion(camQuat);
+
+      vrHudGroup.position.lerp(camPos, 14 * dt);
+      vrHudGroup.quaternion.slerp(camQuat, 12 * dt);
+      drawSaftHud(t);
+
+      playerBody.position.set(camPos.x, rig.position.y, camPos.z);
+      const e = new THREE.Euler().setFromQuaternion(camQuat, 'YXZ');
+      playerBody.rotation.y = e.y;
+
+      if (state.vrCtrl[0] && state.vrCtrl[1]) {
+        state.vrCtrl[0].getWorldPosition(leftHand.group.position);
+        state.vrCtrl[0].getWorldQuaternion(leftHand.group.quaternion);
+        state.vrCtrl[1].getWorldPosition(rightHand.group.position);
+        state.vrCtrl[1].getWorldQuaternion(rightHand.group.quaternion);
+
+        if (state.weapon === 'PISTOL' && !state.weaponHolstered && leftHand.group.position.distanceTo(rightHand.group.position) < 0.28) {
+          const dy = Math.abs(leftHand.group.position.y - state.lastCrankY);
+          if (dy > 0.032) {
+            pumpDynamo();
+            state.lastCrankY = leftHand.group.position.y;
+          }
+        }
+      }
+
+      for (const f of rightHand.fingers) {
+        f.root.rotation.x = state.weaponHolstered ? 0.15 : 0.7;
+        f.seg2.rotation.x = state.weaponHolstered ? 0.2 : 0.78;
+      }
+      for (const f of leftHand.fingers) {
+        f.root.rotation.x = 0.35;
+        f.seg2.rotation.x = 0.5;
+      }
+
+      const lSh = new THREE.Vector3(-0.24, 1.35, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), e.y).add(playerBody.position);
+      const rSh = new THREE.Vector3(0.24, 1.35, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), e.y).add(playerBody.position);
+      lArm.position.lerpVectors(lSh, leftHand.group.position, 0.5);
+      lArm.lookAt(leftHand.group.position);
+      rArm.position.lerpVectors(rSh, rightHand.group.position, 0.5);
+      rArm.lookAt(rightHand.group.position);
+
+      rifleGroup.visible = !state.weaponHolstered && state.weapon === 'RIFLE';
+      pistolGroup.visible = !state.weaponHolstered && state.weapon === 'PISTOL';
+      rifleMag.visible = !state.magOut;
+      pistolMag.visible = !state.magOut;
+      const wMesh = state.weapon === 'RIFLE' ? rifleGroup : pistolGroup;
+      wMesh.position.lerp(rightHand.group.position, state.weapon === 'RIFLE' ? 15 * dt : 24 * dt);
+      wMesh.quaternion.slerp(rightHand.group.quaternion, state.weapon === 'RIFLE' ? 15 * dt : 24 * dt);
+
+      state.dynamoCharge = clamp(state.dynamoCharge - dt * 0.075, 0, 1);
+      flashLight.intensity = (!state.weaponHolstered && state.weapon === 'PISTOL') ? state.dynamoCharge * (4.5 + Math.sin(t * 28) * 0.6) : 0;
+    }
+
+    function updateAIAndFinale(dt, t) {
+      state.noiseLevel = Math.max(0, state.noiseLevel - dt * 0.2);
+      if (state.noiseLevel <= 0.05 && state.stealth === 'YELLOW') state.stealth = 'GREEN';
+      let anyCombat = false;
+
+      for (const en of enemies) {
+        if (en.dead) continue;
+        const dist = en.group.position.distanceTo(rig.position);
+        const sameFloor = Math.abs(en.group.position.y - rig.position.y) < 3.5;
+
+        if (en.role === 'LOBBY' && state.disguised && state.weaponHolstered) {
+          if (dist < 5 && !en.saluted) {
+            en.saluted = true;
+            en.rArm.rotation.x = -2.25;
+            SFX.salute(en.group.position);
+          }
+          continue;
+        }
+
+        if (sameFloor && dist < 21 && !state.finalSequence) {
+          if ((!state.disguised && dist < 13) || state.stealth === 'RED') {
+            en.state = 'COMBAT';
+            anyCombat = true;
+          } else if (state.stealth === 'YELLOW' && en.group.position.distanceTo(state.lastNoisePos) < 18) {
+            en.state = 'INVESTIGATE';
+          }
+        }
+
+        if (en.state === 'PATROL') {
+          en.group.position.x += en.dir * 1.3 * dt;
+          if (Math.abs(en.group.position.x - en.originX) > 3.8) en.dir *= -1;
+        } else if (en.state === 'INVESTIGATE') {
+          const d = state.lastNoisePos.clone().sub(en.group.position);
+          d.y = 0;
+          if (d.length() > 1.2) en.group.position.addScaledVector(d.normalize(), 2.1 * dt);
+        } else if (en.state === 'COMBAT') {
+          anyCombat = true;
+          en.group.lookAt(rig.position.x, en.group.position.y, rig.position.z);
+          en.shootCd -= dt;
+          if (en.shootCd <= 0 && dist < 26) {
+            en.shootCd = en.role === 'BOSS' ? 0.42 : 1.05;
+            const muzzle = en.group.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+            const tgt = rig.position.clone().add(new THREE.Vector3(rand(-0.5, 0.5), 1.4, rand(-0.5, 0.5)));
+            spawnTracer(muzzle, tgt, false);
+            SFX.shotLoud(en.group.position);
+            if (Math.random() < 0.42) {
+              state.hp = Math.max(0, state.hp - (en.role === 'BOSS' ? 10 : 6));
+              pulseHaptic(0, 0.9, 120);
+              pulseHaptic(1, 0.9, 120);
+              if (state.hp <= 0) {
+                state.hp = 100;
+                setStage(state.stage);
+              }
+            }
+          }
+        }
+      }
+
+      if (anyCombat || state.finalSequence) {
+        state.stealth = 'RED';
+        setAlarmSiren(!state.finalSequence);
+      } else {
+        setAlarmSiren(false);
+      }
+
+      // PSYCHOLOGICAL HORROR HELICOPTER FINALE
+      if (state.finalSequence && !state.memorial) {
+        state.shakeAmt = lerp(state.shakeAmt, 0.045, dt * 3);
+        crimsonSphere.material.opacity = 0.25 + Math.abs(Math.sin(t * 6.5)) * 0.28;
+        state.breathTimer -= dt;
+        if (state.breathTimer <= 0) {
+          state.breathTimer = 1.4;
+          SFX.breath();
+        }
+        for (const h of helis) {
+          h.rotor.rotation.y += 28 * dt;
+          h.group.position.x = h.baseX + Math.sin(t * 1.4) * 3.2;
+          h.group.position.y = h.baseY + Math.cos(t * 1.9) * 0.6;
+          h.tgt.position.set(Math.sin(t * 2.5) * 4, -4, 28);
+          h.shootCd -= dt;
+          if (h.shootCd <= 0) {
+            h.shootCd = 0.09;
+            SFX.heli(h.group.position);
+            const impact = new THREE.Vector3(
+              rig.position.x + rand(-2.8, 2.8),
+              20 + rand(0.4, 3.2),
+              rig.position.z + rand(-2.5, 2.5)
+            );
+            spawnTracer(h.group.position, impact, true);
+            spawnSparks(impact, 4);
+            if (Math.random() < 0.3) SFX.ricochet(impact);
+          }
+        }
+      }
+    }
+
+    // MAIN XR RENDER LOOP
+    let prevTime = performance.now();
+    renderer.setAnimationLoop(() => {
+      const now = performance.now(), dt = Math.min((now - prevTime) / 1000, 0.05), t = now / 1000;
+      prevTime = now;
+
+      ventFan.rotation.x += 2.2 * dt;
+      fadeSphere.material.opacity = lerp(fadeSphere.material.opacity, state.fadeVal, 2.8 * dt);
+      if (sirenOsc) sirenOsc.frequency.value = 520 + Math.sin(t * 6) * 180;
+
+      if (state.started) {
+        state.missionTime += dt;
+        updateXRInputAndPhysics(dt, t);
+        updateBodyWeaponsHud(dt, t);
+        updateAIAndFinale(dt, t);
+
+        const tgtBpm = state.finalSequence ? 195 : (state.stealth === 'RED' ? 148 : (state.stealth === 'YELLOW' ? 106 : 72));
+        state.bpm = lerp(state.bpm, tgtBpm, dt * 1.8);
+        state.heartTimer += dt;
+        if (state.heartTimer > 60 / state.bpm) {
+          state.heartTimer = 0;
+          if (state.bpm > 130) {
+            SFX.heart();
+            if (state.finalSequence) {
+              pulseHaptic(0, 0.75, 55);
+              pulseHaptic(1, 0.75, 55);
+            }
+          }
+        }
+
+        if (state.watchBroken && state.stage === 2 && Math.random() < 0.04) SFX.spark(leftHand.group.position);
+        drawWatch();
+
+        for (let i = droppedMags.length - 1; i >= 0; i--) {
+          const dm = droppedMags[i];
+          dm.vy -= 12 * dt;
+          dm.mesh.position.y += dm.vy * dt;
+          if (dm.mesh.position.y < 0.04) { dm.mesh.position.y = 0.04; dm.vy = 0; }
+          dm.life -= dt;
+          if (dm.life <= 0) { scene.remove(dm.mesh); droppedMags.splice(i, 1); }
+        }
+        for (let i = tracers.length - 1; i >= 0; i--) {
+          const tr = tracers[i];
+          tr.mesh.position.addScaledVector(tr.vel, dt);
+          tr.life -= dt;
+          if (tr.life <= 0) { scene.remove(tr.mesh); tracers.splice(i, 1); }
+        }
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.vel.y -= 14 * dt;
+          sp.mesh.position.addScaledVector(sp.vel, dt);
+          sp.life -= dt;
+          if (sp.life <= 0) { scene.remove(sp.mesh); sparks.splice(i, 1); }
+        }
+        for (let i = glassShards.length - 1; i >= 0; i--) {
+          const gs = glassShards[i];
+          gs.vel.y -= 9.8 * dt;
+          gs.mesh.position.addScaledVector(gs.vel, dt);
+          gs.mesh.rotation.x += gs.rot.x * dt;
+          gs.mesh.rotation.y += gs.rot.y * dt;
+          gs.life -= dt;
+          if (gs.life <= 0) { scene.remove(gs.mesh); glassShards.splice(i, 1); }
+        }
+      }
+
+      // CRITICAL: Save and restore RenderTarget inside VR loop!
+      const prevTarget = renderer.getRenderTarget();
+      renderer.setRenderTarget(secRT);
+      renderer.render(scene, secCam);
+      renderer.setRenderTarget(prevTarget);
+
+      renderer.render(scene, camera);
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>КРУТИ-ВЕРТИ: ШАУРМА VR — bysaful</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #050505; color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Loading & Title Screen */
+    #splash-screen {
+      position: fixed; inset: 0; z-index: 100;
+      background: radial-gradient(circle at 50% 35%, #1d1424 0%, #070910 70%, #050505 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; transition: opacity 0.4s ease;
+    }
+    #splash-screen.hidden { opacity: 0; pointer-events: none; }
+    .neon-title {
+      font-size: clamp(2rem, 6vw, 4.2rem); font-weight: 900; letter-spacing: 2px;
+      text-transform: uppercase; margin: 0 0 8px;
+      color: #ffdf9a;
+      text-shadow: 0 0 14px rgba(255, 136, 0, 0.8), 0 0 36px rgba(255, 60, 0, 0.45);
+    }
+    .subtitle {
+      font-size: clamp(0.9rem, 2.2vw, 1.15rem); color: #9db4d8; margin: 0 0 28px;
+      max-width: 620px; line-height: 1.5;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 22px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #ff7a00, #ff3d00);
+      color: #fff; border: none; border-radius: 12px; padding: 15px 30px;
+      font-size: 1.05rem; font-weight: 800; letter-spacing: 0.6px; cursor: pointer;
+      box-shadow: 0 8px 26px rgba(255, 80, 0, 0.35); transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(255, 80, 0, 0.5); }
+    .btn-vr {
+      background: linear-gradient(135deg, #00c6ff, #0072ff);
+      color: #fff; border: none; border-radius: 12px; padding: 15px 30px;
+      font-size: 1.05rem; font-weight: 800; letter-spacing: 0.6px; cursor: pointer;
+      box-shadow: 0 8px 26px rgba(0, 114, 255, 0.35); transition: transform 0.15s;
+    }
+    .btn-vr:hover { transform: translateY(-2px); }
+    .btn-vr:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .controls-hint {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 14px 20px; max-width: 660px; font-size: 0.85rem;
+      color: #cbd5e1; line-height: 1.55; text-align: left;
+    }
+    .controls-hint b { color: #ffdf9a; }
+
+    /* Minimalist bysaful signature */
+    .bysaful-badge {
+      position: fixed; bottom: 16px; right: 16px; z-index: 105;
+      background: #050505; color: #ffffff; border: 1px solid rgba(255,255,255,0.28);
+      padding: 6px 13px; border-radius: 4px; font-size: 0.78rem; font-weight: 700;
+      letter-spacing: 2.2px; text-transform: lowercase; pointer-events: none;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 12px;
+    }
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+    }
+    .hud-panel {
+      background: rgba(10, 12, 18, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px;
+      padding: 10px 14px; pointer-events: auto;
+    }
+    .stats-row { display: flex; gap: 16px; align-items: center; font-size: 0.92rem; font-weight: 700; }
+    .stat-money { color: #4ade80; font-size: 1.1rem; }
+    .stat-rep { color: #fbbf24; }
+    .stat-day { color: #93c5fd; }
+
+    .hud-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hud-btn {
+      background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px; padding: 8px 12px; font-size: 0.82rem; font-weight: 700;
+      cursor: pointer; pointer-events: auto; transition: background 0.15s;
+    }
+    .hud-btn:hover { background: rgba(255,255,255,0.2); }
+    .hud-btn.vr-active { background: #0072ff; border-color: #38bdf8; }
+
+    /* Event Banner */
+    #event-banner {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+      background: rgba(220, 38, 38, 0.9); color: #fff; padding: 8px 18px;
+      border-radius: 999px; font-weight: 800; font-size: 0.88rem; letter-spacing: 0.4px;
+      box-shadow: 0 4px 20px rgba(220, 38, 38, 0.5); z-index: 30; display: none;
+      pointer-events: none; text-align: center;
+    }
+
+    /* Crosshair & Target Prompt */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 10px; height: 10px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.85); background: rgba(255, 165, 0, 0.5);
+      pointer-events: none; z-index: 15; transition: transform 0.1s;
+    }
+    #crosshair.active { transform: translate(-50%, -50%) scale(1.5); border-color: #ffdf9a; }
+    #target-label {
+      position: fixed; top: calc(50% + 18px); left: 50%; transform: translateX(-50%);
+      background: rgba(5, 5, 5, 0.82); color: #fff; padding: 4px 10px;
+      border-radius: 6px; font-size: 0.78rem; font-weight: 600; pointer-events: none;
+      z-index: 15; display: none; white-space: nowrap;
+    }
+
+    /* Toast notifications */
+    #toast-box {
+      position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%);
+      z-index: 40; display: flex; flex-direction: column; gap: 6px; align-items: center;
+      pointer-events: none;
+    }
+    .toast-msg {
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(255, 223, 154, 0.4);
+      color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 600;
+      animation: fadeToast 2.8s forwards;
+    }
+    @keyframes fadeToast {
+      0% { opacity: 0; transform: translateY(8px); }
+      12% { opacity: 1; transform: translateY(0); }
+      85% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-6px); }
+    }
+
+    /* Shop / Cash Register Modal */
+    #shop-modal {
+      position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    #shop-modal.open { display: flex; }
+    .shop-card {
+      background: #0f1420; border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;
+      width: 100%; max-width: 720px; max-height: 86vh; display: flex; flex-direction: column;
+      overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .shop-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 20px; background: #050505; border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .shop-header h2 { margin: 0; font-size: 1.15rem; color: #ffdf9a; }
+    .shop-body { padding: 16px 20px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+    .upgrade-item {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .upgrade-title { font-weight: 800; font-size: 0.95rem; color: #fff; }
+    .upgrade-desc { font-size: 0.8rem; color: #94a3b8; line-height: 1.4; }
+    .upgrade-btn {
+      background: #22c55e; color: #050505; border: none; border-radius: 8px;
+      padding: 8px 12px; font-weight: 800; font-size: 0.85rem; cursor: pointer;
+    }
+    .upgrade-btn:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    .upgrade-btn.owned { background: #1e293b; color: #38bdf8; border: 1px solid #38bdf8; cursor: default; }
+
+    /* Mobile / Touch Controls */
+    #touch-controls {
+      position: fixed; inset: 0; pointer-events: none; z-index: 25; display: none;
+    }
+    #joystick-zone {
+      position: fixed; bottom: 24px; left: 24px; width: 110px; height: 110px;
+      border-radius: 50%; background: rgba(255,255,255,0.08);
+      border: 2px solid rgba(255,255,255,0.22); pointer-events: auto; touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute; top: 50%; left: 50%; width: 44px; height: 44px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      background: rgba(255, 223, 154, 0.75); pointer-events: none;
+    }
+    .touch-action-pad {
+      position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px;
+      pointer-events: auto;
+    }
+    .touch-btn {
+      background: rgba(15, 23, 42, 0.85); color: #fff; border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 12px; padding: 12px 16px; font-weight: 800; font-size: 0.82rem;
+      touch-action: manipulation;
+    }
+    .touch-btn.accent { background: rgba(255, 100, 0, 0.85); border-color: #ffdf9a; }
+
+    /* Desktop bottom quick bar */
+    #desktop-bar {
+      display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; pointer-events: auto;
+    }
+    @media (max-width: 768px) {
+      #desktop-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="splash-screen">
+    <h1 class="neon-title">КРУТИ-ВЕРТИ: ШАУРМА VR</h1>
+    <p class="subtitle">
+      Ночной ларёк 24/7 посреди заснеженных панелек. Нарезай сочное мясо, лей чесночный и острый соус,
+      крути шаурму, швыряй заказы в окно, стучи по шипящему радио и качай точку!
+    </p>
+    <div class="btn-row">
+      <button id="btn-start-flat" class="btn-primary">ИГРАТЬ НА ПК / ТЕЛЕФОНЕ</button>
+      <button id="btn-enter-vr" class="btn-vr">ENTER VR (META QUEST)</button>
+    </div>
+    <div class="controls-hint">
+      <b>ПК:</b> Кликни по экрану для обзора мышью (или зажми мышь) • <b>WASD</b> — ходить • <b>ЛКМ / E</b> — взять/положить/взаимодействовать • <b>ПКМ / G</b> — швырнуть • <b>Q / R</b> — наклонить предмет (лить соус) • <b>F</b> — свернуть лаваш / нажать кнопку • <b>Tab</b> — касса и прокачка.<br>
+      <b>Meta Quest (WebXR):</b> Стики — ходьба и поворот • <b>Боковой курок (Grip)</b> — схватить/бросить • <b>Триггер (Trigger)</b> — свернуть/нажать • Физическая нарезка ножом по вертелу и вибрация рук.
+    </div>
+    <div class="bysaful-badge">bysaful</div>
+  </div>
+
+  <div id="hud" style="display:none;">
+    <div class="hud-top">
+      <div class="hud-panel">
+        <div class="stats-row">
+          <span class="stat-money">₽ <span id="ui-money">150</span></span>
+          <span class="stat-rep">★ <span id="ui-rep">5.0</span></span>
+          <span class="stat-day">Смена <span id="ui-shift">1</span> • Заказов: <span id="ui-orders">0</span></span>
+        </div>
+        <div id="ui-order-text" style="font-size:0.82rem; color:#e2e8f0; margin-top:4px;">Ожидание клиента...</div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-shop" class="hud-btn">💰 Касса / Прокачка (Tab)</button>
+        <button id="btn-vr-hud" class="hud-btn">🥽 ENTER VR</button>
+        <button id="btn-mute" class="hud-btn">🔊 Звук</button>
+        <button id="btn-reset" class="hud-btn">↺ Сброс</button>
+      </div>
+    </div>
+
+    <div id="desktop-bar">
+      <div class="hud-panel" style="font-size:0.78rem; color:#cbd5e1; padding:6px 12px;">
+        <b>[ЛКМ/E]</b> Взять/Положить • <b>[ПКМ/G]</b> Швырнуть • <b>[Q]</b> Наклонить (Соус) • <b>[F]</b> Свернуть/Гриль/Радио • <b>[Tab]</b> Касса
+      </div>
+    </div>
+  </div>
+
+  <div id="event-banner"></div>
+  <div id="crosshair" style="display:none;"></div>
+  <div id="target-label"></div>
+  <div id="toast-box"></div>
+
+  <div id="touch-controls">
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div class="touch-action-pad">
+      <button id="t-grab" class="touch-btn accent">Взять / Положить</button>
+      <button id="t-throw" class="touch-btn">Швырнуть</button>
+      <button id="t-tilt" class="touch-btn">Наклонить (Соус)</button>
+      <button id="t-use" class="touch-btn">Действие (Свернуть/Гриль)</button>
+    </div>
+  </div>
+
+  <div id="shop-modal">
+    <div class="shop-card">
+      <div class="shop-header">
+        <h2>КАССА «bysaful» — ПРОКАЧКА ЛАРЬКА (₽ <span id="shop-money">0</span>)</h2>
+        <button id="btn-close-shop" class="hud-btn">✕ Закрыть</button>
+      </div>
+      <div id="shop-list" class="shop-body"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================
+      // 1. PERSISTENT GAME STATE & UPGRADES
+      // =========================================================
+      const STORAGE_KEY = 'shaurma_vr_bysaful_v1';
+      const defaultState = {
+        money: 150,
+        reputation: 5.0,
+        ordersCompleted: 0,
+        shift: 1,
+        upgrades: {
+          electroKnife: false,
+          secondSpit: false,
+          goldenCleaver: false,
+          expandedFridge: false,
+          cheeseLavash: false,
+          proGrill: false,
+          neonTuning: false,
+          betterRadio: false
+        }
+      };
+
+      let gameState = JSON.parse(JSON.stringify(defaultState));
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          gameState = {
+            ...defaultState,
+            ...parsed,
+            upgrades: { ...defaultState.upgrades, ...(parsed.upgrades || {}) }
+          };
+        }
+      } catch (e) {}
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
+        } catch (e) {}
+      }
+
+      const UPGRADE_CATALOG = [
+        { id: 'electroKnife', name: 'Электронож «Срез-3000»', price: 250, desc: 'Режет мясо с вертела в 2.5 раза быстрее и с сочной искрой.' },
+        { id: 'proGrill', name: 'Турбо-Гриль Пресс', price: 320, desc: 'Жарит шаурму быстрее и защищает от быстрого сгорания.' },
+        { id: 'cheeseLavash', name: 'Сырный Лаваш', price: 400, desc: 'Открывает сырный лаваш и дорогие заказы от гурманов (+40₽ к чеку).' },
+        { id: 'expandedFridge', name: 'Расширенный Холодильник SAFT', price: 480, desc: 'Добавляет лимитированные вкусы SAFT Berry и SAFT Citrus в холодильник.' },
+        { id: 'betterRadio', name: 'Тюнинг Радиоприёмника', price: 200, desc: 'Меньше шипит, +10% к настроению и чаевым клиентов.' },
+        { id: 'secondSpit', name: 'Второй Вертел', price: 650, desc: 'Устанавливает второй вертел с курицей/бараниной рядом с основным.' },
+        { id: 'goldenCleaver', name: 'Золотой Тесак Легенды', price: 900, desc: 'Пафосный золотой нож: +25% к чаевым за каждый заказ!' },
+        { id: 'neonTuning', name: 'Неоновый Тюнинг Ларька', price: 1100, desc: 'Кибер-неон внутри ларька и буст к потоку VIP-клиентов.' }
+      ];
+
+      // =========================================================
+      // 2. PROCEDURAL WEB AUDIO API ENGINE
+      // =========================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.noiseBuffer = null;
+          this.grillGain = null;
+          this.fridgeGain = null;
+          this.radioGain = null;
+          this.radioStaticGain = null;
+          this.radioOn = true;
+          this.radioStatic = false;
+          this.radioTrack = 0;
+          this.beatTimer = 0;
+          this.beatStep = 0;
+        }
+
+        init() {
+          if (this.ctx) {
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+            return;
+          }
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+
+          // White/pink noise buffer
+          const sr = this.ctx.sampleRate;
+          this.noiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
+          const data = this.noiseBuffer.getChannelData(0);
+          let lastOut = 0;
+          for (let i = 0; i < data.length; i++) {
+            const white = Math.random() * 2 - 1;
+            data[i] = (lastOut + 0.04 * white) / 1.04;
+            lastOut = data[i];
+          }
+
+          // Continuous Fridge Hum
+          const humOsc = this.ctx.createOscillator();
+          humOsc.type = 'sawtooth';
+          humOsc.frequency.value = 55;
+          const humFilter = this.ctx.createBiquadFilter();
+          humFilter.type = 'lowpass';
+          humFilter.frequency.value = 120;
+          this.fridgeGain = this.ctx.createGain();
+          this.fridgeGain.gain.value = 0.018;
+          humOsc.connect(humFilter).connect(this.fridgeGain).connect(this.ctx.destination);
+          humOsc.start();
+
+          // Continuous Grill Sizzle (modulated by grill active state)
+          const sizzleSrc = this.ctx.createBufferSource();
+          sizzleSrc.buffer = this.noiseBuffer;
+          sizzleSrc.loop = true;
+          const sizzleFilter = this.ctx.createBiquadFilter();
+          sizzleFilter.type = 'bandpass';
+          sizzleFilter.frequency.value = 3400;
+          sizzleFilter.Q.value = 0.7;
+          this.grillGain = this.ctx.createGain();
+          this.grillGain.gain.value = 0;
+          sizzleSrc.connect(sizzleFilter).connect(this.grillGain).connect(this.ctx.destination);
+          sizzleSrc.start();
+
+          // Radio Static Loop
+          const staticSrc = this.ctx.createBufferSource();
+          staticSrc.buffer = this.noiseBuffer;
+          staticSrc.loop = true;
+          const staticFilter = this.ctx.createBiquadFilter();
+          staticFilter.type = 'highpass';
+          staticFilter.frequency.value = 1800;
+          this.radioStaticGain = this.ctx.createGain();
+          this.radioStaticGain.gain.value = 0;
+          staticSrc.connect(staticFilter).connect(this.radioStaticGain).connect(this.ctx.destination);
+          staticSrc.start();
+
+          this.radioGain = this.ctx.createGain();
+          this.radioGain.gain.value = 0.08;
+          this.radioGain.connect(this.ctx.destination);
+        }
+
+        setMute(m) {
+          this.muted = m;
+          if (!this.ctx) return;
+          if (this.muted) {
+            this.fridgeGain.gain.value = 0;
+            this.grillGain.gain.value = 0;
+            this.radioGain.gain.value = 0;
+            this.radioStaticGain.gain.value = 0;
+          } else {
+            this.fridgeGain.gain.value = 0.018;
+            this.radioGain.gain.value = this.radioOn ? 0.08 : 0;
+          }
+        }
+
+        setGrillSizzle(active) {
+          if (!this.ctx || this.muted) return;
+          this.grillGain.gain.setTargetAtTime(active ? 0.14 : 0.0, this.ctx.currentTime, 0.08);
+        }
+
+        playSlice() {
+          if (!this.ctx || this.muted) return;
+          const t = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(2200, t);
+          filter.frequency.exponentialRampToValueAtTime(5200, t + 0.09);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.18, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+          src.connect(filter).connect(g).connect(this.ctx.destination);
+          src.start(t);
+          src.stop(t + 0.12);
+        }
+
+        playSauceDrop() {
+          if (!this.ctx || this.muted) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(360 + Math.random() * 120, t);
+          osc.frequency.exponentialRampToValueAtTime(140, t + 0.07);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.12, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.09);
+        }
+
+        playCoins() {
+          if (!this.ctx || this.muted) return;
+          const t = this.ctx.currentTime;
+          [1318.5, 1760, 2093].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.value = freq;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.12, t + idx * 0.06);
+            g.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.06 + 0.25);
+            osc.connect(g).connect(this.ctx.destination);
+            osc.start(t + idx * 0.06);
+            osc.stop(t + idx * 0.06 + 0.26);
+          });
+        }
+
+        playThud(strength = 0.5) {
+          if (!this.ctx || this.muted) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(130, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.1);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(Math.min(0.25, strength * 0.2), t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.12);
+        }
+
+        playBadOrder() {
+          if (!this.ctx || this.muted) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(180, t);
+          osc.frequency.linearRampToValueAtTime(95, t + 0.35);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.15, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.37);
+        }
+
+        updateRadio(dt) {
+          if (!this.ctx || this.muted || !this.radioOn) {
+            if (this.radioStaticGain) this.radioStaticGain.gain.setTargetAtTime(0, this.ctx ? this.ctx.currentTime : 0, 0.05);
+            return;
+          }
+          this.radioStaticGain.gain.setTargetAtTime(this.radioStatic ? 0.065 : 0.0, this.ctx.currentTime, 0.05);
+          if (this.radioStatic) return;
+
+          this.beatTimer += dt;
+          const stepTime = this.radioTrack === 0 ? 0.32 : (this.radioTrack === 1 ? 0.26 : 0.38);
+          if (this.beatTimer >= stepTime) {
+            this.beatTimer -= stepTime;
+            this.playLoFiStep(this.beatStep % 8);
+            this.beatStep++;
+          }
+        }
+
+        playLoFiStep(step) {
+          const t = this.ctx.currentTime;
+          // Kick on 0, 3, 4
+          if (step === 0 || step === 3 || step === 4) {
+            const osc = this.ctx.createOscillator();
+            osc.frequency.setValueAtTime(110, t);
+            osc.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.45, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+            osc.connect(g).connect(this.radioGain);
+            osc.start(t);
+            osc.stop(t + 0.15);
+          }
+          // Snare/hat on 2, 6
+          if (step === 2 || step === 6) {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuffer;
+            const f = this.ctx.createBiquadFilter();
+            f.type = 'highpass'; f.frequency.value = 2400;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.22, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+            src.connect(f).connect(g).connect(this.radioGain);
+            src.start(t);
+            src.stop(t + 0.09);
+          }
+          // Warm lo-fi chord on 0, 4
+          if (step === 0 || step === 4) {
+            const chords = [
+              [220, 261.63, 329.63, 392],
+              [196, 246.94, 293.66, 349.23],
+              [174.61, 220, 261.63, 329.63]
+            ];
+            const chord = chords[(this.radioTrack + (step === 4 ? 1 : 0)) % chords.length];
+            chord.forEach(freq => {
+              const osc = this.ctx.createOscillator();
+              osc.type = 'triangle';
+              osc.frequency.value = freq;
+              const g = this.ctx.createGain();
+              g.gain.setValueAtTime(0.08, t);
+              g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+              osc.connect(g).connect(this.radioGain);
+              osc.start(t);
+              osc.stop(t + 0.56);
+            });
+          }
+        }
+      }
+
+      const sfx = new SoundEngine();
+
+      // =========================================================
+      // 3. PROCEDURAL CANVAS TEXTURES (PBR + BRANDING)
+      // =========================================================
+      function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        drawFn(ctx, w, h);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        return tex;
+      }
+
+      const texLinoleum = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#4c463e';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 600; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.06)';
+          ctx.fillRect(Math.random() * w, Math.random() * h, 4, 2);
+        }
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, 0, w, h);
+      }, 4, 4);
+
+      const texSteel = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#9aa3ad';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 120; i++) {
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)';
+          ctx.beginPath();
+          const y = Math.random() * h;
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y + (Math.random() - 0.5) * 8);
+          ctx.stroke();
+        }
+      }, 2, 2);
+
+      const texWall = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#d8d2c5';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(120,110,95,0.25)';
+        ctx.lineWidth = 2;
+        for (let x = 0; x <= w; x += 64) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 0; y <= h; y += 64) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+      }, 3, 2);
+
+      const texMeat = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#7c321d';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 180; i++) {
+          ctx.fillStyle = ['#9a3f24', '#5b1e0e', '#c96f3b', '#411509'][i % 4];
+          ctx.fillRect(0, Math.random() * h, w, 3 + Math.random() * 6);
+        }
+      }, 1, 1);
+
+      const texLavash = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#e8cf9b';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 55; i++) {
+          ctx.fillStyle = 'rgba(130, 82, 30, 0.28)';
+          ctx.beginPath();
+          ctx.arc(Math.random() * w, Math.random() * h, 4 + Math.random() * 14, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      const texLavashCheese = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#f5ba42';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 55; i++) {
+          ctx.fillStyle = 'rgba(160, 90, 15, 0.25)';
+          ctx.beginPath();
+          ctx.arc(Math.random() * w, Math.random() * h, 4 + Math.random() * 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      const texBysafulSign = makeCanvasTex(512, 160, (ctx, w, h) => {
+        ctx.fillStyle = '#050505';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 72px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('bysaful', w / 2, h / 2);
+      });
+
+      const texNeonSign = makeCanvasTex(1024, 220, (ctx, w, h) => {
+        ctx.fillStyle = '#0a0812';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#ff5e00';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(10, 10, w - 20, h - 20);
+        ctx.shadowColor = '#ff5500';
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = '#ffdf9a';
+        ctx.font = '900 72px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('КРУТИ-ВЕРТИ: ШАУРМА 24/7', w / 2, h / 2);
+      });
+
+      const texCalendar = makeCanvasTex(256, 320, (ctx, w, h) => {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(0, 0, w, 74);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 34px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('НОЯБРЬ', w / 2, 48);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 120px Inter, sans-serif';
+        ctx.fillText('14', w / 2, 195);
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 24px Inter, sans-serif';
+        ctx.fillText('НОЧНАЯ СМЕНА', w / 2, 275);
+      });
+
+      function makeSaftTex(label, bgColor, accent) {
+        return makeCanvasTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = bgColor;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = accent;
+          ctx.fillRect(0, 88, w, 80);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 54px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('SAFT', w / 2, 128);
+          ctx.font = 'bold 24px Inter, sans-serif';
+          ctx.fillText(label, w / 2, 160);
+        });
+      }
+
+      const texSaftCola = makeSaftTex('COLA', '#991b1b', '#050505');
+      const texSaftEnergy = makeSaftTex('ENERGY', '#14532d', '#84cc16');
+      const texSaftBerry = makeSaftTex('BERRY', '#581c87', '#ec4899');
+      const texSaftCitrus = makeSaftTex('CITRUS', '#c2410c', '#facc15');
+
+      // =========================================================
+      // 4. THREE.JS SCENE, RENDERER & LIGHTING
+      // =========================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.xr.enabled = true;
+      renderer.xr.setReferenceSpaceType('local-floor');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060b18);
+      scene.fog = new THREE.FogExp2(0x070d1d, 0.045);
+
+      const playerRig = new THREE.Group();
+      playerRig.position.set(0, 0, 0.65);
+      scene.add(playerRig);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 80);
+      camera.position.set(0, 1.62, 0);
+      playerRig.add(camera);
+
+      // Warm kiosk lighting + Cold night exterior
+      const hemiLight = new THREE.HemisphereLight(0x8bb4ff, 0x2a1d12, 0.45);
+      scene.add(hemiLight);
+
+      const kioskLight = new THREE.PointLight(0xffbe76, 1.55, 7.5);
+      kioskLight.position.set(0, 2.35, 0.1);
+      kioskLight.castShadow = true;
+      kioskLight.shadow.mapSize.set(512, 512);
+      scene.add(kioskLight);
+
+      const streetLampLight = new THREE.PointLight(0x93c5fd, 1.3, 14);
+      streetLampLight.position.set(-2.5, 3.6, -4.2);
+      scene.add(streetLampLight);
+
+      const neonInteriorLight = new THREE.PointLight(0xd946ef, 0, 6);
+      neonInteriorLight.position.set(0, 2.1, -0.8);
+      scene.add(neonInteriorLight);
+
+      // =========================================================
+      // 5. KIOSK ARCHITECTURE & NIGHT COURTYARD
+      // =========================================================
+      const matFloor = new THREE.MeshStandardMaterial({ map: texLinoleum, roughness: 0.72, metalness: 0.05 });
+      const matWall = new THREE.MeshStandardMaterial({ map: texWall, roughness: 0.8 });
+      const matSteel = new THREE.MeshStandardMaterial({ map: texSteel, roughness: 0.32, metalness: 0.78 });
+      const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.45, metalness: 0.7 });
+
+      // Floor inside kiosk
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 3.2), matFloor);
+      floor.position.set(0, -0.05, 0.2);
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Ceiling
+      const ceiling = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 3.2), matWall);
+      ceiling.position.set(0, 2.55, 0.2);
+      scene.add(ceiling);
+
+      // Lamp fixture on ceiling
+      const lampBulb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.26, 0.12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffe4b5 })
+      );
+      lampBulb.position.set(0, 2.45, 0.1);
+      scene.add(lampBulb);
+
+      // Back wall, Left wall, Right wall
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.6, 0.12), matWall);
+      backWall.position.set(0, 1.3, 1.8);
+      scene.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 3.2), matWall);
+      leftWall.position.set(-1.9, 1.3, 0.2);
+      scene.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 3.2), matWall);
+      rightWall.position.set(1.9, 1.3, 0.2);
+      scene.add(rightWall);
+
+      // Front wall with serving window
+      const frontBottom = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.92, 0.14), matWall);
+      frontBottom.position.set(0, 0.46, -1.35);
+      scene.add(frontBottom);
+
+      const frontTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.65, 0.14), matWall);
+      frontTop.position.set(0, 2.25, -1.35);
+      scene.add(frontTop);
+
+      const frontLeftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.1, 0.14), matWall);
+      frontLeftPillar.position.set(-1.38, 1.4, -1.35);
+      scene.add(frontLeftPillar);
+
+      const frontRightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.1, 0.14), matWall);
+      frontRightPillar.position.set(1.38, 1.4, -1.35);
+      scene.add(frontRightPillar);
+
+      // Minimalist bysaful sign inside kiosk
+      const bysafulSign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.22, 0.03),
+        new THREE.MeshStandardMaterial({ map: texBysafulSign, roughness: 0.35 })
+      );
+      bysafulSign.position.set(0, 2.15, -1.26);
+      scene.add(bysafulSign);
+
+      // Neon sign outside
+      const neonSignMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.52, 0.08),
+        new THREE.MeshBasicMaterial({ map: texNeonSign })
+      );
+      neonSignMesh.position.set(0, 2.75, -1.45);
+      scene.add(neonSignMesh);
+
+      // Calendar on left wall
+      const calendarMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.4, 0.02),
+        new THREE.MeshStandardMaterial({ map: texCalendar, roughness: 0.8 })
+      );
+      calendarMesh.position.set(-1.82, 1.65, -0.3);
+      calendarMesh.rotation.y = Math.PI / 2;
+      scene.add(calendarMesh);
+
+      // Counters (Front serving table, Left prep table, Right spit/grill table)
+      const frontCounter = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.9, 0.68), matSteel);
+      frontCounter.position.set(0, 0.45, -0.98);
+      frontCounter.receiveShadow = true;
+      scene.add(frontCounter);
+
+      const leftCounter = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 2.1), matSteel);
+      leftCounter.position.set(-1.45, 0.45, 0.35);
+      leftCounter.receiveShadow = true;
+      scene.add(leftCounter);
+
+      const rightCounter = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 2.1), matSteel);
+      rightCounter.position.set(1.45, 0.45, 0.35);
+      rightCounter.receiveShadow = true;
+      scene.add(rightCounter);
+
+      // Trash bin under front counter
+      const trashBin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.18, 0.46, 12),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+      );
+      trashBin.position.set(-0.65, 0.23, -0.45);
+      scene.add(trashBin);
+
+      // Space heater ("обогреватель-ветерок")
+      const heaterGroup = new THREE.Group();
+      heaterGroup.position.set(0.85, 0.14, -0.45);
+      const heaterBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.26, 0.18),
+        new THREE.MeshStandardMaterial({ color: 0xd9d9d9, roughness: 0.5 })
+      );
+      const heaterCoil = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 0.03, 12),
+        new THREE.MeshBasicMaterial({ color: 0xff5500 })
+      );
+      heaterCoil.rotation.x = Math.PI / 2;
+      heaterCoil.position.set(0, 0, 0.09);
+      heaterGroup.add(heaterBody, heaterCoil);
+      scene.add(heaterGroup);
+
+      // Soviet Mechanical Scale ("советские механические весы со стрелкой")
+      const scaleGroup = new THREE.Group();
+      scaleGroup.position.set(-1.35, 0.9, -0.2);
+      const scaleBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.22), new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.4 }));
+      scaleBase.position.y = 0.08;
+      const scalePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.03, 16), matSteel);
+      scalePlate.position.y = 0.2;
+      const scaleDial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.02, 16), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      scaleDial.rotation.x = Math.PI / 2;
+      scaleDial.position.set(0, 0.09, 0.11);
+      const scaleNeedle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.01), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+      scaleNeedle.position.set(0, 0.09, 0.125);
+      scaleGroup.add(scaleBase, scalePlate, scaleDial, scaleNeedle);
+      scene.add(scaleGroup);
+
+      // Fridge ("Холодильник SAFT")
+      const fridgeGroup = new THREE.Group();
+      fridgeGroup.position.set(-1.45, 0, 1.42);
+      const fridgeBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.95, 0.65), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 }));
+      fridgeBody.position.y = 0.975;
+      const fridgeGlass = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.66, 1.35),
+        new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28, roughness: 0.18, metalness: 0.1 })
+      );
+      fridgeGlass.position.set(0, 1.1, -0.33);
+      fridgeGlass.rotation.y = Math.PI;
+      const fridgeLight = new THREE.PointLight(0x7dd3fc, 0.6, 2.2);
+      fridgeLight.position.set(0, 1.4, -0.15);
+      fridgeGroup.add(fridgeBody, fridgeGlass, fridgeLight);
+      scene.add(fridgeGroup);
+
+      // Exterior Night Courtyard: Wet asphalt, Panelki buildings, Street lamp, Snow
+      const asphalt = new THREE.Mesh(
+        new THREE.PlaneGeometry(60, 60),
+        new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.22, metalness: 0.4 })
+      );
+      asphalt.rotation.x = -Math.PI / 2;
+      asphalt.position.set(0, -0.02, -12);
+      scene.add(asphalt);
+
+      // Panelki (Soviet apartment blocks)
+      function createPanelka(x, z, w, h, d) {
+        const g = new THREE.Group();
+        const building = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+        );
+        building.position.y = h / 2;
+        g.add(building);
+
+        const winGeo = new THREE.PlaneGeometry(0.65, 0.8);
+        const winOn = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const winWarm = new THREE.MeshBasicMaterial({ color: 0xfdba74 });
+        for (let wy = 2.2; wy < h - 1.5; wy += 2.2) {
+          for (let wx = -w / 2 + 1.2; wx < w / 2 - 1.0; wx += 1.8) {
+            if (Math.random() < 0.35) {
+              const win = new THREE.Mesh(winGeo, Math.random() < 0.5 ? winOn : winWarm);
+              win.position.set(wx, wy, d / 2 + 0.02);
+              g.add(win);
+            }
+          }
+        }
+        g.position.set(x, 0, z);
+        scene.add(g);
+      }
+      createPanelka(-10, -20, 12, 18, 6);
+      createPanelka(8, -24, 14, 22, 6);
+      createPanelka(-1, -30, 16, 26, 6);
+
+      // Street lamp pole
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.0, 8), matDarkMetal);
+      pole.position.set(-2.5, 2.0, -4.2);
+      const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+      lampHead.position.set(-2.5, 3.95, -4.2);
+      scene.add(pole, lampHead);
+
+      // Snow particles
+      const snowCount = 380;
+      const snowPos = new Float32Array(snowCount * 3);
+      for (let i = 0; i < snowCount; i++) {
+        snowPos[i * 3] = (Math.random() - 0.5) * 24;
+        snowPos[i * 3 + 1] = Math.random() * 8;
+        snowPos[i * 3 + 2] = -2 - Math.random() * 18;
+      }
+      const snowGeo = new THREE.BufferGeometry();
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+      const snowPoints = new THREE.Points(
+        snowGeo,
+        new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.78 })
+      );
+      scene.add(snowPoints);
+
+      // =========================================================
+      // 6. COOKING STATIONS: SPIT, PREP BOARD, GRILL, RADIO, CASH REGISTER
+      // =========================================================
+      // 6.1 Shawarma Spit (Вертел)
+      const spitGroup = new THREE.Group();
+      spitGroup.position.set(1.4, 0.9, -0.1);
+      const spitStand = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.45), matSteel);
+      spitStand.position.y = 0.03;
+      const spitRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.78, 10), matSteel);
+      spitRod.position.y = 0.42;
+      const spitMeatMat = new THREE.MeshStandardMaterial({ map: texMeat, roughness: 0.55 });
+      const spitMeat = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.52, 16), spitMeatMat);
+      spitMeat.position.y = 0.42;
+      const spitHeater = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.28), new THREE.MeshBasicMaterial({ color: 0xff4500 }));
+      spitHeater.position.set(0.24, 0.42, 0);
+      spitGroup.add(spitStand, spitRod, spitMeat, spitHeater);
+      scene.add(spitGroup);
+
+      // Second spit (unlocked by upgrade)
+      const spit2Group = spitGroup.clone();
+      spit2Group.position.set(1.4, 0.9, 0.5);
+      spit2Group.visible = gameState.upgrades.secondSpit;
+      scene.add(spit2Group);
+
+      let spitBurnTimer = 0;
+
+      // 6.2 Contact Grill Press (Гриль-пресс)
+      const grillGroup = new THREE.Group();
+      grillGroup.position.set(0.75, 0.9, -0.95);
+      const grillBottom = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.36), matDarkMetal);
+      grillBottom.position.y = 0.035;
+      const grillLidPivot = new THREE.Group();
+      grillLidPivot.position.set(0, 0.07, -0.17);
+      const grillLid = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.36), matDarkMetal);
+      grillLid.position.set(0, 0.025, 0.17);
+      const grillHandle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.04), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+      grillHandle.position.set(0, 0.05, 0.36);
+      grillLidPivot.add(grillLid, grillHandle);
+      grillLidPivot.rotation.x = -0.85; // open by default
+      grillGroup.add(grillBottom, grillLidPivot);
+      scene.add(grillGroup);
+
+      let grillClosed = false;
+      let grillTargetAngle = -0.85;
+
+      // Steam particle pool for grill
+      const steamParticles = [];
+      const steamGeo = new THREE.SphereGeometry(0.035, 6, 6);
+      const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+
+      function spawnSteam(pos) {
+        const m = new THREE.Mesh(steamGeo, steamMat.clone());
+        m.position.copy(pos);
+        m.position.x += (Math.random() - 0.5) * 0.2;
+        m.position.z += (Math.random() - 0.5) * 0.2;
+        scene.add(m);
+        steamParticles.push({ mesh: m, life: 1.0, vy: 0.45 + Math.random() * 0.25 });
+      }
+
+      // 6.3 Prep Zone (Разделочная доска на переднем столе)
+      const prepBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.025, 0.44),
+        new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.75 })
+      );
+      prepBoard.position.set(-0.15, 0.915, -0.95);
+      scene.add(prepBoard);
+
+      // 6.4 Cash Register with "bysaful" engraving
+      const cashGroup = new THREE.Group();
+      cashGroup.position.set(-1.1, 0.9, -0.95);
+      const cashBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.32), matDarkMetal);
+      cashBody.position.y = 0.09;
+      const cashScreen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.16, 0.03),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      cashScreen.position.set(0, 0.24, -0.05);
+      cashScreen.rotation.x = -0.35;
+      const cashEngraving = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.24, 0.06),
+        new THREE.MeshBasicMaterial({ map: texBysafulSign })
+      );
+      cashEngraving.position.set(0, 0.09, 0.162);
+      cashGroup.add(cashBody, cashScreen, cashEngraving);
+      scene.add(cashGroup);
+
+      // =========================================================
+      // 7. INTERACTIVE PHYSICS OBJECTS & ANTI-SOFTLOCK
+      // =========================================================
+      const interactables = [];
+      const respawnParticles = [];
+
+      function addInteractable(mesh, opts) {
+        mesh.userData = {
+          name: opts.name || 'Предмет',
+          type: opts.type || 'misc',
+          keyItem: !!opts.keyItem,
+          weight: opts.weight || 0.2,
+          homePos: mesh.position.clone(),
+          homeRot: mesh.rotation.clone(),
+          vel: new THREE.Vector3(),
+          angVel: new THREE.Vector3(),
+          grabbedBy: null,
+          outTimer: 0,
+          cookProgress: 0,
+          contents: opts.contents || null,
+          saftFlavor: opts.saftFlavor || null,
+          isCheese: !!opts.isCheese,
+          isGarbage: !!opts.isGarbage
+        };
+        mesh.castShadow = true;
+        scene.add(mesh);
+        interactables.push(mesh);
+        return mesh;
+      }
+
+      // Knife (or Golden Cleaver)
+      function createKnifeMesh() {
+        const g = new THREE.Group();
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.13), new THREE.MeshStandardMaterial({ color: 0x1e1e1e }));
+        handle.position.z = 0.08;
+        const bladeMat = new THREE.MeshStandardMaterial({
+          color: gameState.upgrades.goldenCleaver ? 0xfacc15 : 0xe2e8f0,
+          metalness: 0.9, roughness: 0.18
+        });
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.06, 0.22), bladeMat);
+        blade.position.z = -0.09;
+        g.add(handle, blade);
+        return g;
+      }
+
+      const knifeObj = addInteractable(createKnifeMesh(), {
+        name: gameState.upgrades.goldenCleaver ? 'Золотой тесак' : 'Нож повара',
+        type: 'knife',
+        keyItem: true,
+        weight: 0.35
+      });
+      knifeObj.position.set(1.22, 0.96, -0.55);
+      knifeObj.userData.homePos.copy(knifeObj.position);
+
+      // Sauce Bottles (Garlic White & Spicy Red)
+      function createSauceBottle(color, label) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.17, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
+        body.position.y = 0.085;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.05, 10), new THREE.MeshStandardMaterial({ color }));
+        tip.position.y = 0.195;
+        g.add(body, tip);
+        return g;
+      }
+
+      const garlicBottle = addInteractable(createSauceBottle(0xf8fafc, 'Чесночный'), {
+        name: 'Чесночный соус', type: 'sauce_garlic', keyItem: true, weight: 0.3
+      });
+      garlicBottle.position.set(-0.62, 0.91, -0.95);
+      garlicBottle.userData.homePos.copy(garlicBottle.position);
+
+      const spicyBottle = addInteractable(createSauceBottle(0xdc2626, 'Острый'), {
+        name: 'Острый соус', type: 'sauce_spicy', keyItem: true, weight: 0.3
+      });
+      spicyBottle.position.set(-0.74, 0.91, -0.95);
+      spicyBottle.userData.homePos.copy(spicyBottle.position);
+
+      // Old Radio on shelf (Key Item)
+      const radioGroup = new THREE.Group();
+      const radioBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.14), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 }));
+      const radioSpeaker = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 14), matDarkMetal);
+      radioSpeaker.rotation.x = Math.PI / 2;
+      radioSpeaker.position.set(-0.06, 0, 0.07);
+      const radioDial = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+      radioDial.position.set(0.07, 0.03, 0.07);
+      radioGroup.add(radioBox, radioSpeaker, radioDial);
+      const radioObj = addInteractable(radioGroup, {
+        name: 'Старый радиоприёмник (F — переключить / стукнуть)', type: 'radio', keyItem: true, weight: 1.2
+      });
+      radioObj.position.set(1.45, 0.98, 1.15);
+      radioObj.rotation.y = -Math.PI / 2;
+      radioObj.userData.homePos.copy(radioObj.position);
+      radioObj.userData.homeRot.copy(radioObj.rotation);
+
+      // Dish Sponge (for chaos / non-edible wrapping!)
+      const spongeObj = addInteractable(
+        new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.07), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.9 })),
+        { name: 'Губка для посуды', type: 'junk', weight: 0.05, isGarbage: true }
+      );
+      spongeObj.position.set(-1.35, 0.92, 0.25);
+      spongeObj.userData.homePos.copy(spongeObj.position);
+
+      // Ingredient Bins on left counter (infinite spawners when grabbed or clicked)
+      const spawnerDefs = [
+        { name: 'Лаваш (взять)', type: 'spawner_lavash', pos: [-1.32, 0.95, -0.58], color: 0xe8cf9b },
+        { name: 'Огурцы', type: 'spawner_cucumber', pos: [-1.32, 0.95, 0.55], color: 0x22c55e },
+        { name: 'Помидоры', type: 'spawner_tomato', pos: [-1.32, 0.95, 0.78], color: 0xef4444 },
+        { name: 'Капуста', type: 'spawner_cabbage', pos: [-1.32, 0.95, 1.01], color: 0xa3e635 },
+        { name: 'Лук', type: 'spawner_onion', pos: [-1.58, 0.95, 0.55], color: 0xe9d5ff }
+      ];
+      const spawners = [];
+      spawnerDefs.forEach(def => {
+        const bin = new THREE.Mesh(
+          new THREE.BoxGeometry(0.2, 0.09, 0.18),
+          new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.6 })
+        );
+        bin.position.set(...def.pos);
+        bin.userData = { isSpawner: true, spawnType: def.type, name: def.name };
+        scene.add(bin);
+        spawners.push(bin);
+      });
+
+      // SAFT Fridge Drinks
+      function spawnSaftCan(flavor, pos) {
+        const texMap = { cola: texSaftCola, energy: texSaftEnergy, berry: texSaftBerry, citrus: texSaftCitrus };
+        const can = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.036, 0.036, 0.13, 14),
+          new THREE.MeshStandardMaterial({ map: texMap[flavor], roughness: 0.25, metalness: 0.6 })
+        );
+        can.position.copy(pos);
+        return addInteractable(can, {
+          name: `SAFT ${flavor.toUpperCase()}`,
+          type: 'saft',
+          saftFlavor: flavor,
+          weight: 0.35
+        });
+      }
+
+      function populateFridge() {
+        spawnSaftCan('cola', new THREE.Vector3(-1.35, 1.02, 1.25));
+        spawnSaftCan('energy', new THREE.Vector3(-1.55, 1.02, 1.25));
+        if (gameState.upgrades.expandedFridge) {
+          spawnSaftCan('berry', new THREE.Vector3(-1.35, 1.32, 1.25));
+          spawnSaftCan('citrus', new THREE.Vector3(-1.55, 1.32, 1.25));
+        }
+      }
+      populateFridge();
+
+      // =========================================================
+      // 8. SHAWARMA ASSEMBLY & DYNAMIC ITEMS
+      // =========================================================
+      let activeLavash = null;
+
+      function spawnLavash(pos, isCheese = false) {
+        const mat = new THREE.MeshStandardMaterial({
+          map: isCheese ? texLavashCheese : texLavash,
+          roughness: 0.85,
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.28), mat);
+        mesh.position.copy(pos);
+        const item = addInteractable(mesh, {
+          name: isCheese ? 'Сырный лаваш' : 'Лаваш',
+          type: 'lavash',
+          isCheese,
+          weight: 0.12,
+          contents: { meat: 0, cucumber: 0, tomato: 0, cabbage: 0, onion: 0, garlic: 0, spicy: 0, junk: [] }
+        });
+        activeLavash = item;
+        return item;
+      }
+
+      function spawnIngredient(ingType, pos) {
+        let color = 0x7c321d, geo = new THREE.BoxGeometry(0.05, 0.015, 0.04), label = 'Мясо';
+        if (ingType === 'cucumber') { color = 0x22c55e; geo = new THREE.CylinderGeometry(0.025, 0.025, 0.01, 10); label = 'Огурец'; }
+        if (ingType === 'tomato') { color = 0xef4444; geo = new THREE.CylinderGeometry(0.028, 0.028, 0.012, 10); label = 'Помидор'; }
+        if (ingType === 'cabbage') { color = 0xa3e635; geo = new THREE.BoxGeometry(0.045, 0.01, 0.04); label = 'Капуста'; }
+        if (ingType === 'onion') { color = 0xe9d5ff; geo = new THREE.TorusGeometry(0.02, 0.005, 6, 12); label = 'Лук'; }
+        const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+        m.position.copy(pos);
+        return addInteractable(m, { name: label, type: 'ing_' + ingType, weight: 0.05 });
+      }
+
+      // Sauce droplets pool
+      const sauceDrops = [];
+      function spawnSauceDrop(pos, isSpicy) {
+        const m = new THREE.Mesh(
+          new THREE.SphereGeometry(0.014, 6, 6),
+          new THREE.MeshBasicMaterial({ color: isSpicy ? 0xef4444 : 0xfefce8 })
+        );
+        m.position.copy(pos);
+        scene.add(m);
+        sauceDrops.push({ mesh: m, isSpicy, vy: -0.6 });
+      }
+
+      // Roll open lavash into Shawarma Roll
+      function rollShawarma(lavashObj) {
+        if (!lavashObj || lavashObj.userData.type !== 'lavash') return;
+        const c = lavashObj.userData.contents;
+
+        // Absorb any loose ingredients/junk lying on top of the lavash
+        for (let i = interactables.length - 1; i >= 0; i--) {
+          const other = interactables[i];
+          if (other === lavashObj || other.userData.grabbedBy) continue;
+          const dx = Math.abs(other.position.x - lavashObj.position.x);
+          const dz = Math.abs(other.position.z - lavashObj.position.z);
+          const dy = Math.abs(other.position.y - lavashObj.position.y);
+          if (dx < 0.22 && dz < 0.18 && dy < 0.15) {
+            if (other.userData.type.startsWith('ing_')) {
+              const k = other.userData.type.replace('ing_', '');
+              c[k] = (c[k] || 0) + 1;
+              scene.remove(other);
+              interactables.splice(i, 1);
+            } else if (other.userData.type === 'saft' || other.userData.type === 'junk') {
+              c.junk.push(other.userData.name);
+              scene.remove(other);
+              interactables.splice(i, 1);
+            }
+          }
+        }
+
+        const pos = lavashObj.position.clone();
+        scene.remove(lavashObj);
+        const idx = interactables.indexOf(lavashObj);
+        if (idx !== -1) interactables.splice(idx, 1);
+
+        const rollMat = new THREE.MeshStandardMaterial({
+          map: lavashObj.userData.isCheese ? texLavashCheese : texLavash,
+          roughness: 0.78
+        });
+        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.24, 14), rollMat);
+        roll.rotation.z = Math.PI / 2;
+        roll.position.copy(pos);
+        roll.position.y += 0.05;
+
+        const rollItem = addInteractable(roll, {
+          name: 'Шаурма (сырая)',
+          type: 'shawarma',
+          weight: 0.45,
+          isCheese: lavashObj.userData.isCheese,
+          contents: c
+        });
+        if (activeLavash === lavashObj) activeLavash = null;
+        showToast('Шаурма свёрнута! Положи на гриль и закрой крышку (F)');
+        return rollItem;
+      }
+
+      // =========================================================
+      // 9. CUSTOMERS, DIALOGUE BUBBLES & NIGHT EVENTS
+      // =========================================================
+      const CUSTOMER_TYPES = [
+        { role: 'Уставший таксист', color: 0x334155, hat: 0x0f172a, squat: false, tipMult: 1.0 },
+        { role: 'Пацан на кортах', color: 0x111827, hat: 0xffffff, squat: true, tipMult: 1.15 },
+        { role: 'Голодный студент', color: 0x2563eb, hat: 0x93c5fd, squat: false, tipMult: 0.95 },
+        { role: 'Ночной тусовщик', color: 0x9333ea, hat: 0xf472b6, squat: false, tipMult: 1.35 },
+        { role: 'VIP-клиент', color: 0xca8a04, hat: 0x050505, squat: false, tipMult: 1.8 }
+      ];
+
+      let currentCustomer = null;
+      let currentOrder = null;
+      let activeEvent = null; // null | 'rush' | 'inspector'
+      let eventTimer = 0;
+
+      // 3D Speech Bubble above customer
+      const bubbleCanvas = document.createElement('canvas');
+      bubbleCanvas.width = 512; bubbleCanvas.height = 192;
+      const bubbleCtx = bubbleCanvas.getContext('2d');
+      const bubbleTex = new THREE.CanvasTexture(bubbleCanvas);
+      const bubbleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex }));
+      bubbleSprite.scale.set(1.4, 0.52, 1);
+      bubbleSprite.position.set(0, 1.9, -2.1);
+      bubbleSprite.visible = false;
+      scene.add(bubbleSprite);
+
+      function updateBubble(title, text, bg = '#ffffff') {
+        bubbleCtx.fillStyle = bg;
+        bubbleCtx.fillRect(0, 0, 512, 192);
+        bubbleCtx.strokeStyle = '#050505';
+        bubbleCtx.lineWidth = 8;
+        bubbleCtx.strokeRect(4, 4, 504, 184);
+        bubbleCtx.fillStyle = '#ea580c';
+        bubbleCtx.font = 'bold 26px Inter, sans-serif';
+        bubbleCtx.fillText(title, 22, 42);
+        bubbleCtx.fillStyle = '#0f172a';
+        bubbleCtx.font = '600 24px Inter, sans-serif';
+        // Simple word wrap
+        const words = text.split(' ');
+        let line = '', y = 84;
+        for (const w of words) {
+          if ((line + w).length > 34) {
+            bubbleCtx.fillText(line, 22, y);
+            line = w + ' '; y += 32;
+          } else {
+            line += w + ' ';
+          }
+        }
+        bubbleCtx.fillText(line, 22, y);
+        bubbleTex.needsUpdate = true;
+        bubbleSprite.visible = true;
+      }
+
+      function spawnCustomer(forceInspector = false) {
+        if (currentCustomer) scene.remove(currentCustomer);
+
+        const isInspector = forceInspector;
+        const archetype = isInspector
+          ? { role: 'Строгий инспектор СЭС', color: 0xf8fafc, hat: 0xef4444, squat: false, tipMult: 1.0 }
+          : CUSTOMER_TYPES[Math.floor(Math.random() * CUSTOMER_TYPES.length)];
+
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.24, 0.28, archetype.squat ? 0.65 : 0.95, 10),
+          new THREE.MeshStandardMaterial({ color: archetype.color, roughness: 0.7 })
+        );
+        body.position.y = archetype.squat ? 0.55 : 0.95;
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.2, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 })
+        );
+        head.position.y = archetype.squat ? 1.02 : 1.6;
+        const hat = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.21, 0.21, 0.1, 10),
+          new THREE.MeshStandardMaterial({ color: archetype.hat })
+        );
+        hat.position.y = head.position.y + 0.16;
+        g.add(body, head, hat);
+        g.position.set(0, 0, -2.15);
+        g.userData = { archetype, isInspector, animTime: 0 };
+        scene.add(g);
+        currentCustomer = g;
+
+        if (isInspector) {
+          activeEvent = 'inspector';
+          eventTimer = 22;
+          updateBubble('ПРОВЕРКА СЭС!', 'Убери весь мусор и губки в ведро под столом! У тебя 22 сек!', '#fef2f2');
+          showEventBanner('⚠️ ПРОВЕРКА САНЭПИДЕМСТАНЦИИ! Спрячь мусор в ведро (22с)');
+          document.getElementById('ui-order-text').textContent = 'ИНСПЕКТОР: Спрячь мусор в ведро под столом!';
+          return;
+        }
+
+        // Generate varied order
+        const templates = [
+          { text: 'Сделай по-братски без лука, но двойной чесночный!', noOnion: true, doubleGarlic: true, spicy: false, drink: null, basePrice: 180 },
+          { text: 'Острую, чтоб аж пробрало, и банку SAFT Cola!', noOnion: false, doubleGarlic: false, spicy: true, drink: 'cola', basePrice: 240 },
+          { text: 'Классическую с мясом, овощами и чесночным соусом.', noOnion: false, doubleGarlic: false, spicy: false, drink: null, basePrice: 170 },
+          { text: 'Мне шаурму и SAFT Energy, смена долгая...', noOnion: false, doubleGarlic: false, spicy: false, drink: 'energy', basePrice: 230 }
+        ];
+        if (gameState.upgrades.cheeseLavash) {
+          templates.push({ text: 'В сырном лаваше, с острым и чесночным!', noOnion: false, doubleGarlic: false, spicy: true, cheese: true, drink: null, basePrice: 260 });
+        }
+        if (gameState.upgrades.expandedFridge) {
+          templates.push({ text: 'Классику и лимитку SAFT Berry!', noOnion: false, doubleGarlic: false, spicy: false, drink: 'berry', basePrice: 270 });
+        }
+
+        currentOrder = {
+          ...templates[Math.floor(Math.random() * templates.length)],
+          deliveredShawarma: false,
+          deliveredDrink: false
+        };
+        updateBubble(archetype.role, currentOrder.text);
+        document.getElementById('ui-order-text').textContent = `${archetype.role}: «${currentOrder.text}»`;
+      }
+
+      function evaluateDelivery(item) {
+        if (!currentCustomer || !currentOrder) return;
+
+        // Drink delivery
+        if (item.userData.type === 'saft') {
+          if (currentOrder.drink && item.userData.saftFlavor === currentOrder.drink) {
+            currentOrder.deliveredDrink = true;
+            scene.remove(item);
+            interactables.splice(interactables.indexOf(item), 1);
+            populateFridge();
+            showToast('Напиток SAFT принят!');
+            if (currentOrder.deliveredShawarma) finishOrder(1.0);
+          } else {
+            showToast('Клиент: «Я не этот SAFT заказывал!»');
+            item.userData.vel.set(0, 2.2, 3.5); // throws back!
+            sfx.playBadOrder();
+          }
+          return;
+        }
+
+        // Shawarma delivery
+        if (item.userData.type === 'shawarma') {
+          const c = item.userData.contents;
+          const cook = item.userData.cookProgress;
+
+          // Chaos check: junk inside or burnt or raw!
+          if (c.junk && c.junk.length > 0) {
+            updateBubble('ФУУУ!', `Что за ${c.junk[0]} внутри?! Забирай обратно!`, '#fee2e2');
+            sfx.playBadOrder();
+            item.userData.vel.set((Math.random() - 0.5) * 2, 2.8, 4.2);
+            gameState.reputation = Math.max(1.0, +(gameState.reputation - 0.4).toFixed(1));
+            saveState(); updateHUD();
+            return;
+          }
+
+          if (cook >= 1.5) {
+            updateBubble('УГОЛЬ!', 'Она сгорела в хлам! Есть невозможно!', '#fee2e2');
+            sfx.playBadOrder();
+            item.userData.vel.set(0, 2.6, 4.0);
+            gameState.reputation = Math.max(1.0, +(gameState.reputation - 0.3).toFixed(1));
+            saveState(); updateHUD();
+            return;
+          }
+
+          let score = 1.0;
+          if (cook < 0.7) score -= 0.35; // raw
+          if (c.meat < 1) score -= 0.35;
+          if (currentOrder.noOnion && c.onion > 0) score -= 0.25;
+          if (currentOrder.spicy && c.spicy < 1) score -= 0.2;
+
+          scene.remove(item);
+          interactables.splice(interactables.indexOf(item), 1);
+          currentOrder.deliveredShawarma = true;
+
+          if (!currentOrder.drink || currentOrder.deliveredDrink) {
+            finishOrder(Math.max(0.4, score));
+          } else {
+            showToast('Шаурма принята! Осталось подать SAFT!');
+          }
+        }
+      }
+
+      function finishOrder(quality) {
+        const arch = currentCustomer.userData.archetype;
+        let pay = Math.round(currentOrder.basePrice * quality * arch.tipMult);
+        if (gameState.upgrades.goldenCleaver) pay = Math.round(pay * 1.25);
+        if (gameState.upgrades.betterRadio && !sfx.radioStatic) pay = Math.round(pay * 1.1);
+        if (activeEvent === 'rush') pay = Math.round(pay * 1.35);
+
+        gameState.money += pay;
+        gameState.ordersCompleted++;
+        if (gameState.ordersCompleted % 5 === 0) gameState.shift++;
+        gameState.reputation = Math.min(5.0, +(gameState.reputation + (quality > 0.8 ? 0.1 : -0.1)).toFixed(1));
+        saveState();
+        updateHUD();
+        sfx.playCoins();
+        pulseAllControllers(0.5, 100);
+        showToast(`+${pay}₽! (${quality > 0.8 ? 'Идеально!' : 'Нормально'})`);
+        updateBubble('СПАСИБО!', `Вот твои ${pay}₽, брат!`, '#dcfce7');
+
+        currentOrder = null;
+        setTimeout(() => {
+          // Random night event trigger
+          const r = Math.random();
+          if (r < 0.15 && gameState.ordersCompleted >= 2 && !activeEvent) {
+            spawnCustomer(true);
+          } else {
+            if (r < 0.3 && !activeEvent) {
+              activeEvent = 'rush'; eventTimer = 35;
+              showEventBanner('🔥 ЧАС ПИК ПОСЛЕ КЛУБА! +35% К ЧЕКУ (35с)');
+            }
+            spawnCustomer(false);
+          }
+        }, 1600);
+      }
+
+      // =========================================================
+      // 10. WEBXR CONTROLLERS, 3D CHEF GLOVES & HAPTICS
+      // =========================================================
+      const hands = [];
+
+      function buildChefGlove() {
+        const g = new THREE.Group();
+        const gloveMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.095), gloveMat);
+        const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.05), gloveMat);
+        thumb.position.set(0.048, -0.005, 0.01);
+        thumb.rotation.y = -0.5;
+        const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.022, 0.065), gloveMat);
+        fingers.position.set(0, 0, -0.07);
+        g.add(palm, thumb, fingers);
+        g.userData.fingers = fingers;
+        g.userData.thumb = thumb;
+        return g;
+      }
+
+      for (let i = 0; i < 2; i++) {
+        const controller = renderer.xr.getController(i);
+        const grip = renderer.xr.getControllerGrip(i);
+        const glove = buildChefGlove();
+        grip.add(glove);
+        playerRig.add(controller);
+        playerRig.add(grip);
+
+        const handState = {
+          index: i,
+          controller,
+          grip,
+          glove,
+          grabbed: null,
+          prevPos: new THREE.Vector3(),
+          velHistory: [],
+          squeezing: false
+        };
+
+        controller.addEventListener('squeezestart', () => {
+          handState.squeezing = true;
+          glove.userData.fingers.rotation.x = -0.95;
+          vrTryGrab(handState);
+        });
+        controller.addEventListener('squeezeend', () => {
+          handState.squeezing = false;
+          glove.userData.fingers.rotation.x = 0;
+          vrRelease(handState);
+        });
+        controller.addEventListener('selectstart', () => {
+          glove.userData.fingers.rotation.x = -0.6;
+          vrTriggerAction(handState);
+        });
+        controller.addEventListener('selectend', () => {
+          if (!handState.squeezing) glove.userData.fingers.rotation.x = 0;
+        });
+
+        hands.push(handState);
+      }
+
+      function pulseHaptic(handIndex, intensity = 0.5, duration = 60) {
+        const session = renderer.xr.getSession();
+        if (!session) return;
+        const src = session.inputSources[handIndex];
+        if (src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
+          src.gamepad.hapticActuators[0].pulse(intensity, duration);
+        }
+      }
+
+      function pulseAllControllers(intensity, duration) {
+        pulseHaptic(0, intensity, duration);
+        pulseHaptic(1, intensity, duration);
+      }
+
+      function getWorldPos(obj) {
+        const v = new THREE.Vector3();
+        obj.getWorldPosition(v);
+        return v;
+      }
+
+      function vrTryGrab(hand) {
+        const hPos = getWorldPos(hand.grip);
+        // Check spawners first
+        for (const sp of spawners) {
+          if (sp.position.distanceTo(hPos) < 0.26) {
+            const spawned = handleSpawner(sp.userData.spawnType, hPos);
+            if (spawned) attachToHand(hand, spawned);
+            return;
+          }
+        }
+        // Check interactables
+        let best = null, bestDist = 0.28;
+        for (const item of interactables) {
+          if (item.userData.grabbedBy) continue;
+          const d = item.position.distanceTo(hPos);
+          if (d < bestDist) { bestDist = d; best = item; }
+        }
+        if (best) {
+          attachToHand(hand, best);
+          pulseHaptic(hand.index, 0.35, 40);
+        }
+      }
+
+      function attachToHand(hand, item) {
+        hand.grabbed = item;
+        item.userData.grabbedBy = hand;
+        item.userData.vel.set(0, 0, 0);
+        hand.velHistory = [];
+      }
+
+      function vrRelease(hand) {
+        const item = hand.grabbed;
+        if (!item) return;
+        item.userData.grabbedBy = null;
+        // Compute average velocity from last frames for throwing
+        const avgVel = new THREE.Vector3();
+        if (hand.velHistory.length > 0) {
+          hand.velHistory.forEach(v => avgVel.add(v));
+          avgVel.divideScalar(hand.velHistory.length);
+        }
+        item.userData.vel.copy(avgVel.multiplyScalar(1.35));
+        hand.grabbed = null;
+      }
+
+      function vrTriggerAction(hand) {
+        const hPos = getWorldPos(hand.grip);
+        if (activeLavash && activeLavash.position.distanceTo(hPos) < 0.45) {
+          rollShawarma(activeLavash);
+          pulseHaptic(hand.index, 0.6, 70);
+          return;
+        }
+        if (grillGroup.position.distanceTo(hPos) < 0.45) {
+          toggleGrill();
+          pulseHaptic(hand.index, 0.5, 60);
+          return;
+        }
+        if (radioObj.position.distanceTo(hPos) < 0.45) {
+          hitRadio();
+          pulseHaptic(hand.index, 0.4, 50);
+        }
+      }
+
+      // =========================================================
+      // 11. DESKTOP & TOUCH CONTROLS (FLAT MODE)
+      // =========================================================
+      let isPlaying = false;
+      let yaw = 0, pitch = -0.15;
+      let flatHeldItem = null;
+      let flatTilted = false;
+      const keys = {};
+      const raycaster = new THREE.Raycaster();
+      let isDraggingLook = false;
+      let lastPointerX = 0, lastPointerY = 0;
+
+      // Touch joystick state
+      let joyVec = { x: 0, y: 0 };
+
+      function handleSpawner(spawnType, pos) {
+        if (spawnType === 'spawner_lavash') {
+          if (activeLavash) { showToast('Сначала сверни текущий лаваш (F)!'); return null; }
+          return spawnLavash(pos, gameState.upgrades.cheeseLavash && Math.random() < 0.45);
+        }
+        const ing = spawnType.replace('spawner_', '');
+        return spawnIngredient(ing, pos);
+      }
+
+      function toggleGrill() {
+        grillClosed = !grillClosed;
+        grillTargetAngle = grillClosed ? 0.0 : -0.85;
+        sfx.playThud(0.6);
+      }
+
+      function hitRadio() {
+        sfx.init();
+        if (sfx.radioStatic) {
+          sfx.radioStatic = false;
+          showToast('Стукнул по радио — помехи пропали!');
+        } else {
+          sfx.radioTrack = (sfx.radioTrack + 1) % 3;
+          showToast(`Радио: Волна #${sfx.radioTrack + 1}`);
+        }
+        sfx.playThud(0.7);
+      }
+
+      function getAimTarget() {
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        const candidates = [...interactables, ...spawners, grillGroup, cashGroup];
+        const hits = raycaster.intersectObjects(candidates, true);
+        if (hits.length === 0 || hits[0].distance > 3.2) return null;
+        let obj = hits[0].object;
+        while (obj.parent && obj.parent !== scene) {
+          if (obj.userData && (obj.userData.type || obj.userData.isSpawner)) break;
+          if (obj === grillGroup || obj === cashGroup) break;
+          obj = obj.parent;
+        }
+        return { obj, point: hits[0].point };
+      }
+
+      function flatGrabOrDrop() {
+        sfx.init();
+        if (flatHeldItem) {
+          flatHeldItem.userData.grabbedBy = null;
+          flatHeldItem.userData.vel.set(0, -0.2, 0);
+          flatHeldItem = null;
+          flatTilted = false;
+          return;
+        }
+        const hit = getAimTarget();
+        if (!hit) return;
+        const obj = hit.obj;
+        if (obj === cashGroup) { openShop(); return; }
+        if (obj === grillGroup) { toggleGrill(); return; }
+        if (obj.userData.isSpawner) {
+          const spawned = handleSpawner(obj.userData.spawnType, hit.point.clone().add(new THREE.Vector3(0, 0.1, 0)));
+          if (spawned) {
+            flatHeldItem = spawned;
+            spawned.userData.grabbedBy = 'flat';
+          }
+          return;
+        }
+        if (interactables.includes(obj)) {
+          flatHeldItem = obj;
+          obj.userData.grabbedBy = 'flat';
+          obj.userData.vel.set(0, 0, 0);
+        }
+      }
+
+      function flatThrow() {
+        if (!flatHeldItem) return;
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        flatHeldItem.userData.grabbedBy = null;
+        flatHeldItem.userData.vel.copy(dir.multiplyScalar(7.5)).add(new THREE.Vector3(0, 1.5, 0));
+        flatHeldItem = null;
+        flatTilted = false;
+        sfx.playThud(0.4);
+      }
+
+      function flatAction() {
+        sfx.init();
+        const hit = getAimTarget();
+        if (hit && hit.obj === grillGroup) { toggleGrill(); return; }
+        if (hit && hit.obj === radioObj) { hitRadio(); return; }
+        if (hit && hit.obj === cashGroup) { openShop(); return; }
+        if (activeLavash) {
+          rollShawarma(activeLavash);
+        } else if (flatHeldItem === radioObj) {
+          hitRadio();
+        }
+      }
+
+      // Mouse & Keyboard Listeners
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (!isPlaying) return;
+        if (e.code === 'KeyE') flatGrabOrDrop();
+        if (e.code === 'KeyG') flatThrow();
+        if (e.code === 'KeyQ' || e.code === 'KeyR') flatTilted = !flatTilted;
+        if (e.code === 'KeyF') flatAction();
+        if (e.code === 'Tab') { e.preventDefault(); toggleShop(); }
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+      canvas.addEventListener('mousedown', e => {
+        if (!isPlaying || renderer.xr.isPresenting) return;
+        sfx.init();
+        if (e.button === 2) { flatThrow(); return; }
+        isDraggingLook = true;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        if (document.pointerLockElement !== canvas && !('ontouchstart' in window)) {
+          try { canvas.requestPointerLock(); } catch (err) {}
+        } else {
+          flatGrabOrDrop();
+        }
+      });
+
+      window.addEventListener('mouseup', () => { isDraggingLook = false; });
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+      window.addEventListener('mousemove', e => {
+        if (!isPlaying || renderer.xr.isPresenting) return;
+        if (document.pointerLockElement === canvas) {
+          yaw -= e.movementX * 0.0022;
+          pitch = Math.max(-1.25, Math.min(1.25, pitch - e.movementY * 0.0022));
+        } else if (isDraggingLook) {
+          const dx = e.clientX - lastPointerX;
+          const dy = e.clientY - lastPointerY;
+          lastPointerX = e.clientX;
+          lastPointerY = e.clientY;
+          yaw -= dx * 0.004;
+          pitch = Math.max(-1.25, Math.min(1.25, pitch - dy * 0.004));
+        }
+      });
+
+      // Touch Look & Virtual Joystick
+      let lookTouchId = null, touchLastX = 0, touchLastY = 0;
+      canvas.addEventListener('touchstart', e => {
+        if (!isPlaying) return;
+        sfx.init();
+        for (const t of e.changedTouches) {
+          if (lookTouchId === null && t.clientX > 140) {
+            lookTouchId = t.identifier;
+            touchLastX = t.clientX;
+            touchLastY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', e => {
+        if (!isPlaying) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) {
+            yaw -= (t.clientX - touchLastX) * 0.005;
+            pitch = Math.max(-1.25, Math.min(1.25, pitch - (t.clientY - touchLastY) * 0.005));
+            touchLastX = t.clientX;
+            touchLastY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', e => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) lookTouchId = null;
+        }
+      });
+
+      const joyZone = document.getElementById('joystick-zone');
+      const joyKnob = document.getElementById('joystick-knob');
+      joyZone.addEventListener('touchmove', e => {
+        e.preventDefault();
+        const rect = joyZone.getBoundingClientRect();
+        const t = e.touches[0];
+        let dx = (t.clientX - (rect.left + rect.width / 2)) / 42;
+        let dy = (t.clientY - (rect.top + rect.height / 2)) / 42;
+        const len = Math.hypot(dx, dy);
+        if (len > 1) { dx /= len; dy /= len; }
+        joyVec = { x: dx, y: dy };
+        joyKnob.style.transform = `translate(calc(-50% + ${dx * 30}px), calc(-50% + ${dy * 30}px))`;
+      }, { passive: false });
+      joyZone.addEventListener('touchend', () => {
+        joyVec = { x: 0, y: 0 };
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+      });
+
+      document.getElementById('t-grab').addEventListener('click', flatGrabOrDrop);
+      document.getElementById('t-throw').addEventListener('click', flatThrow);
+      document.getElementById('t-tilt').addEventListener('click', () => { flatTilted = !flatTilted; });
+      document.getElementById('t-use').addEventListener('click', flatAction);
+
+      // =========================================================
+      // 12. UI, SHOP & WEBXR SESSION MANAGEMENT
+      // =========================================================
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        const el = document.createElement('div');
+        el.className = 'toast-msg';
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 2800);
+      }
+
+      function showEventBanner(text) {
+        const b = document.getElementById('event-banner');
+        b.textContent = text;
+        b.style.display = text ? 'block' : 'none';
+      }
+
+      function updateHUD() {
+        document.getElementById('ui-money').textContent = gameState.money;
+        document.getElementById('ui-rep').textContent = gameState.reputation.toFixed(1);
+        document.getElementById('ui-shift').textContent = gameState.shift;
+        document.getElementById('ui-orders').textContent = gameState.ordersCompleted;
+        document.getElementById('shop-money').textContent = gameState.money;
+        neonInteriorLight.intensity = gameState.upgrades.neonTuning ? 1.2 : 0;
+        spit2Group.visible = gameState.upgrades.secondSpit;
+      }
+
+      function renderShop() {
+        const list = document.getElementById('shop-list');
+        list.innerHTML = '';
+        UPGRADE_CATALOG.forEach(up => {
+          const owned = !!gameState.upgrades[up.id];
+          const card = document.createElement('div');
+          card.className = 'upgrade-item';
+          card.innerHTML = `
+            <div>
+              <div class="upgrade-title">${up.name}</div>
+              <div class="upgrade-desc">${up.desc}</div>
+            </div>
+            <button class="upgrade-btn ${owned ? 'owned' : ''}" ${owned || gameState.money < up.price ? 'disabled' : ''} data-id="${up.id}">
+              ${owned ? '✓ КУПЛЕНО' : `КУПИТЬ ЗА ${up.price}₽`}
+            </button>
+          `;
+          const btn = card.querySelector('button');
+          if (!owned) {
+            btn.addEventListener('click', () => {
+              if (gameState.money < up.price) return;
+              gameState.money -= up.price;
+              gameState.upgrades[up.id] = true;
+              if (up.id === 'expandedFridge') populateFridge();
+              if (up.id === 'goldenCleaver') {
+                knifeObj.children[1].material.color.setHex(0xfacc15);
+                knifeObj.userData.name = 'Золотой тесак';
+              }
+              saveState();
+              updateHUD();
+              renderShop();
+              sfx.playCoins();
+              showToast(`Куплено: ${up.name}!`);
+            });
+          }
+          list.appendChild(card);
+        });
+      }
+
+      function openShop() {
+        if (document.pointerLockElement) document.exitPointerLock();
+        renderShop();
+        document.getElementById('shop-modal').classList.add('open');
+      }
+      function toggleShop() {
+        const m = document.getElementById('shop-modal');
+        if (m.classList.contains('open')) m.classList.remove('open');
+        else openShop();
+      }
+
+      document.getElementById('btn-shop').addEventListener('click', openShop);
+      document.getElementById('btn-close-shop').addEventListener('click', () => {
+        document.getElementById('shop-modal').classList.remove('open');
+      });
+
+      document.getElementById('btn-mute').addEventListener('click', () => {
+        sfx.init();
+        sfx.setMute(!sfx.muted);
+        document.getElementById('btn-mute').textContent = sfx.muted ? '🔇 Без звука' : '🔊 Звук';
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        gameState = JSON.parse(JSON.stringify(defaultState));
+        saveState();
+        updateHUD();
+        showToast('Прогресс сброшен!');
+      });
+
+      function startGameUI() {
+        sfx.init();
+        isPlaying = true;
+        document.getElementById('splash-screen').classList.add('hidden');
+        document.getElementById('hud').style.display = 'flex';
+        document.getElementById('crosshair').style.display = 'block';
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+          document.getElementById('touch-controls').style.display = 'block';
+        }
+        updateHUD();
+        if (!currentCustomer) spawnCustomer(false);
+      }
+
+      document.getElementById('btn-start-flat').addEventListener('click', startGameUI);
+
+      async function enterVR() {
+        sfx.init();
+        if (!navigator.xr) {
+          showToast('WebXR недоступен в этом браузере. Откройте на Meta Quest!');
+          return;
+        }
+        try {
+          const supported = await navigator.xr.isSessionSupported('immersive-vr');
+          if (!supported) {
+            showToast('VR-гарнитура не обнаружена. Запускаем обычный режим!');
+            startGameUI();
+            return;
+          }
+          const session = await navigator.xr.requestSession('immersive-vr', {
+            optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+          });
+          renderer.xr.setSession(session);
+          startGameUI();
+          document.getElementById('crosshair').style.display = 'none';
+          document.getElementById('btn-vr-hud').classList.add('vr-active');
+          session.addEventListener('end', () => {
+            document.getElementById('btn-vr-hud').classList.remove('vr-active');
+          });
+        } catch (err) {
+          showToast('Не удалось запустить WebXR: ' + err.message);
+        }
+      }
+
+      document.getElementById('btn-enter-vr').addEventListener('click', enterVR);
+      document.getElementById('btn-vr-hud').addEventListener('click', enterVR);
+
+      // =========================================================
+      // 13. MAIN GAME LOOP (72-90 FPS OPTIMIZED)
+      // =========================================================
+      let lastTime = performance.now();
+      let sliceCooldown = 0;
+      let sauceCooldown = 0;
+      let steamCooldown = 0;
+      let radioGlitchTimer = 18;
+
+      renderer.setAnimationLoop((now) => {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Snow animation
+        const posArr = snowGeo.attributes.position.array;
+        for (let i = 0; i < snowCount; i++) {
+          posArr[i * 3 + 1] -= dt * 1.1;
+          posArr[i * 3] += Math.sin(now * 0.001 + i) * dt * 0.15;
+          if (posArr[i * 3 + 1] < 0) posArr[i * 3 + 1] = 8;
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+
+        // Spit rotation & meat burn logic
+        spitMeat.rotation.y += dt * 1.1;
+        if (spit2Group.visible) spit2Group.children[2].rotation.y += dt * 1.1;
+        spitBurnTimer += dt;
+        const burnFactor = Math.min(1, spitBurnTimer / 45);
+        spitMeatMat.color.setRGB(1 - burnFactor * 0.55, 1 - burnFactor * 0.7, 1 - burnFactor * 0.7);
+
+        // Radio glitch check
+        sfx.updateRadio(dt);
+        if (isPlaying && !sfx.radioStatic) {
+          radioGlitchTimer -= dt * (gameState.upgrades.betterRadio ? 0.5 : 1.0);
+          if (radioGlitchTimer <= 0) {
+            sfx.radioStatic = true;
+            radioGlitchTimer = 25 + Math.random() * 20;
+            showToast('📻 Радио зашипело! Стукни по нему (F)!');
+          }
+        }
+
+        // Grill animation
+        grillLidPivot.rotation.x += (grillTargetAngle - grillLidPivot.rotation.x) * Math.min(1, dt * 10);
+
+        // Steam particles
+        for (let i = steamParticles.length - 1; i >= 0; i--) {
+          const p = steamParticles[i];
+          p.life -= dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.scale.addScalar(dt * 0.8);
+          p.mesh.material.opacity = Math.max(0, p.life * 0.4);
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            steamParticles.splice(i, 1);
+          }
+        }
+
+        // Sauce drops physics & coloring lavash
+        for (let i = sauceDrops.length - 1; i >= 0; i--) {
+          const d = sauceDrops[i];
+          d.vy -= 4.5 * dt;
+          d.mesh.position.y += d.vy * dt;
+          if (activeLavash && d.mesh.position.distanceTo(activeLavash.position) < 0.24) {
+            if (d.isSpicy) activeLavash.userData.contents.spicy++;
+            else activeLavash.userData.contents.garlic++;
+            // Leave visual stain on lavash
+            const stain = new THREE.Mesh(
+              new THREE.CircleGeometry(0.025, 8),
+              new THREE.MeshBasicMaterial({ color: d.isSpicy ? 0xdc2626 : 0xfefce8 })
+            );
+            stain.rotation.x = -Math.PI / 2;
+            stain.position.set(
+              d.mesh.position.x - activeLavash.position.x,
+              0.008,
+              d.mesh.position.z - activeLavash.position.z
+            );
+            activeLavash.add(stain);
+            scene.remove(d.mesh);
+            sauceDrops.splice(i, 1);
+          } else if (d.mesh.position.y < 0.85) {
+            scene.remove(d.mesh);
+            sauceDrops.splice(i, 1);
+          }
+        }
+
+        // Night events timer
+        if (activeEvent) {
+          eventTimer -= dt;
+          if (activeEvent === 'inspector') {
+            // Check if any garbage item is on tables (not inside trash bin)
+            const hasExposedJunk = interactables.some(it =>
+              it.userData.isGarbage && it.position.distanceTo(trashBin.position) > 0.45 && it.position.y > 0.5
+            );
+            if (!hasExposedJunk) {
+              activeEvent = null;
+              showEventBanner('');
+              showToast('Инспектор СЭС доволен чистотой! +100₽ премия!');
+              gameState.money += 100;
+              sfx.playCoins();
+              saveState(); updateHUD();
+              spawnCustomer(false);
+            } else if (eventTimer <= 0) {
+              activeEvent = null;
+              showEventBanner('');
+              showToast('ШТРАФ СЭС -120₽ за грязь на столе!');
+              gameState.money = Math.max(0, gameState.money - 120);
+              sfx.playBadOrder();
+              saveState(); updateHUD();
+              spawnCustomer(false);
+            }
+          } else if (activeEvent === 'rush' && eventTimer <= 0) {
+            activeEvent = null;
+            showEventBanner('');
+          }
+        }
+
+        // Customer idle animation
+        if (currentCustomer) {
+          currentCustomer.userData.animTime += dt;
+          currentCustomer.position.y = Math.abs(Math.sin(currentCustomer.userData.animTime * 2.5)) * 0.03;
+        }
+
+        // Movement: VR thumbsticks or Flat WASD + Touch
+        if (renderer.xr.isPresenting) {
+          const session = renderer.xr.getSession();
+          if (session) {
+            for (const src of session.inputSources) {
+              if (!src.gamepad) continue;
+              const axes = src.gamepad.axes;
+              if (src.handedness === 'left' && axes.length >= 4) {
+                const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+                fwd.y = 0; fwd.normalize();
+                const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+                right.y = 0; right.normalize();
+                playerRig.position.addScaledVector(right, axes[2] * dt * 1.8);
+                playerRig.position.addScaledVector(fwd, -axes[3] * dt * 1.8);
+              }
+              if (src.handedness === 'right' && axes.length >= 4) {
+                playerRig.rotation.y -= axes[2] * dt * 2.0;
+              }
+            }
+          }
+        } else if (isPlaying) {
+          camera.rotation.order = 'YXZ';
+          camera.rotation.y = yaw;
+          camera.rotation.x = pitch;
+
+          let mx = joyVec.x, mz = joyVec.y;
+          if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+          if (mx !== 0 || mz !== 0) {
+            const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+            const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+            playerRig.position.addScaledVector(fwd, -mz * dt * 2.4);
+            playerRig.position.addScaledVector(right, mx * dt * 2.4);
+          }
+
+          // Crosshair hover label
+          const aim = getAimTarget();
+          const ch = document.getElementById('crosshair');
+          const lbl = document.getElementById('target-label');
+          if (aim && !flatHeldItem) {
+            ch.classList.add('active');
+            lbl.style.display = 'block';
+            lbl.textContent = aim.obj === grillGroup ? 'Гриль-пресс (F — открыть/закрыть)'
+              : (aim.obj === cashGroup ? 'Касса bysaful (ЛКМ/Tab)' : (aim.obj.userData.name || 'Предмет'));
+          } else {
+            ch.classList.remove('active');
+            lbl.style.display = 'none';
+          }
+        }
+
+        // Clamp player inside kiosk bounds
+        playerRig.position.x = Math.max(-0.95, Math.min(0.95, playerRig.position.x));
+        playerRig.position.z = Math.max(-0.45, Math.min(1.25, playerRig.position.z));
+
+        // Update VR grabbed items & velocity history
+        hands.forEach(h => {
+          const curPos = getWorldPos(h.grip);
+          const frameVel = curPos.clone().sub(h.prevPos).divideScalar(Math.max(0.005, dt));
+          h.prevPos.copy(curPos);
+          if (h.grabbed) {
+            h.velHistory.push(frameVel);
+            if (h.velHistory.length > 5) h.velHistory.shift();
+            h.grabbed.position.copy(curPos);
+            h.grip.getWorldQuaternion(h.grabbed.quaternion);
+          }
+        });
+
+        // Update Flat held item
+        if (flatHeldItem) {
+          const targetPos = new THREE.Vector3(0, -0.1, -0.58).applyMatrix4(camera.matrixWorld);
+          flatHeldItem.position.lerp(targetPos, Math.min(1, dt * 18));
+          flatHeldItem.rotation.set(flatTilted ? 2.4 : 0, yaw, 0);
+        }
+
+        // Gameplay Interactions: Knife slicing Spit, Sauce pouring, Grill cooking, Scale weight
+        sliceCooldown = Math.max(0, sliceCooldown - dt);
+        sauceCooldown = Math.max(0, sauceCooldown - dt);
+        steamCooldown = Math.max(0, steamCooldown - dt);
+
+        if (knifeObj.userData.grabbedBy && sliceCooldown <= 0) {
+          const nearSpit1 = knifeObj.position.distanceTo(spitGroup.position.clone().add(new THREE.Vector3(0, 0.42, 0))) < 0.34;
+          const nearSpit2 = spit2Group.visible && knifeObj.position.distanceTo(spit2Group.position.clone().add(new THREE.Vector3(0, 0.42, 0))) < 0.34;
+          if (nearSpit1 || nearSpit2) {
+            sliceCooldown = gameState.upgrades.electroKnife ? 0.16 : 0.4;
+            spitBurnTimer = Math.max(0, spitBurnTimer - 8);
+            const dropPos = (nearSpit1 ? spitGroup.position : spit2Group.position).clone().add(new THREE.Vector3(-0.22, 0.25, 0));
+            const meatSlice = spawnIngredient('meat', dropPos);
+            meatSlice.userData.vel.set(-0.6, 0.8, (Math.random() - 0.5) * 0.5);
+            sfx.playSlice();
+            if (typeof knifeObj.userData.grabbedBy === 'object') {
+              pulseHaptic(knifeObj.userData.grabbedBy.index, 0.45, 45);
+            }
+          }
+        }
+
+        // Sauce pouring when tilted upside down
+        [garlicBottle, spicyBottle].forEach(bottle => {
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(bottle.quaternion);
+          if (up.y < -0.25 && sauceCooldown <= 0) {
+            sauceCooldown = 0.16;
+            const nozzle = bottle.position.clone().add(up.multiplyScalar(0.18));
+            spawnSauceDrop(nozzle, bottle === spicyBottle);
+            sfx.playSauceDrop();
+          }
+        });
+
+        // Grill cooking check
+        let grillActive = false;
+        let scaleWeight = 0;
+
+        for (let i = interactables.length - 1; i >= 0; i--) {
+          const item = interactables[i];
+          if (!item.userData.grabbedBy) {
+            // Simple gravity & table collisions
+            item.userData.vel.y -= 9.8 * dt;
+            item.position.addScaledVector(item.userData.vel, dt);
+
+            const inKioskX = Math.abs(item.position.x) < 1.85;
+            const inKioskZ = item.position.z > -1.3 && item.position.z < 1.75;
+            const onFrontTable = inKioskZ && item.position.z < -0.62 && Math.abs(item.position.x) < 1.75;
+            const onSideTable = inKioskZ && item.position.z > -0.62 && Math.abs(item.position.x) > 1.08 && inKioskX;
+
+            let floorY = 0.03;
+            if (onFrontTable || onSideTable) floorY = 0.94;
+            if (item.position.y < floorY && item.position.y > floorY - 0.25 && inKioskX && inKioskZ) {
+              if (item.userData.vel.y < -1.5) sfx.playThud(Math.min(1, Math.abs(item.userData.vel.y) / 6));
+              item.position.y = floorY;
+              item.userData.vel.y = 0;
+              item.userData.vel.x *= 0.82;
+              item.userData.vel.z *= 0.82;
+            } else if (!inKioskZ && item.position.y < 0.04) {
+              item.position.y = 0.04;
+              item.userData.vel.multiplyScalar(0.6);
+            }
+
+            // Anti-Softlock: respawn key items if thrown outside or dropped far
+            if (item.userData.keyItem) {
+              const outOfBounds = item.position.z < -1.45 || item.position.y < 0.1 || Math.abs(item.position.x) > 2.2;
+              if (outOfBounds) {
+                item.userData.outTimer += dt;
+                if (item.userData.outTimer >= 1.5) {
+                  item.position.copy(item.userData.homePos);
+                  item.rotation.copy(item.userData.homeRot);
+                  item.userData.vel.set(0, 0, 0);
+                  item.userData.outTimer = 0;
+                  showToast(`✨ ${item.userData.name} возвращён на место!`);
+                }
+              } else {
+                item.userData.outTimer = 0;
+              }
+            }
+
+            // Customer window delivery check (z < -1.35 && y > 0.85)
+            if (item.position.z < -1.35 && item.position.y > 0.75 && (item.userData.type === 'shawarma' || item.userData.type === 'saft')) {
+              evaluateDelivery(item);
+              continue;
+            }
+          }
+
+          // Mechanical scale weight check
+          if (item.position.distanceTo(scaleGroup.position.clone().add(new THREE.Vector3(0, 0.2, 0))) < 0.24) {
+            scaleWeight += item.userData.weight;
+          }
+
+          // Shawarma on Grill check
+          if (item.userData.type === 'shawarma' && grillClosed && item.position.distanceTo(grillGroup.position) < 0.35) {
+            grillActive = true;
+            const speed = gameState.upgrades.proGrill ? 0.32 : 0.22;
+            item.userData.cookProgress += dt * speed;
+            if (steamCooldown <= 0) {
+              steamCooldown = 0.12;
+              spawnSteam(grillGroup.position.clone().add(new THREE.Vector3(0, 0.12, 0)));
+            }
+            if (item.userData.cookProgress >= 0.75 && item.userData.cookProgress < 1.5) {
+              item.userData.name = 'Шаурма (прожарена!)';
+              item.material.color.setHex(0xd4a373);
+            } else if (item.userData.cookProgress >= 1.5) {
+              item.userData.name = 'Сгоревший уголь';
+              item.material.color.setHex(0x1f2937);
+            }
+          }
+        }
+
+        sfx.setGrillSizzle(grillActive);
+        // Animate Soviet Scale Needle
+        const targetNeedleRot = -Math.min(2.2, scaleWeight * 1.4);
+        scaleNeedle.rotation.z += (targetNeedleRot - scaleNeedle.rotation.z) * Math.min(1, dt * 8);
+
+        renderer.render(scene, camera);
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    })();
+  </script>
+</body>
+</html>

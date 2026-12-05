@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>FNAF VR: HELP WANTED — PORT BY BYSAFUL</title>
+  <style>
+:root {
+  --bg: #030306;
+  --panel: #0b0910;
+  --border: #3a1a5e;
+  --accent: #9b26b6;
+  --text: #ece7f2;
+  --muted: #8b8299;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+#webgl-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+#launch-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(42, 12, 68, 0.55) 0%, #020204 75%);
+  padding: 20px;
+  transition: opacity 0.35s ease;
+}
+
+#launch-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.launch-card {
+  width: 100%;
+  max-width: 480px;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  padding: 32px 28px;
+  box-shadow: 0 24px 70px #000, inset 0 0 45px rgba(105, 25, 130, 0.2);
+  text-align: center;
+}
+
+.brand-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: #c77dff;
+  margin-bottom: 8px;
+}
+
+.game-title {
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #f4effa;
+  text-shadow: 2px 2px 0 #481063;
+  margin-bottom: 4px;
+}
+
+.subtitle {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.2em;
+  margin-bottom: 22px;
+}
+
+.xr-status-box {
+  background: #06050a;
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid #221a2e;
+  border-right: 1px solid #221a2e;
+  border-bottom: 1px solid #221a2e;
+  padding: 12px 14px;
+  margin-bottom: 22px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #c3bbd0;
+  text-align: left;
+}
+
+.xr-status-line {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  margin-bottom: 4px;
+}
+
+.xr-status-line.ready { color: #5ce08e; }
+.xr-status-line.unavailable { color: #e5a94c; }
+
+.vr-btn {
+  width: 100%;
+  padding: 16px 18px;
+  border: 1px solid #a83bc2;
+  background: #67177a;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.vr-btn:hover:not(:disabled) {
+  background: #841e9c;
+}
+
+.vr-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.credits-footer {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid #1f1928;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+</style>
+</head>
+<body>
+  <div id="webgl-container"></div>
+
+  <div id="launch-overlay">
+    <div class="launch-card">
+      <div class="brand-tag">FAZBEAR VIRTUAL EXPERIENCE</div>
+      <h1 class="game-title">HELP WANTED VR</h1>
+      <div class="subtitle">META QUEST 3S // IMMERSIVE WEBXR</div>
+
+      <div class="xr-status-box">
+        <div id="xr-badge" class="xr-status-line unavailable">CHECKING WEBXR...</div>
+        <div id="xr-desc">Поиск гарнитуры Meta Quest 3S и контроллеров...</div>
+      </div>
+
+      <button id="enter-vr-btn" class="vr-btn" disabled>ENTER VR</button>
+
+      <div class="credits-footer">
+        <span>PORT BY BYSAFUL</span>
+        <span>GITHUB: BYSAFUL</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  NS.CONFIG = {
+    PORT_CREDIT: 'PORT BY BYSAFUL',
+    GITHUB_LABEL: 'GITHUB: BYSAFUL',
+    GITHUB_URL: '',
+
+    CATEGORIES: [
+      { id: 'fnaf1', title: 'FNAF 1', subtitle: 'NIGHT 1 // SECURITY OFFICE', color: '#4c7ef3' },
+      { id: 'parts', title: 'PARTS & SERVICE', subtitle: 'BONNIE // MAINTENANCE', color: '#8f4cf3' },
+      { id: 'vent', title: 'VENT REPAIR', subtitle: 'MANGLE // SHAFT #4', color: '#e67e22' },
+      { id: 'dark', title: 'DARK ROOMS', subtitle: 'FUN WITH PLUSHTRAP', color: '#c92a2a' }
+    ]
+  };
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  class HWAudio {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.noiseBuffer = null;
+      this.initialized = false;
+      this.fanGain = null;
+      this._fwd = new THREE.Vector3();
+      this._up = new THREE.Vector3();
+    }
+
+    init() {
+      if (this.initialized) {
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.85;
+      this.master.connect(this.ctx.destination);
+
+      const len = Math.floor(this.ctx.sampleRate * 2.0);
+      this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        d[i] = (last + 0.04 * w) / 1.04;
+        last = d[i];
+        d[i] *= 2.1;
+      }
+
+      // Ненавязчивый фон вентиляции/офиса
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      this.fanGain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = 54;
+      lp.type = 'lowpass';
+      lp.frequency.value = 140;
+      this.fanGain.gain.value = 0.025;
+      osc.connect(lp);
+      lp.connect(this.fanGain);
+      this.fanGain.connect(this.master);
+      osc.start();
+
+      this.initialized = true;
+    }
+
+    updateListener(pos, quat) {
+      if (!this.initialized || !this.ctx) return;
+      const l = this.ctx.listener;
+      this._fwd.set(0, 0, -1).applyQuaternion(quat);
+      this._up.set(0, 1, 0).applyQuaternion(quat);
+      if (l.positionX) {
+        const t = this.ctx.currentTime;
+        l.positionX.setValueAtTime(pos.x, t);
+        l.positionY.setValueAtTime(pos.y, t);
+        l.positionZ.setValueAtTime(pos.z, t);
+        l.forwardX.setValueAtTime(this._fwd.x, t);
+        l.forwardY.setValueAtTime(this._fwd.y, t);
+        l.forwardZ.setValueAtTime(this._fwd.z, t);
+        l.upX.setValueAtTime(this._up.x, t);
+        l.upY.setValueAtTime(this._up.y, t);
+        l.upZ.setValueAtTime(this._up.z, t);
+      }
+    }
+
+    _panner(pos) {
+      const p = this.ctx.createPanner();
+      p.panningModel = 'HRTF';
+      p.distanceModel = 'inverse';
+      p.refDistance = 1.0;
+      p.maxDistance = 12.0;
+      if (p.positionX && pos) {
+        const t = this.ctx.currentTime;
+        p.positionX.setValueAtTime(pos.x, t);
+        p.positionY.setValueAtTime(pos.y, t);
+        p.positionZ.setValueAtTime(pos.z, t);
+      }
+      return p;
+    }
+
+    playClick(freq, pos) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(freq || 620, t);
+      o.frequency.exponentialRampToValueAtTime(180, t + 0.04);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      if (pos) {
+        const p = this._panner(pos);
+        o.connect(g); g.connect(p); p.connect(this.master);
+      } else {
+        o.connect(g); g.connect(this.master);
+      }
+      o.start(t); o.stop(t + 0.055);
+    }
+
+    playDoorSlam(pos) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(130, t);
+      o.frequency.exponentialRampToValueAtTime(34, t + 0.16);
+      g.gain.setValueAtTime(0.28, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      const p = this._panner(pos);
+      o.connect(g); g.connect(p); p.connect(this.master);
+      o.start(t); o.stop(t + 0.19);
+    }
+
+    playToneNote(freq) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      o.connect(g); g.connect(this.master);
+      o.start(t); o.stop(t + 0.36);
+    }
+
+    playStep(pos) {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(88, t);
+      o.frequency.exponentialRampToValueAtTime(30, t + 0.1);
+      g.gain.setValueAtTime(0.2, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      const p = this._panner(pos);
+      o.connect(g); g.connect(p); p.connect(this.master);
+      o.start(t); o.stop(t + 0.13);
+    }
+
+    playWinChime() {
+      if (!this.initialized) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, i) => {
+        const t = this.ctx.currentTime + i * 0.22;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(n, t);
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+        o.connect(g); g.connect(this.master);
+        o.start(t); o.stop(t + 0.46);
+      });
+    }
+
+    playJumpscare() {
+      if (!this.initialized) return;
+      const t = this.ctx.currentTime;
+      [290, 440, 660, 910].forEach((f, idx) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = idx % 2 === 0 ? 'sawtooth' : 'square';
+        o.frequency.setValueAtTime(f, t);
+        o.frequency.linearRampToValueAtTime(f * 1.25, t + 0.2);
+        o.frequency.linearRampToValueAtTime(f * 0.88, t + 1.25);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.15, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+        o.connect(g); g.connect(this.master);
+        o.start(t); o.stop(t + 1.32);
+      });
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1350;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.32, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+      src.connect(bp); bp.connect(ng); ng.connect(this.master);
+      src.start(t); src.stop(t + 1.25);
+    }
+  }
+
+  NS.HWAudio = HWAudio;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  // Перчатки техника Fazbear Entertainment в стиле FNAF: Help Wanted
+  class HWHands {
+    constructor(renderer, playerRig) {
+      this.renderer = renderer;
+      this.playerRig = playerRig;
+
+      this._tmpOrigin = new THREE.Vector3();
+      this._tmpQuat = new THREE.Quaternion();
+      this._tmpDir = new THREE.Vector3();
+      this._raycaster = new THREE.Raycaster();
+      this._raycaster.near = 0.04;
+      this._raycaster.far = 7.0;
+
+      this.hands = {
+        left: this._createHand('left'),
+        right: this._createHand('right')
+      };
+
+      this._setupControllers();
+    }
+
+    _createHand(side) {
+      const root = new THREE.Group();
+      root.name = `HW_Glove_${side}`;
+      const built = this._buildTechnicianGlove(side);
+      root.add(built.group);
+
+      const rayGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -4.5)
+      ]);
+      const rayMat = new THREE.LineBasicMaterial({
+        color: 0xb968ff,
+        transparent: true,
+        opacity: 0.78
+      });
+      const rayLine = new THREE.Line(rayGeo, rayMat);
+      rayLine.visible = false;
+      root.add(rayLine);
+
+      this.playerRig.add(root);
+
+      return {
+        side,
+        controller: null,
+        grip: null,
+        xrHand: null,
+        inputSource: null,
+        connected: false,
+        root,
+        socketAnchor: built.socketAnchor,
+        fingers: built.fingers,
+        rayLine,
+        worldPos: new THREE.Vector3(),
+        worldQuat: new THREE.Quaternion(),
+        buttons: {
+          trigger: false,
+          triggerVal: 0,
+          grip: false,
+          gripVal: 0,
+          ab: false,
+          prevTrigger: false,
+          prevGrip: false,
+          prevAb: false
+        }
+      };
+    }
+
+    _buildTechnicianGlove(side) {
+      const m = side === 'left' ? -1 : 1;
+      const g = new THREE.Group();
+
+      // Тёмная тактическая перчатка Fazbear с оранжевым/фиолетовым акцентом
+      const gloveMat = new THREE.MeshStandardMaterial({
+        color: 0x1e1f26,
+        roughness: 0.62,
+        metalness: 0.18
+      });
+      const padMat = new THREE.MeshStandardMaterial({
+        color: 0x2c2e38,
+        roughness: 0.45,
+        metalness: 0.35
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: 0xd97a26,
+        emissive: 0x3b1b04,
+        roughness: 0.4,
+        metalness: 0.5
+      });
+
+      // Манжета и браслет
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.07, 12), gloveMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.z = 0.055;
+      g.add(cuff);
+
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.014, 12), trimMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.z = 0.025;
+      g.add(band);
+
+      // Защитная накладка на тыльной стороне ладони
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.026, 0.086), gloveMat);
+      palm.position.set(0, 0, -0.015);
+      const knuckleGuard = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.014, 0.024), padMat);
+      knuckleGuard.position.set(0, 0.013, -0.044);
+      g.add(palm, knuckleGuard);
+
+      const socketAnchor = new THREE.Group();
+      socketAnchor.position.set(0, -0.012, -0.028);
+      g.add(socketAnchor);
+
+      const fingers = {};
+      const specs = [
+        { name: 'index', x: -0.026 * m, l1: 0.035, l2: 0.027, r: 0.0086 },
+        { name: 'middle', x: -0.008 * m, l1: 0.04, l2: 0.03, r: 0.009 },
+        { name: 'ring', x: 0.011 * m, l1: 0.036, l2: 0.026, r: 0.0084 },
+        { name: 'pinky', x: 0.028 * m, l1: 0.028, l2: 0.022, r: 0.0074 }
+      ];
+
+      specs.forEach((s) => {
+        const base = new THREE.Group();
+        base.position.set(s.x, 0.002, -0.056);
+
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.9, s.r, s.l1, 8), gloveMat);
+        seg1.rotation.x = Math.PI / 2;
+        seg1.position.z = -s.l1 / 2;
+        base.add(seg1);
+
+        const mid = new THREE.Group();
+        mid.position.set(0, 0, -s.l1);
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.78, s.r * 0.9, s.l2, 8), padMat);
+        seg2.rotation.x = Math.PI / 2;
+        seg2.position.z = -s.l2 / 2;
+        mid.add(seg2);
+
+        base.add(mid);
+        g.add(base);
+        fingers[s.name] = { base, mid };
+      });
+
+      const thumbBase = new THREE.Group();
+      thumbBase.position.set(-0.042 * m, -0.005, -0.012);
+      thumbBase.rotation.set(0.18, 0.52 * m, -0.34 * m);
+      const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.01, 0.032, 8), gloveMat);
+      t1.rotation.x = Math.PI / 2;
+      t1.position.z = -0.016;
+      thumbBase.add(t1);
+
+      const thumbTip = new THREE.Group();
+      thumbTip.position.set(0, 0, -0.032);
+      const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.009, 0.025, 8), padMat);
+      t2.rotation.x = Math.PI / 2;
+      t2.position.z = -0.012;
+      thumbTip.add(t2);
+      thumbBase.add(thumbTip);
+      g.add(thumbBase);
+      fingers.thumb = { base: thumbBase, mid: thumbTip };
+
+      return { group: g, socketAnchor, fingers };
+    }
+
+    _setupControllers() {
+      for (let i = 0; i < 2; i++) {
+        const controller = this.renderer.xr.getController(i);
+        const grip = this.renderer.xr.getControllerGrip(i);
+        const xrHand = this.renderer.xr.getHand ? this.renderer.xr.getHand(i) : null;
+
+        this.playerRig.add(controller, grip);
+        if (xrHand) this.playerRig.add(xrHand);
+
+        controller.addEventListener('connected', (e) => {
+          const src = e.data;
+          const side = src && src.handedness === 'left' ? 'left' : 'right';
+          const h = this.hands[side];
+          h.controller = controller;
+          h.grip = grip;
+          h.xrHand = xrHand;
+          h.inputSource = src;
+          h.connected = true;
+        });
+
+        controller.addEventListener('disconnected', () => {
+          ['left', 'right'].forEach((side) => {
+            if (this.hands[side].controller === controller) {
+              this.hands[side].connected = false;
+              this.hands[side].inputSource = null;
+            }
+          });
+        });
+      }
+    }
+
+    _readGamepad(h) {
+      const b = h.buttons;
+      b.prevTrigger = b.trigger;
+      b.prevGrip = b.grip;
+      b.prevAb = b.ab;
+
+      const gp = h.inputSource && h.inputSource.gamepad;
+      if (!gp) {
+        b.trigger = b.grip = b.ab = false;
+        b.triggerVal = b.gripVal = 0;
+        return;
+      }
+      const btns = gp.buttons || [];
+      b.triggerVal = btns[0] ? btns[0].value : 0;
+      b.trigger = btns[0] ? (btns[0].pressed || b.triggerVal > 0.6) : false;
+      b.gripVal = btns[1] ? btns[1].value : 0;
+      b.grip = btns[1] ? (btns[1].pressed || b.gripVal > 0.6) : false;
+      b.ab = Boolean((btns[4] && btns[4].pressed) || (btns[5] && btns[5].pressed));
+    }
+
+    update(dt, showRays) {
+      const alpha = Math.min(1, dt * 28);
+      const sides = ['left', 'right'];
+      for (let i = 0; i < sides.length; i++) {
+        const h = this.hands[sides[i]];
+        h.rayLine.visible = showRays && h.connected;
+
+        if (h.connected && h.grip) {
+          this._readGamepad(h);
+          h.root.position.lerp(h.grip.position, alpha);
+          h.root.quaternion.slerp(h.grip.quaternion, alpha);
+          h.root.getWorldPosition(h.worldPos);
+          h.root.getWorldQuaternion(h.worldQuat);
+
+          const tc = h.buttons.triggerVal;
+          const gc = h.buttons.gripVal;
+          h.fingers.index.base.rotation.x = tc * 1.15;
+          h.fingers.index.mid.rotation.x = tc * 1.05;
+          ['middle', 'ring', 'pinky'].forEach((n) => {
+            h.fingers[n].base.rotation.x = gc * 1.2;
+            h.fingers[n].mid.rotation.x = gc * 1.1;
+          });
+          h.fingers.thumb.mid.rotation.x = gc * 0.75;
+        }
+      }
+    }
+
+    pulse(intensity, ms) {
+      ['left', 'right'].forEach((s) => {
+        const gp = this.hands[s].inputSource && this.hands[s].inputSource.gamepad;
+        if (gp && gp.hapticActuators && gp.hapticActuators.length > 0) {
+          gp.hapticActuators[0].pulse(intensity, ms).catch(() => {});
+        }
+      });
+    }
+
+    justPressed(side, btn) {
+      const h = this.hands[side];
+      if (!h || !h.connected) return false;
+      const b = h.buttons;
+      if (btn === 'trigger') return b.trigger && !b.prevTrigger;
+      if (btn === 'grip') return b.grip && !b.prevGrip;
+      if (btn === 'ab') return b.ab && !b.prevAb;
+      return false;
+    }
+
+    held(side, btn) {
+      const h = this.hands[side];
+      if (!h || !h.connected) return false;
+      const b = h.buttons;
+      if (btn === 'trigger') return b.trigger;
+      if (btn === 'grip') return b.grip;
+      return false;
+    }
+
+    getRaycaster(side) {
+      const h = this.hands[side];
+      if (!h || !h.connected) return null;
+      h.root.getWorldPosition(this._tmpOrigin);
+      h.root.getWorldQuaternion(this._tmpQuat);
+      this._tmpDir.set(0, 0, -1).applyQuaternion(this._tmpQuat).normalize();
+      this._raycaster.set(this._tmpOrigin, this._tmpDir);
+      return this._raycaster;
+    }
+  }
+
+  NS.HWHands = HWHands;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  class HWHub {
+    constructor(scene, audio, onSelectMode) {
+      this.scene = scene;
+      this.audio = audio;
+      this.onSelectMode = onSelectMode;
+
+      this.group = new THREE.Group();
+      this.group.name = 'HW_Hub';
+      this.blacklight = false;
+      this.hoveredId = null;
+      this.hitZones = [];
+      this.statusBanner = '';
+
+      this.canvas = document.createElement('canvas');
+      this.canvas.width = 1280;
+      this.canvas.height = 880;
+      this.ctx = this.canvas.getContext('2d');
+      this.tex = new THREE.CanvasTexture(this.canvas);
+      this.tex.encoding = THREE.sRGBEncoding;
+
+      this._buildEnvironment();
+      this.redraw();
+      this.scene.add(this.group);
+    }
+
+    _buildEnvironment() {
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 10),
+        new THREE.MeshStandardMaterial({ color: 0x100e17, roughness: 0.85 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      this.group.add(floor);
+
+      // Стол Prize Counter перед игроком
+      const deskMat = new THREE.MeshStandardMaterial({ color: 0x1b1626, roughness: 0.72 });
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.9, 0.75), deskMat);
+      desk.position.set(0, 0.45, -1.55);
+      this.group.add(desk);
+
+      // Монитор выбора режимов на столе
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.15, 1.48, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x14121a, roughness: 0.5, metalness: 0.4 })
+      );
+      frame.position.set(0, 1.56, -1.78);
+      this.group.add(frame);
+
+      this.screenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.04, 1.4),
+        new THREE.MeshBasicMaterial({ map: this.tex })
+      );
+      this.screenMesh.position.set(0, 1.56, -1.735);
+      this.group.add(this.screenMesh);
+
+      // Рычаг / кнопка Blacklight слева на столе
+      this.blButton = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.07, 0.05, 14),
+        new THREE.MeshStandardMaterial({ color: 0x7b2cbf, emissive: 0x2a0845, roughness: 0.35 })
+      );
+      this.blButton.position.set(-1.05, 0.925, -1.35);
+      this.group.add(this.blButton);
+
+      // Плюшевый Фредди на стойке справа
+      const bear = new THREE.Group();
+      const fur = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
+      const bBody = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), fur);
+      bBody.position.y = 0.09;
+      const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), fur);
+      bHead.position.y = 0.22;
+      const bHat = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.04, 8), new THREE.MeshStandardMaterial({ color: 0x111115 }));
+      bHat.position.y = 0.3;
+      bear.add(bBody, bHead, bHat);
+      bear.position.set(1.08, 0.9, -1.35);
+      bear.rotation.y = -0.45;
+      this.group.add(bear);
+
+      this.hubLight = new THREE.PointLight(0x5b3fd6, 1.6, 8, 2);
+      this.hubLight.position.set(0, 2.5, -0.6);
+      this.group.add(this.hubLight);
+
+      this.ambient = new THREE.HemisphereLight(0x2a2342, 0x0a080f, 0.45);
+      this.group.add(this.ambient);
+    }
+
+    setBanner(text) {
+      this.statusBanner = text || '';
+      this.redraw();
+    }
+
+    toggleBlacklight() {
+      this.blacklight = !this.blacklight;
+      this.hubLight.color.setHex(this.blacklight ? 0xb5179e : 0x5b3fd6);
+      this.hubLight.intensity = this.blacklight ? 2.2 : 1.6;
+      this.blButton.material.emissive.setHex(this.blacklight ? 0x9d4edd : 0x2a0845);
+      this.audio.playClick(780);
+      this.redraw();
+    }
+
+    redraw() {
+      const ctx = this.ctx;
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      this.hitZones = [];
+
+      ctx.fillStyle = this.blacklight ? '#12051c' : '#090912';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = this.blacklight ? '#c77dff' : '#4c7ef3';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(16, 16, W - 32, H - 32);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f2edf7';
+      ctx.font = '900 46px "Segoe UI", sans-serif';
+      ctx.fillText('FAZBEAR VIRTUAL EXPERIENCE', W / 2, 74);
+
+      if (this.statusBanner) {
+        ctx.fillStyle = '#ffd166';
+        ctx.font = 'bold 24px "Segoe UI", sans-serif';
+        ctx.fillText(this.statusBanner, W / 2, 118);
+      } else {
+        ctx.fillStyle = '#9a8fb0';
+        ctx.font = '600 22px "Segoe UI", sans-serif';
+        ctx.fillText('SELECT CATEGORY TO START', W / 2, 118);
+      }
+
+      const cats = NS.CONFIG.CATEGORIES;
+      const cardW = 540;
+      const cardH = 220;
+      const startX = 76;
+      const startY = 160;
+      const gapX = 48;
+      const gapY = 36;
+
+      cats.forEach((c, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const x = startX + col * (cardW + gapX);
+        const y = startY + row * (cardH + gapY);
+        const hover = this.hoveredId === c.id;
+
+        ctx.fillStyle = hover ? 'rgba(130, 50, 180, 0.45)' : 'rgba(22, 18, 34, 0.9)';
+        ctx.fillRect(x, y, cardW, cardH);
+
+        ctx.strokeStyle = hover ? '#ffffff' : c.color;
+        ctx.lineWidth = hover ? 4 : 2.5;
+        ctx.strokeRect(x, y, cardW, cardH);
+
+        ctx.fillStyle = c.color;
+        ctx.fillRect(x, y, 14, cardH);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 38px "Segoe UI", sans-serif';
+        ctx.fillText(c.title, x + cardW / 2, y + 92);
+
+        ctx.fillStyle = '#bfb6d1';
+        ctx.font = 'bold 22px "Segoe UI", sans-serif';
+        ctx.fillText(c.subtitle, x + cardW / 2, y + 148);
+
+        this.hitZones.push({ id: c.id, x, y, w: cardW, h: cardH, action: () => this.onSelectMode(c.id) });
+      });
+
+      // Кнопка Blacklight на экране тоже
+      const bx = 420, by = 668, bw = 440, bh = 62;
+      const bHover = this.hoveredId === 'blacklight';
+      ctx.fillStyle = this.blacklight ? '#5a189a' : '#1b1626';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = bHover ? '#fff' : '#9d4edd';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#f0e6fa';
+      ctx.font = 'bold 24px "Segoe UI", sans-serif';
+      ctx.fillText(`BLACKLIGHT MODE: ${this.blacklight ? 'ON' : 'OFF'}`, W / 2, by + 39);
+      this.hitZones.push({ id: 'blacklight', x: bx, y: by, w: bw, h: bh, action: () => this.toggleBlacklight() });
+
+      // Нижняя строка
+      ctx.fillStyle = '#d0c8db';
+      ctx.font = 'bold 24px "Segoe UI", sans-serif';
+      ctx.fillText(NS.CONFIG.PORT_CREDIT, W / 2, H - 72);
+
+      const gh = NS.CONFIG.GITHUB_URL ? `GITHUB: ${NS.CONFIG.GITHUB_URL}` : NS.CONFIG.GITHUB_LABEL;
+      ctx.fillStyle = '#8b8299';
+      ctx.font = '600 20px "Segoe UI", sans-serif';
+      ctx.fillText(gh, W / 2, H - 36);
+
+      this.tex.needsUpdate = true;
+    }
+
+    update(dt, hands) {
+      if (!this.group.visible) return;
+
+      // Физическое нажатие кнопки Blacklight на столе рукой
+      const blPos = new THREE.Vector3();
+      this.blButton.getWorldPosition(blPos);
+      ['left', 'right'].forEach((s) => {
+        const h = hands.hands[s];
+        if (h.connected && h.worldPos.distanceTo(blPos) < 0.14 && hands.justPressed(s, 'trigger')) {
+          this.toggleBlacklight();
+        }
+      });
+
+      // Луч правого контроллера по экрану хаба
+      const ray = hands.getRaycaster('right') || hands.getRaycaster('left');
+      const select = hands.justPressed('right', 'trigger') || hands.justPressed('left', 'trigger');
+      if (!ray) return;
+
+      const hits = ray.intersectObject(this.screenMesh, false);
+      if (hits.length === 0) {
+        if (this.hoveredId !== null) {
+          this.hoveredId = null;
+          this.redraw();
+        }
+        return;
+      }
+
+      const uv = hits[0].uv;
+      const cx = uv.x * this.canvas.width;
+      const cy = (1 - uv.y) * this.canvas.height;
+      let matched = null;
+      for (let i = 0; i < this.hitZones.length; i++) {
+        const z = this.hitZones[i];
+        if (cx >= z.x && cx <= z.x + z.w && cy >= z.y && cy <= z.y + z.h) {
+          matched = z;
+          break;
+        }
+      }
+
+      const nextHover = matched ? matched.id : null;
+      if (nextHover !== this.hoveredId) {
+        this.hoveredId = nextHover;
+        if (nextHover) this.audio.playClick(540);
+        this.redraw();
+      }
+      if (matched && select) {
+        this.audio.playClick(760);
+        matched.action();
+      }
+    }
+
+    setVisible(v) {
+      this.group.visible = v;
+    }
+  }
+
+  NS.HWHub = HWHub;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  // FNAF 1 — Night 1: Офис, 2 двери, свет в коридор, монитор камер, энергия и 6 AM
+  class FNAF1Mode {
+    constructor(scene, audio, hands, onFinish) {
+      this.scene = scene;
+      this.audio = audio;
+      this.hands = hands;
+      this.onFinish = onFinish;
+
+      this.group = new THREE.Group();
+      this.group.name = 'Mode_FNAF1';
+      this.group.visible = false;
+
+      this.power = 100;
+      this.hour = 0; // 0..6 (12 AM .. 6 AM)
+      this.hourTimer = 0;
+      this.secPerHour = 22; // ~2.2 минуты на ночь 1
+      this.leftDoorClosed = false;
+      this.rightDoorClosed = false;
+      this.leftLightOn = false;
+      this.rightLightOn = false;
+      this.currentCam = '1A';
+      this.bonnieLoc = '1A'; // 1A -> 1B -> 2A -> DOOR_L
+      this.chicaLoc = '1A';  // 1A -> 1B -> 4A -> DOOR_R
+      this.moveTimer = 0;
+      this.doorAttackTimerL = 0;
+      this.doorAttackTimerR = 0;
+      this.jumpscareTimer = 0;
+      this.scareActor = null;
+
+      this._tmpPos = new THREE.Vector3();
+      this._tmpQuat = new THREE.Quaternion();
+      this._tmpFwd = new THREE.Vector3();
+
+      this._buildOffice();
+      this.scene.add(this.group);
+    }
+
+    _buildOffice() {
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1c22, roughness: 0.88 });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.5), new THREE.MeshStandardMaterial({ color: 0x141318, roughness: 0.9 }));
+      floor.rotation.x = -Math.PI / 2;
+      this.group.add(floor);
+
+      // Задняя и передняя стены
+      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 0.14), wallMat);
+      frontWall.position.set(0, 1.35, -1.6);
+      this.group.add(frontWall);
+
+      // Стол охранника и вентилятор
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.78, 0.72), new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.75 }));
+      desk.position.set(0, 0.39, -1.12);
+      this.group.add(desk);
+
+      this.fan = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 8), new THREE.MeshStandardMaterial({ color: 0x121216 }));
+      this.fan.rotation.x = Math.PI / 2;
+      this.fan.position.set(0.55, 0.96, -1.05);
+      this.group.add(this.fan);
+
+      // Левая и правая металлические двери + кнопки
+      this.leftDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 2.2, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0x3a3f4a, metalness: 0.65, roughness: 0.45 })
+      );
+      this.leftDoorMesh.position.set(-1.55, 3.1, -0.55);
+      this.group.add(this.leftDoorMesh);
+
+      this.rightDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 2.2, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0x3a3f4a, metalness: 0.65, roughness: 0.45 })
+      );
+      this.rightDoorMesh.position.set(1.55, 3.1, -0.55);
+      this.group.add(this.rightDoorMesh);
+
+      // Кнопки на стенах: DOOR (красная) и LIGHT (белая)
+      this.btnDoorL = this._makeBtn(-1.42, 1.25, -1.15, 0xb81d24);
+      this.btnLightL = this._makeBtn(-1.42, 1.05, -1.15, 0xd9d4cc);
+      this.btnDoorR = this._makeBtn(1.42, 1.25, -1.15, 0xb81d24);
+      this.btnLightR = this._makeBtn(1.42, 1.05, -1.15, 0xd9d4cc);
+
+      // Свет коридоров
+      this.hallLightL = new THREE.PointLight(0xffe8c2, 0, 4.5, 2);
+      this.hallLightL.position.set(-2.1, 1.6, -0.55);
+      this.hallLightR = new THREE.PointLight(0xffe8c2, 0, 4.5, 2);
+      this.hallLightR.position.set(2.1, 1.6, -0.55);
+      this.officeLight = new THREE.PointLight(0x6e7899, 0.75, 5.5, 2);
+      this.officeLight.position.set(0, 2.35, -0.4);
+      this.group.add(this.hallLightL, this.hallLightR, this.officeLight);
+
+      // Монитор камер на столе
+      this.camCanvas = document.createElement('canvas');
+      this.camCanvas.width = 640;
+      this.camCanvas.height = 480;
+      this.camCtx = this.camCanvas.getContext('2d');
+      this.camTex = new THREE.CanvasTexture(this.camCanvas);
+      this.camScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.68, 0.5),
+        new THREE.MeshBasicMaterial({ map: this.camTex })
+      );
+      this.camScreen.position.set(-0.32, 1.06, -1.02);
+      this.camScreen.rotation.x = -0.22;
+      this.group.add(this.camScreen);
+
+      // 3D-фигуры Бонни и Чики
+      this.bonnieMesh = this._makeAnimatronic(0x303661, 0xc92a2a);
+      this.bonnieMesh.position.set(-2.05, 0, -0.55);
+      this.bonnieMesh.rotation.y = Math.PI / 2;
+      this.bonnieMesh.visible = false;
+
+      this.chicaMesh = this._makeAnimatronic(0x826d24, 0xd96b1c);
+      this.chicaMesh.position.set(2.05, 0, -0.55);
+      this.chicaMesh.rotation.y = -Math.PI / 2;
+      this.chicaMesh.visible = false;
+
+      this.scareLight = new THREE.PointLight(0xff2b2b, 0, 2.5, 2);
+      this.group.add(this.bonnieMesh, this.chicaMesh, this.scareLight);
+    }
+
+    _makeBtn(x, y, z, hex) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.12, 0.12),
+        new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.25 })
+      );
+      m.position.set(x, y, z);
+      this.group.add(m);
+      return m;
+    }
+
+    _makeAnimatronic(colorHex, eyeHex) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.8 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.65, 0.25), mat);
+      body.position.y = 1.15;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.28), mat);
+      head.position.y = 1.65;
+      const eyeMat = new THREE.MeshBasicMaterial({ color: eyeHex });
+      [-0.07, 0.07].forEach((ex) => {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), eyeMat);
+        e.position.set(ex, 1.68, 0.14);
+        g.add(e);
+      });
+      g.add(body, head);
+      return g;
+    }
+
+    start() {
+      this.power = 100;
+      this.hour = 0;
+      this.hourTimer = 0;
+      this.leftDoorClosed = false;
+      this.rightDoorClosed = false;
+      this.leftLightOn = false;
+      this.rightLightOn = false;
+      this.bonnieLoc = '1A';
+      this.chicaLoc = '1A';
+      this.moveTimer = 0;
+      this.doorAttackTimerL = 0;
+      this.doorAttackTimerR = 0;
+      this.jumpscareTimer = 0;
+      this.scareActor = null;
+      this.scareLight.intensity = 0;
+      this.bonnieMesh.position.set(-2.05, 0, -0.55);
+      this.bonnieMesh.rotation.set(0, Math.PI / 2, 0);
+      this.chicaMesh.position.set(2.05, 0, -0.55);
+      this.chicaMesh.rotation.set(0, -Math.PI / 2, 0);
+      this.group.visible = true;
+      this._drawMonitor();
+    }
+
+    stop() {
+      this.group.visible = false;
+    }
+
+    _drawMonitor() {
+      const ctx = this.camCtx;
+      ctx.fillStyle = '#070a0d';
+      ctx.fillRect(0, 0, 640, 480);
+      ctx.strokeStyle = '#38d9a9';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(10, 10, 620, 460);
+
+      ctx.fillStyle = '#38d9a9';
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText(`CAM ${this.currentCam}`, 28, 48);
+
+      const hrLabel = this.hour === 0 ? '12 AM' : `${this.hour} AM`;
+      ctx.fillText(hrLabel, 510, 48);
+      ctx.fillText(`POWER: ${Math.max(0, Math.ceil(this.power))}%`, 28, 445);
+
+      const hasBonnie = this.bonnieLoc === this.currentCam;
+      const hasChica = this.chicaLoc === this.currentCam;
+      ctx.fillStyle = '#a5d8ff';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(`BONNIE: ${hasBonnie ? 'DETECTED' : '---'}`, 28, 120);
+      ctx.fillText(`CHICA:  ${hasChica ? 'DETECTED' : '---'}`, 28, 156);
+
+      ctx.fillStyle = '#868e96';
+      ctx.font = '18px monospace';
+      ctx.fillText('TOUCH SCREEN TO SWITCH CAM', 28, 390);
+      this.camTex.needsUpdate = true;
+    }
+
+    _triggerScare(mesh) {
+      this.scareActor = mesh;
+      this.jumpscareTimer = 1.5;
+      mesh.visible = true;
+      this.audio.playJumpscare();
+      this.hands.pulse(0.95, 650);
+    }
+
+    update(dt, camera) {
+      if (!this.group.visible) return;
+      this.fan.rotation.z += dt * 14;
+
+      if (this.scareActor) {
+        this.jumpscareTimer -= dt;
+        camera.getWorldPosition(this._tmpPos);
+        camera.getWorldQuaternion(this._tmpQuat);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(this._tmpQuat).normalize();
+        this.scareActor.position.set(
+          this._tmpPos.x + this._tmpFwd.x * 0.48,
+          this._tmpPos.y - 1.65 + (Math.random() - 0.5) * 0.05,
+          this._tmpPos.z + this._tmpFwd.z * 0.48
+        );
+        this.scareActor.lookAt(this._tmpPos.x, this.scareActor.position.y, this._tmpPos.z);
+        this.scareLight.position.set(this._tmpPos.x, this._tmpPos.y, this._tmpPos.z);
+        this.scareLight.intensity = (Math.floor(this.jumpscareTimer * 22) % 2 === 0) ? 5.0 : 1.0;
+
+        if (this.jumpscareTimer <= 0) {
+          this.scareActor = null;
+          this.scareLight.intensity = 0;
+          this.onFinish(false, 'FNAF 1: CAUGHT BY ANIMATRONIC');
+        }
+        return;
+      }
+
+      // Взаимодействие с кнопками и экраном монитора
+      const checkTouch = (mesh, radius, cb) => {
+        mesh.getWorldPosition(this._tmpPos);
+        ['left', 'right'].forEach((s) => {
+          const h = this.hands.hands[s];
+          if (h.connected && h.worldPos.distanceTo(this._tmpPos) < radius && this.hands.justPressed(s, 'trigger')) {
+            cb();
+          }
+        });
+      };
+
+      checkTouch(this.btnDoorL, 0.2, () => {
+        this.leftDoorClosed = !this.leftDoorClosed;
+        this.audio.playDoorSlam({ x: -1.5, y: 1.2, z: -0.55 });
+      });
+      checkTouch(this.btnDoorR, 0.2, () => {
+        this.rightDoorClosed = !this.rightDoorClosed;
+        this.audio.playDoorSlam({ x: 1.5, y: 1.2, z: -0.55 });
+      });
+      checkTouch(this.btnLightL, 0.2, () => {
+        this.leftLightOn = !this.leftLightOn;
+        this.audio.playClick(680);
+      });
+      checkTouch(this.btnLightR, 0.2, () => {
+        this.rightLightOn = !this.rightLightOn;
+        this.audio.playClick(680);
+      });
+      checkTouch(this.camScreen, 0.35, () => {
+        const cams = ['1A', '1B', '1C', '2A', '4A'];
+        this.currentCam = cams[(cams.indexOf(this.currentCam) + 1) % cams.length];
+        this.audio.playClick(920);
+        this._drawMonitor();
+      });
+
+      // Анимация дверей
+      this.leftDoorMesh.position.y = THREE.MathUtils.lerp(this.leftDoorMesh.position.y, this.leftDoorClosed ? 1.1 : 3.1, Math.min(1, dt * 12));
+      this.rightDoorMesh.position.y = THREE.MathUtils.lerp(this.rightDoorMesh.position.y, this.rightDoorClosed ? 1.1 : 3.1, Math.min(1, dt * 12));
+
+      this.hallLightL.intensity = this.leftLightOn && this.power > 0 ? 2.4 : 0;
+      this.hallLightR.intensity = this.rightLightOn && this.power > 0 ? 2.4 : 0;
+      this.bonnieMesh.visible = this.bonnieLoc === 'DOOR_L' && this.leftLightOn;
+      this.chicaMesh.visible = this.chicaLoc === 'DOOR_R' && this.rightLightOn;
+
+      // Энергия и время
+      const usage = 1 + (this.leftDoorClosed ? 1 : 0) + (this.rightDoorClosed ? 1 : 0) + (this.leftLightOn ? 1 : 0) + (this.rightLightOn ? 1 : 0);
+      this.power -= dt * usage * 0.42;
+      if (this.power <= 0) {
+        this.power = 0;
+        this.leftDoorClosed = this.rightDoorClosed = this.leftLightOn = this.rightLightOn = false;
+        this.officeLight.intensity = 0.08;
+        this._triggerScare(this.bonnieMesh);
+        return;
+      }
+
+      this.hourTimer += dt;
+      if (this.hourTimer >= this.secPerHour) {
+        this.hourTimer = 0;
+        this.hour += 1;
+        this._drawMonitor();
+        if (this.hour >= 6) {
+          this.audio.playWinChime();
+          this.onFinish(true, 'FNAF 1 NIGHT 1 — 6:00 AM!');
+          return;
+        }
+      }
+
+      // ИИ Бонни и Чики
+      this.moveTimer += dt;
+      if (this.moveTimer >= 5.5) {
+        this.moveTimer = 0;
+        if (Math.random() < 0.6) {
+          const pathL = ['1A', '1B', '2A', 'DOOR_L'];
+          const idx = pathL.indexOf(this.bonnieLoc);
+          if (idx < pathL.length - 1) this.bonnieLoc = pathL[idx + 1];
+        }
+        if (Math.random() < 0.55) {
+          const pathR = ['1A', '1B', '4A', 'DOOR_R'];
+          const idx = pathR.indexOf(this.chicaLoc);
+          if (idx < pathR.length - 1) this.chicaLoc = pathR[idx + 1];
+        }
+        this._drawMonitor();
+      }
+
+      if (this.bonnieLoc === 'DOOR_L') {
+        if (this.leftDoorClosed) {
+          this.doorAttackTimerL += dt;
+          if (this.doorAttackTimerL > 4.5) {
+            this.bonnieLoc = '1B';
+            this.doorAttackTimerL = 0;
+          }
+        } else {
+          this.doorAttackTimerL += dt;
+          if (this.doorAttackTimerL > 7.0) {
+            this._triggerScare(this.bonnieMesh);
+            return;
+          }
+        }
+      }
+
+      if (this.chicaLoc === 'DOOR_R') {
+        if (this.rightDoorClosed) {
+          this.doorAttackTimerR += dt;
+          if (this.doorAttackTimerR > 4.5) {
+            this.chicaLoc = '1B';
+            this.doorAttackTimerR = 0;
+          }
+        } else {
+          this.doorAttackTimerR += dt;
+          if (this.doorAttackTimerR > 7.0) {
+            this._triggerScare(this.chicaMesh);
+          }
+        }
+      }
+    }
+  }
+
+  NS.FNAF1Mode = FNAF1Mode;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  // Parts & Service: Bonnie — пошаговая починка глаз и калибровка гитары
+  class PartsServiceMode {
+    constructor(scene, audio, hands, onFinish) {
+      this.scene = scene;
+      this.audio = audio;
+      this.hands = hands;
+      this.onFinish = onFinish;
+
+      this.group = new THREE.Group();
+      this.group.name = 'Mode_PartsService';
+      this.group.visible = false;
+
+      this.step = 0; // 0: remove L eye -> bin R, 1: remove R eye -> bin L, 2: press buttons, 3: tune guitar, 4: insert eyes
+      this.heldEye = null;
+      this.targetNoteIdx = 1;
+      this.scareTimer = 0;
+
+      this._tmpPos = new THREE.Vector3();
+      this._tmpQuat = new THREE.Quaternion();
+      this._tmpFwd = new THREE.Vector3();
+
+      this._buildRoom();
+      this.scene.add(this.group);
+    }
+
+    _buildRoom() {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x0d0d12, roughness: 0.9 }));
+      floor.rotation.x = -Math.PI / 2;
+      this.group.add(floor);
+
+      const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.9), new THREE.MeshStandardMaterial({ color: 0x262830, metalness: 0.4, roughness: 0.6 }));
+      table.position.set(0, 0.425, -1.15);
+      this.group.add(table);
+
+      this.spot = new THREE.SpotLight(0xdce6ff, 2.5, 6, THREE.MathUtils.degToRad(38), 0.6, 1.5);
+      this.spot.position.set(0, 2.6, -0.8);
+      this.group.add(this.spot);
+
+      // Бонни на столе
+      this.bonnie = new THREE.Group();
+      this.bonnie.position.set(0, 0.85, -1.35);
+      const fur = new THREE.MeshStandardMaterial({ color: 0x353b6e, roughness: 0.82 });
+      const endo = new THREE.MeshStandardMaterial({ color: 0x1a1a20, metalness: 0.7, roughness: 0.4 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.28), fur);
+      torso.position.y = 0.28;
+      this.head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.28), fur);
+      this.head.position.y = 0.72;
+      [-0.08, 0.08].forEach((ex) => {
+        const ear = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.05), fur);
+        ear.position.set(ex, 0.98, 0);
+        this.bonnie.add(ear);
+      });
+      this.bonnie.add(torso, this.head);
+
+      // Глаза Бонни
+      this.eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), new THREE.MeshStandardMaterial({ color: 0xc92a2a, emissive: 0x330505 }));
+      this.eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), new THREE.MeshStandardMaterial({ color: 0xc92a2a, emissive: 0x330505 }));
+      this.bonnie.add(this.eyeL, this.eyeR);
+      this.group.add(this.bonnie);
+
+      // Контейнеры слева и справа
+      const binMat = new THREE.MeshStandardMaterial({ color: 0x1e2028, metalness: 0.5 });
+      this.binL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.12, 14), binMat);
+      this.binL.position.set(-0.58, 0.91, -1.05);
+      this.binR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.12, 14), binMat);
+      this.binR.position.set(0.58, 0.91, -1.05);
+      this.group.add(this.binL, this.binR);
+
+      // Кнопки калибровки и ноты гитары
+      this.calBtn = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.12), new THREE.MeshStandardMaterial({ color: 0x2b8a3e, emissive: 0x0b2e13 }));
+      this.calBtn.position.set(-0.28, 0.875, -0.92);
+      this.group.add(this.calBtn);
+
+      this.noteBtns = [0x3b5bdb, 0xf08c00, 0xc92a2a].map((hex, i) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.25 }));
+        b.position.set(0.12 + i * 0.14, 0.875, -0.92);
+        this.group.add(b);
+        return b;
+      });
+
+      // Подсказка на панели сверху
+      this.hudCanvas = document.createElement('canvas');
+      this.hudCanvas.width = 768;
+      this.hudCanvas.height = 192;
+      this.hudCtx = this.hudCanvas.getContext('2d');
+      this.hudTex = new THREE.CanvasTexture(this.hudCanvas);
+      const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.36), new THREE.MeshBasicMaterial({ map: this.hudTex }));
+      hudMesh.position.set(0, 2.05, -1.55);
+      this.group.add(hudMesh);
+
+      this.scareLight = new THREE.PointLight(0xff2020, 0, 2.8, 2);
+      this.group.add(this.scareLight);
+    }
+
+    _setInstruction(text) {
+      const ctx = this.hudCtx;
+      ctx.fillStyle = '#090910';
+      ctx.fillRect(0, 0, 768, 192);
+      ctx.strokeStyle = '#8f4cf3';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(6, 6, 756, 180);
+      ctx.fillStyle = '#f1ecf7';
+      ctx.font = 'bold 28px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PARTS & SERVICE // BONNIE', 384, 58);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 25px "Segoe UI", sans-serif';
+      ctx.fillText(text, 384, 126);
+      this.hudTex.needsUpdate = true;
+    }
+
+    start() {
+      this.step = 0;
+      this.heldEye = null;
+      this.scareTimer = 0;
+      this.scareLight.intensity = 0;
+      this.bonnie.position.set(0, 0.85, -1.35);
+      this.eyeL.position.set(-0.075, 0.75, 0.14);
+      this.eyeR.position.set(0.075, 0.75, 0.14);
+      this.targetNoteIdx = Math.floor(Math.random() * 3);
+      this.group.visible = true;
+      this._setInstruction('1. GRAB LEFT EYE & PLACE IN RIGHT BIN');
+    }
+
+    stop() {
+      this.group.visible = false;
+    }
+
+    _failScare() {
+      this.scareTimer = 1.45;
+      this.audio.playJumpscare();
+      this.hands.pulse(0.95, 650);
+    }
+
+    update(dt, camera) {
+      if (!this.group.visible) return;
+
+      if (this.scareTimer > 0) {
+        this.scareTimer -= dt;
+        camera.getWorldPosition(this._tmpPos);
+        camera.getWorldQuaternion(this._tmpQuat);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(this._tmpQuat).normalize();
+        this.bonnie.position.set(
+          this._tmpPos.x + this._tmpFwd.x * 0.48,
+          this._tmpPos.y - 0.72 + (Math.random() - 0.5) * 0.05,
+          this._tmpPos.z + this._tmpFwd.z * 0.48
+        );
+        this.bonnie.lookAt(this._tmpPos.x, this.bonnie.position.y, this._tmpPos.z);
+        this.scareLight.position.copy(this._tmpPos);
+        this.scareLight.intensity = (Math.floor(this.scareTimer * 22) % 2 === 0) ? 5 : 1;
+        if (this.scareTimer <= 0) {
+          this.onFinish(false, 'PARTS & SERVICE: PROTOCOL ERROR');
+        }
+        return;
+      }
+
+      // Логика захвата глаз VR-рукой
+      ['left', 'right'].forEach((s) => {
+        const h = this.hands.hands[s];
+        if (!h.connected) return;
+
+        if (this.heldEye && this.heldEye.hand === s) {
+          const localPos = this.bonnie.worldToLocal(h.worldPos.clone());
+          this.heldEye.mesh.position.copy(localPos);
+
+          if (!this.hands.held(s, 'grip')) {
+            // Проверка куда положили глаз
+            this.heldEye.mesh.getWorldPosition(this._tmpPos);
+            if (this.step === 0 && this._tmpPos.distanceTo(this.binR.position) < 0.25) {
+              this.eyeL.position.copy(this.bonnie.worldToLocal(this.binR.position.clone().add(new THREE.Vector3(0, 0.05, 0))));
+              this.step = 1;
+              this.audio.playClick(700);
+              this._setInstruction('2. GRAB RIGHT EYE & PLACE IN LEFT BIN');
+            } else if (this.step === 1 && this._tmpPos.distanceTo(this.binL.position) < 0.25) {
+              this.eyeR.position.copy(this.bonnie.worldToLocal(this.binL.position.clone().add(new THREE.Vector3(0, 0.05, 0))));
+              this.step = 2;
+              this.audio.playClick(700);
+              this._setInstruction('3. PRESS GREEN CALIBRATION BUTTON');
+            } else if (this.step === 4 && this._tmpPos.distanceTo(this.head.getWorldPosition(new THREE.Vector3())) < 0.26) {
+              this.eyeL.position.set(-0.075, 0.75, 0.14);
+              this.eyeR.position.set(0.075, 0.75, 0.14);
+              this.audio.playWinChime();
+              this.onFinish(true, 'BONNIE REPAIRED!');
+            }
+            this.heldEye = null;
+          }
+        } else if (!this.heldEye && this.hands.justPressed(s, 'grip')) {
+          this.eyeL.getWorldPosition(this._tmpPos);
+          if (h.worldPos.distanceTo(this._tmpPos) < 0.22) {
+            if (this.step === 0 || this.step === 4) this.heldEye = { mesh: this.eyeL, hand: s };
+            else this._failScare();
+          } else {
+            this.eyeR.getWorldPosition(this._tmpPos);
+            if (h.worldPos.distanceTo(this._tmpPos) < 0.22) {
+              if (this.step === 1 || this.step === 4) this.heldEye = { mesh: this.eyeR, hand: s };
+              else this._failScare();
+            }
+          }
+        }
+
+        // Нажатие кнопок калибровки и гитары
+        if (this.hands.justPressed(s, 'trigger')) {
+          if (h.worldPos.distanceTo(this.calBtn.position) < 0.2) {
+            if (this.step === 2) {
+              this.step = 3;
+              const freqs = [261.6, 329.6, 392.0];
+              this.audio.playToneNote(freqs[this.targetNoteIdx]);
+              const names = ['BLUE', 'ORANGE', 'RED'];
+              this._setInstruction(`4. PRESS ${names[this.targetNoteIdx]} GUITAR TUNER`);
+            } else {
+              this._failScare();
+            }
+          }
+          this.noteBtns.forEach((b, idx) => {
+            if (h.worldPos.distanceTo(b.position) < 0.18 && this.step === 3) {
+              if (idx === this.targetNoteIdx) {
+                this.step = 4;
+                this.audio.playClick(880);
+                this._setInstruction('5. PLACE EYE BACK INTO HEAD');
+              } else {
+                this._failScare();
+              }
+            }
+          });
+        }
+      });
+    }
+  }
+
+  NS.PartsServiceMode = PartsServiceMode;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  // Vent Repair: Mangle — 3 рычага, 3 шахты и фонарик в руке
+  class VentRepairMode {
+    constructor(scene, audio, hands, onFinish) {
+      this.scene = scene;
+      this.audio = audio;
+      this.hands = hands;
+      this.onFinish = onFinish;
+
+      this.group = new THREE.Group();
+      this.group.name = 'Mode_VentRepair';
+      this.group.visible = false;
+
+      this.leversDone = [false, false, false];
+      this.mangleVent = -1; // 0: front, 1: left, 2: right
+      this.mangleDist = 3.2;
+      this.spawnTimer = 3.5;
+      this.scareTimer = 0;
+
+      this._tmpPos = new THREE.Vector3();
+      this._tmpQuat = new THREE.Quaternion();
+      this._tmpFwd = new THREE.Vector3();
+      this._tmpToMangle = new THREE.Vector3();
+
+      this._buildShaft();
+      this.scene.add(this.group);
+    }
+
+    _buildShaft() {
+      const metal = new THREE.MeshStandardMaterial({ color: 0x202329, metalness: 0.65, roughness: 0.5 });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), metal);
+      floor.rotation.x = -Math.PI / 2;
+      this.group.add(floor);
+
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), metal);
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = 2.15;
+      this.group.add(ceiling);
+
+      // Шахты (спереди, слева, справа)
+      this.ventPositions = [
+        new THREE.Vector3(0, 1.15, -1.6),
+        new THREE.Vector3(-1.6, 1.15, -0.2),
+        new THREE.Vector3(1.6, 1.15, -0.2)
+      ];
+      this.ventPositions.forEach((p, i) => {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.14), metal);
+        frame.position.copy(p);
+        if (i > 0) frame.rotation.y = Math.PI / 2;
+        this.group.add(frame);
+      });
+
+      // 3 рычага ремонта перед игроком
+      this.levers = [-0.45, 0, 0.45].map((lx, i) => {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.12), metal);
+        box.position.set(lx, 1.05, -0.95);
+        const handle = new THREE.Mesh(
+          new THREE.BoxGeometry(0.05, 0.22, 0.05),
+          new THREE.MeshStandardMaterial({ color: 0xe67e22, emissive: 0x3b1b00 })
+        );
+        handle.position.set(lx, 1.08, -0.86);
+        handle.rotation.x = -0.45;
+        this.group.add(box, handle);
+        return { handle, done: false, idx: i };
+      });
+
+      // Фонарик в правой руке для отпугивания Mangle
+      this.spot = new THREE.SpotLight(0xffe9c4, 3.2, 7.5, THREE.MathUtils.degToRad(28), 0.55, 1.5);
+      this.spotTarget = new THREE.Object3D();
+      this.spotTarget.position.set(0, 0, -4);
+      this.group.add(this.spot, this.spotTarget);
+      this.spot.target = this.spotTarget;
+
+      // Модель Mangle
+      this.mangle = new THREE.Group();
+      const white = new THREE.MeshStandardMaterial({ color: 0xd8d8e0, roughness: 0.6 });
+      const pink = new THREE.MeshStandardMaterial({ color: 0xb53775, roughness: 0.6 });
+      const mHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.28), white);
+      const mSnout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.18), pink);
+      mSnout.position.set(0, -0.03, 0.16);
+      const mEye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd43b }));
+      mEye.position.set(0.07, 0.04, 0.145);
+      this.mangle.add(mHead, mSnout, mEye);
+      this.mangle.visible = false;
+      this.group.add(this.mangle);
+
+      this.ambient = new THREE.PointLight(0x633218, 0.5, 4.5, 2);
+      this.ambient.position.set(0, 1.9, -0.2);
+      this.group.add(this.ambient);
+      this.scareLight = new THREE.PointLight(0xff2525, 0, 2.5, 2);
+      this.group.add(this.scareLight);
+    }
+
+    start() {
+      this.leversDone = [false, false, false];
+      this.levers.forEach((l) => {
+        l.done = false;
+        l.handle.rotation.x = -0.45;
+        l.handle.material.color.setHex(0xe67e22);
+      });
+      this.mangleVent = -1;
+      this.spawnTimer = 3.0;
+      this.scareTimer = 0;
+      this.mangle.visible = false;
+      this.scareLight.intensity = 0;
+      this.group.visible = true;
+    }
+
+    stop() {
+      this.group.visible = false;
+    }
+
+    update(dt, camera) {
+      if (!this.group.visible) return;
+
+      if (this.scareTimer > 0) {
+        this.scareTimer -= dt;
+        camera.getWorldPosition(this._tmpPos);
+        camera.getWorldQuaternion(this._tmpQuat);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(this._tmpQuat).normalize();
+        this.mangle.position.set(
+          this._tmpPos.x + this._tmpFwd.x * 0.44,
+          this._tmpPos.y + (Math.random() - 0.5) * 0.05,
+          this._tmpPos.z + this._tmpFwd.z * 0.44
+        );
+        this.mangle.lookAt(this._tmpPos);
+        this.scareLight.position.copy(this._tmpPos);
+        this.scareLight.intensity = (Math.floor(this.scareTimer * 22) % 2 === 0) ? 5 : 1;
+        if (this.scareTimer <= 0) this.onFinish(false, 'VENT REPAIR: CAUGHT BY MANGLE');
+        return;
+      }
+
+      // Привязка фонарика к правой руке
+      const rh = this.hands.hands.right;
+      if (rh.connected) {
+        this.spot.position.copy(rh.worldPos);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(rh.worldQuat).normalize();
+        this.spotTarget.position.copy(rh.worldPos).addScaledVector(this._tmpFwd, 4);
+      }
+
+      // Рычаги
+      ['left', 'right'].forEach((s) => {
+        const h = this.hands.hands[s];
+        if (!h.connected || !this.hands.justPressed(s, 'trigger')) return;
+        for (let i = 0; i < this.levers.length; i++) {
+          const l = this.levers[i];
+          if (l.done) continue;
+          l.handle.getWorldPosition(this._tmpPos);
+          if (h.worldPos.distanceTo(this._tmpPos) < 0.22) {
+            l.done = true;
+            this.leversDone[i] = true;
+            l.handle.rotation.x = 0.45;
+            l.handle.material.color.setHex(0x40c057);
+            this.audio.playClick(820);
+            if (this.leversDone.every(Boolean)) {
+              this.audio.playWinChime();
+              this.onFinish(true, 'VENT SYSTEM REPAIRED!');
+              return;
+            }
+          }
+        }
+      });
+
+      // Mangle в люках
+      if (this.mangleVent === -1) {
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+          this.mangleVent = Math.floor(Math.random() * 3);
+          this.mangleDist = 3.2;
+          this.mangle.visible = true;
+          this.audio.playStep(this.ventPositions[this.mangleVent]);
+        }
+      } else {
+        const vp = this.ventPositions[this.mangleVent];
+        const dir = vp.clone().normalize();
+        this.mangle.position.copy(dir).multiplyScalar(this.mangleDist);
+        this.mangle.position.y = 1.15;
+        this.mangle.lookAt(0, 1.15, 0);
+
+        // Проверяем свет от правой руки на Mangle
+        this._tmpToMangle.copy(this.mangle.position).sub(this.spot.position).normalize();
+        if (this._tmpFwd.dot(this._tmpToMangle) > 0.9) {
+          this.mangleDist += dt * 1.9;
+          if (this.mangleDist > 3.6) {
+            this.mangleVent = -1;
+            this.mangle.visible = false;
+            this.spawnTimer = 3.5 + Math.random() * 2.5;
+            this.audio.playClick(420);
+          }
+        } else {
+          this.mangleDist -= dt * 0.48;
+          if (this.mangleDist <= 0.72) {
+            this.scareTimer = 1.45;
+            this.audio.playJumpscare();
+            this.hands.pulse(0.95, 650);
+          }
+        }
+      }
+    }
+  }
+
+  NS.VentRepairMode = VentRepairMode;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  // Dark Rooms: Fun With Plushtrap — поймать Плюштрапа на X на полу
+  class DarkRoomsMode {
+    constructor(scene, audio, hands, onFinish) {
+      this.scene = scene;
+      this.audio = audio;
+      this.hands = hands;
+      this.onFinish = onFinish;
+
+      this.group = new THREE.Group();
+      this.group.name = 'Mode_DarkRooms';
+      this.group.visible = false;
+
+      this.lightOn = false;
+      this.plushZ = -5.6;
+      this.stepTimer = 1.6;
+      this.scareTimer = 0;
+
+      this._tmpPos = new THREE.Vector3();
+      this._tmpQuat = new THREE.Quaternion();
+      this._tmpFwd = new THREE.Vector3();
+
+      this._buildHallway();
+      this.scene.add(this.group);
+    }
+
+    _buildHallway() {
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x16141a, roughness: 0.9 });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8.0), new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.85 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.z = -3.0;
+      this.group.add(floor);
+
+      const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.8, 8.0), wallMat);
+      leftW.position.set(-1.3, 1.4, -3.0);
+      const rightW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.8, 8.0), wallMat);
+      rightW.position.set(1.3, 1.4, -3.0);
+      const endW = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.8, 0.14), wallMat);
+      endW.position.set(0, 1.4, -6.5);
+      this.group.add(leftW, rightW, endW);
+
+      // Белый крест X на полу на Z = -1.65
+      const xMat = new THREE.MeshBasicMaterial({ color: 0xe9ecef });
+      const bar1 = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.1), xMat);
+      bar1.rotation.x = -Math.PI / 2;
+      bar1.rotation.z = Math.PI / 4;
+      bar1.position.set(0, 0.01, -1.65);
+      const bar2 = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.1), xMat);
+      bar2.rotation.x = -Math.PI / 2;
+      bar2.rotation.z = -Math.PI / 4;
+      bar2.position.set(0, 0.01, -1.65);
+      this.group.add(bar1, bar2);
+
+      // Стул в конце коридора
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), new THREE.MeshStandardMaterial({ color: 0x2b1d14 }));
+      chair.position.set(0, 0.275, -5.6);
+      this.group.add(chair);
+
+      // Плюштрап
+      this.plush = new THREE.Group();
+      const fur = new THREE.MeshStandardMaterial({ color: 0x4b5320, roughness: 0.85 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.2), fur);
+      body.position.y = 0.36;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.22), fur);
+      head.position.y = 0.68;
+      [-0.06, 0.06].forEach((ex) => {
+        const ear = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.04), fur);
+        ear.position.set(ex, 0.88, 0);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe9ecef }));
+        eye.position.set(ex, 0.7, 0.112);
+        this.plush.add(ear, eye);
+      });
+      this.plush.add(body, head);
+      this.group.add(this.plush);
+
+      // Фонарик в правой руке
+      this.spot = new THREE.SpotLight(0xfff2d6, 0, 10, THREE.MathUtils.degToRad(26), 0.55, 1.5);
+      this.spotTarget = new THREE.Object3D();
+      this.group.add(this.spot, this.spotTarget);
+      this.spot.target = this.spotTarget;
+
+      this.scareLight = new THREE.PointLight(0xff2525, 0, 2.5, 2);
+      this.group.add(this.scareLight);
+    }
+
+    start() {
+      this.lightOn = false;
+      this.plushZ = -5.6;
+      this.stepTimer = 1.5;
+      this.scareTimer = 0;
+      this.spot.intensity = 0;
+      this.scareLight.intensity = 0;
+      this.plush.position.set(0, 0.35, this.plushZ);
+      this.group.visible = true;
+    }
+
+    stop() {
+      this.group.visible = false;
+    }
+
+    update(dt, camera) {
+      if (!this.group.visible) return;
+
+      if (this.scareTimer > 0) {
+        this.scareTimer -= dt;
+        camera.getWorldPosition(this._tmpPos);
+        camera.getWorldQuaternion(this._tmpQuat);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(this._tmpQuat).normalize();
+        this.plush.position.set(
+          this._tmpPos.x + this._tmpFwd.x * 0.42,
+          this._tmpPos.y - 0.68 + (Math.random() - 0.5) * 0.04,
+          this._tmpPos.z + this._tmpFwd.z * 0.42
+        );
+        this.plush.lookAt(this._tmpPos.x, this.plush.position.y, this._tmpPos.z);
+        this.scareLight.position.copy(this._tmpPos);
+        this.scareLight.intensity = (Math.floor(this.scareTimer * 22) % 2 === 0) ? 5 : 1;
+        if (this.scareTimer <= 0) this.onFinish(false, 'DARK ROOMS: CAUGHT BY PLUSHTRAP');
+        return;
+      }
+
+      if (this.hands.justPressed('right', 'trigger') || this.hands.justPressed('left', 'trigger')) {
+        this.lightOn = !this.lightOn;
+        this.spot.intensity = this.lightOn ? 4.2 : 0;
+        this.audio.playClick(this.lightOn ? 1200 : 800);
+
+        if (this.lightOn && Math.abs(this.plushZ - (-1.65)) < 0.45) {
+          this.audio.playWinChime();
+          this.onFinish(true, 'PLUSHTRAP CAUGHT ON X!');
+          return;
+        }
+      }
+
+      const rh = this.hands.hands.right;
+      if (rh.connected) {
+        this.spot.position.copy(rh.worldPos);
+        this._tmpFwd.set(0, 0, -1).applyQuaternion(rh.worldQuat).normalize();
+        this.spotTarget.position.copy(rh.worldPos).addScaledVector(this._tmpFwd, 5);
+      }
+
+      if (!this.lightOn) {
+        this.stepTimer -= dt;
+        if (this.stepTimer <= 0) {
+          this.stepTimer = 1.15 + Math.random() * 0.9;
+          this.plushZ += 0.72 + Math.random() * 0.35;
+          this.plush.position.set((Math.random() - 0.5) * 0.25, 0, this.plushZ);
+          this.audio.playStep({ x: 0, y: 0.3, z: this.plushZ });
+
+          if (this.plushZ >= -0.65) {
+            this.scareTimer = 1.4;
+            this.audio.playJumpscare();
+            this.hands.pulse(0.95, 650);
+          }
+        }
+      }
+    }
+  }
+
+  NS.DarkRoomsMode = DarkRoomsMode;
+})(window);
+
+</script>
+  <script>
+(function (global) {
+  'use strict';
+  const NS = (global.FNAFHWR = global.FNAFHWR || {});
+
+  class HelpWantedApp {
+    constructor() {
+      this.activeModeId = 'hub';
+      this.clock = new THREE.Clock();
+      this._headPos = new THREE.Vector3();
+      this._headQuat = new THREE.Quaternion();
+
+      this._initScene();
+      this._initSubsystems();
+      this._initVRUI();
+
+      this.renderer.setAnimationLoop(() => this._tick());
+    }
+
+    _initScene() {
+      this.container = document.getElementById('webgl-container');
+      this.scene = new THREE.Scene();
+      this.scene.background = new THREE.Color(0x000000);
+
+      this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 25);
+      this.playerRig = new THREE.Group();
+      this.playerRig.position.set(0, 0, 0);
+      this.playerRig.add(this.camera);
+      this.scene.add(this.playerRig);
+
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+      this.renderer.outputEncoding = THREE.sRGBEncoding;
+      this.renderer.xr.enabled = true;
+      this.renderer.xr.setReferenceSpaceType('local-floor');
+
+      this.container.appendChild(this.renderer.domElement);
+      window.addEventListener('resize', () => {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    _initSubsystems() {
+      this.audio = new NS.HWAudio();
+      this.hands = new NS.HWHands(this.renderer, this.playerRig);
+
+      this.hub = new NS.HWHub(this.scene, this.audio, (modeId) => this._startMode(modeId));
+
+      const onFinish = (won, msg) => this._returnToHub(msg);
+      this.modes = {
+        fnaf1: new NS.FNAF1Mode(this.scene, this.audio, this.hands, onFinish),
+        parts: new NS.PartsServiceMode(this.scene, this.audio, this.hands, onFinish),
+        vent: new NS.VentRepairMode(this.scene, this.audio, this.hands, onFinish),
+        dark: new NS.DarkRoomsMode(this.scene, this.audio, this.hands, onFinish)
+      };
+    }
+
+    async _initVRUI() {
+      this.overlay = document.getElementById('launch-overlay');
+      this.vrBtn = document.getElementById('enter-vr-btn');
+      this.xrBadge = document.getElementById('xr-badge');
+      this.xrDesc = document.getElementById('xr-desc');
+
+      this.vrBtn.addEventListener('click', () => this._enterVR());
+
+      if (!navigator.xr) {
+        this.xrBadge.textContent = 'WEBXR NOT SUPPORTED';
+        this.xrDesc.textContent = 'Откройте проект в Meta Quest Browser на Meta Quest 3S.';
+        this.vrBtn.disabled = true;
+        return;
+      }
+
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        if (supported) {
+          this.xrBadge.textContent = 'META QUEST 3S READY';
+          this.xrBadge.className = 'xr-status-line ready';
+          this.xrDesc.textContent = 'Гарнитура обнаружена. Нажмите ENTER VR.';
+          this.vrBtn.disabled = false;
+        } else {
+          this.xrBadge.textContent = 'VR HEADSET NOT FOUND';
+          this.xrDesc.textContent = 'Подключите Meta Quest 3S для запуска immersive-vr.';
+          this.vrBtn.disabled = true;
+        }
+      } catch (e) {
+        this.xrBadge.textContent = 'WEBXR ERROR';
+        this.xrDesc.textContent = 'Не удалось проверить immersive-vr.';
+        this.vrBtn.disabled = true;
+      }
+    }
+
+    async _enterVR() {
+      this.audio.init();
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        session.addEventListener('end', () => {
+          this.overlay.classList.remove('hidden');
+        });
+        await this.renderer.xr.setSession(session);
+        this.overlay.classList.add('hidden');
+      } catch (err) {
+        this.xrDesc.textContent = 'Ошибка запуска VR: ' + (err && err.message ? err.message : 'WebXR');
+      }
+    }
+
+    _startMode(modeId) {
+      if (!this.modes[modeId]) return;
+      this.hub.setVisible(false);
+      this.activeModeId = modeId;
+      this.modes[modeId].start();
+    }
+
+    _returnToHub(bannerText) {
+      if (this.activeModeId !== 'hub' && this.modes[this.activeModeId]) {
+        this.modes[this.activeModeId].stop();
+      }
+      this.activeModeId = 'hub';
+      this.hub.setBanner(bannerText || '');
+      this.hub.setVisible(true);
+    }
+
+    _tick() {
+      const dt = Math.min(0.05, this.clock.getDelta());
+      const showRays = this.activeModeId === 'hub';
+      this.hands.update(dt, showRays);
+
+      if (this.renderer.xr.isPresenting) {
+        const xrCam = this.renderer.xr.getCamera(this.camera);
+        xrCam.getWorldPosition(this._headPos);
+        xrCam.getWorldQuaternion(this._headQuat);
+        this.audio.updateListener(this._headPos, this._headQuat);
+
+        // Кнопка B/Y возвращает из мини-игры в Хаб
+        if (this.activeModeId !== 'hub' && (this.hands.justPressed('left', 'ab') || this.hands.justPressed('right', 'ab'))) {
+          this._returnToHub('RETURNED TO HUB');
+        }
+
+        if (this.activeModeId === 'hub') {
+          this.hub.update(dt, this.hands);
+        } else if (this.modes[this.activeModeId]) {
+          this.modes[this.activeModeId].update(dt, xrCam);
+        }
+      }
+
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  window.addEventListener('load', () => {
+    new HelpWantedApp();
+  });
+})(window);
+
+</script>
+</body>
+</html>

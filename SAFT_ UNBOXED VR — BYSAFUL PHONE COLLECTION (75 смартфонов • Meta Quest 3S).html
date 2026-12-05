@@ -1,0 +1,2036 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>SAFT: UNBOXED VR — BYSAFUL PHONE COLLECTION (75 смартфонов • Meta Quest 3S)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #080d1a;
+    --panel: rgba(12, 19, 36, 0.88);
+    --card: rgba(20, 31, 56, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --accent: #3b82f6;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --cyan: #06b6d4;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    user-select: none; -webkit-user-select: none;
+  }
+  #webgl-container { position: fixed; inset: 0; z-index: 1; }
+  canvas { display: block; }
+
+  /* HUD Top Bar */
+  .hud-top {
+    position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .hud-group {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; pointer-events: auto;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 14px; padding: 6px 10px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  .logo-badge {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #9333ea);
+    display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px;
+  }
+  .hud-btn {
+    padding: 7px 11px; border-radius: 9px; border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.8); color: #f8fafc; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .hud-btn:hover { background: rgba(51, 65, 85, 0.95); border-color: #60a5fa; }
+  .hud-btn.primary { background: linear-gradient(135deg, #2563eb, #4f46e5); border-color: transparent; }
+  .hud-btn.vr { background: linear-gradient(135deg, #059669, #0284c7); border-color: transparent; }
+  .hud-btn.danger { background: linear-gradient(135deg, #dc2626, #b91c1c); border-color: transparent; }
+  .hud-btn.gold { background: linear-gradient(135deg, #d97706, #f59e0b); color: #090d16; border-color: transparent; }
+  .hud-btn.active { border-color: #38bdf8; box-shadow: 0 0 0 1px #38bdf8; }
+
+  /* Status Banner */
+  .hud-status {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 18;
+    background: rgba(10, 16, 30, 0.86); backdrop-filter: blur(10px);
+    border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 999px;
+    padding: 6px 16px; font-size: 12px; font-weight: 700; color: #e2e8f0;
+    pointer-events: none; text-align: center; max-width: 92vw;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+
+  /* Left Studio Action Panel */
+  .hud-left {
+    position: fixed; left: 10px; top: 104px; bottom: 14px; width: 252px; z-index: 20;
+    display: flex; flex-direction: column; gap: 8px; overflow-y: auto; pointer-events: auto;
+    padding-right: 2px;
+  }
+  .hud-left::-webkit-scrollbar { width: 4px; }
+  .hud-left::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 4px; }
+  .panel-box {
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.4);
+  }
+  .panel-title {
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em;
+    color: #93c5fd; margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .btn-full { width: 100%; margin-top: 5px; }
+  .mini-stat {
+    display: flex; justify-content: space-between; font-size: 11px; color: #cbd5e1; margin-bottom: 4px;
+  }
+  .bar-bg { height: 7px; background: #090d16; border-radius: 999px; overflow: hidden; margin-bottom: 6px; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s; }
+  select.hud-sel {
+    width: 100%; padding: 6px 8px; border-radius: 8px; background: #0b1120;
+    border: 1px solid var(--border); color: #f8fafc; font-size: 11px; margin-bottom: 5px;
+  }
+
+  /* Right Joystick & Live Phone OS Mirror */
+  .hud-right {
+    position: fixed; right: 10px; bottom: 12px; z-index: 20;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
+  }
+  .joy-card {
+    pointer-events: auto; background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid rgba(96,165,250,0.35); border-radius: 16px; padding: 10px 12px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55); display: flex; align-items: center; gap: 12px;
+  }
+  .dpad { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 3px; }
+  .dpad button {
+    border: 1px solid var(--border); border-radius: 7px; background: #1e293b; color: #fff;
+    font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .dpad button:active { background: #3b82f6; transform: scale(0.92); }
+  .abxy { display: grid; grid-template-columns: repeat(2, 34px); gap: 5px; }
+  .abxy button {
+    height: 30px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2);
+    color: #fff; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+  .abxy button:active { transform: scale(0.92); }
+  .b-a { background: #16a34a; } .b-b { background: #dc2626; }
+  .b-x { background: #2563eb; } .b-y { background: #d97706; }
+
+  /* Catalog Modal Drawer (75 phones) */
+  #catalog-modal {
+    position: fixed; inset: 0; z-index: 50; background: rgba(5, 9, 18, 0.86);
+    backdrop-filter: blur(14px); display: none; flex-direction: column; padding: 16px;
+  }
+  #catalog-modal.open { display: flex; }
+  .cat-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .cat-filters {
+    display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px;
+    background: rgba(15,23,42,0.9); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+  }
+  .cat-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .cat-search {
+    flex: 1; min-width: 210px; padding: 8px 12px; border-radius: 9px;
+    background: #070b14; border: 1px solid var(--border); color: #fff; font-size: 13px; outline: none;
+  }
+  .pill {
+    padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: #1e293b; border: 1px solid var(--border); color: #cbd5e1; cursor: pointer;
+  }
+  .pill.active { background: #2563eb; color: #fff; border-color: transparent; }
+  .pill.leg.active { background: #f59e0b; color: #090d16; }
+  .cat-grid {
+    flex: 1; overflow-y: auto; display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 10px; padding-right: 4px;
+  }
+  .cat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 11px; display: flex; flex-direction: column; gap: 7px; cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+  .cat-card:hover { transform: translateY(-2px); border-color: #60a5fa; }
+  .cat-card.leg { border-color: rgba(251, 191, 36, 0.45); }
+  .r-badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; }
+  .r-Common { background: rgba(148,163,184,0.2); color: #cbd5e1; }
+  .r-Rare { background: rgba(56,189,248,0.2); color: #38bdf8; }
+  .r-Epic { background: rgba(168,85,247,0.22); color: #c084fc; }
+  .r-Mythic { background: rgba(236,72,153,0.22); color: #f472b6; }
+  .r-Legendary { background: rgba(251,191,36,0.25); color: #fbbf24; }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%) translateY(20px);
+    z-index: 90; background: rgba(15,23,42,0.96); border: 1px solid #60a5fa;
+    padding: 9px 16px; border-radius: 12px; font-size: 12.5px; font-weight: 700;
+    opacity: 0; pointer-events: none; transition: all 0.22s; max-width: 90vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 780px) {
+    .hud-left { width: 205px; top: 112px; }
+    .joy-card { padding: 7px 9px; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="webgl-container"></div>
+<div id="toast"></div>
+
+<!-- Top HUD -->
+<div class="hud-top">
+  <div class="hud-group">
+    <div class="logo-badge">S</div>
+    <div>
+      <div style="font-size:13px;font-weight:900;line-height:1.1;">SAFT: UNBOXED VR</div>
+      <div style="font-size:10px;color:var(--muted);">BYSAFUL PHONE COLLECTION • 75 МОДЕЛЕЙ</div>
+    </div>
+  </div>
+
+  <div class="hud-group">
+    <button class="hud-btn primary" id="btn-open-catalog">📦 Каталог (75)</button>
+    <button class="hud-btn vr" id="btn-enter-vr">🥽 Войти в VR (Meta Quest 3S)</button>
+    <button class="hud-btn" id="btn-toggle-3d-cat">🖥️ 3D-Каталог</button>
+    <button class="hud-btn" id="btn-cam-view">👁️ Вид: Стол</button>
+    <button class="hud-btn active" id="btn-sound">🔊 Звук</button>
+  </div>
+</div>
+
+<div class="hud-status" id="hud-status">Загрузка 3D VR-студии Meta Quest 3S...</div>
+
+<!-- Left Studio Controls -->
+<aside class="hud-left">
+  <div class="panel-box">
+    <div class="panel-title">
+      <span id="cur-phone-name">vivo X500 Pro Max</span>
+      <span id="cur-phone-year" style="color:#fbbf24;">2026</span>
+    </div>
+    <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;" id="cur-phone-sub">OriginOS 6 • IP68/IP69 • 90W</div>
+    <div class="mini-stat"><span>Целостность корпуса</span><strong id="hud-hp">100%</strong></div>
+    <div class="bar-bg"><div class="bar-fill" id="hud-hp-bar" style="width:100%;background:#22c55e;"></div></div>
+    <div class="mini-stat"><span>Батарея / Зарядка</span><strong id="hud-bat">35%</strong></div>
+    <div class="bar-bg"><div class="bar-fill" id="hud-bat-bar" style="width:35%;background:#06b6d4;"></div></div>
+    <div class="mini-stat"><span>Температура / Вода</span><strong id="hud-env">28°C • Сухой</strong></div>
+  </div>
+
+  <div class="panel-box">
+    <div class="panel-title"><span>🎁 Распаковка и Зарядка</span><span id="unbox-step-lbl">Коробка</span></div>
+    <button class="hud-btn primary btn-full" id="btn-unbox-next">✂️ Открыть коробку / Достать</button>
+    <div class="btn-grid" style="margin-top:5px;">
+      <button class="hud-btn" id="btn-plug-charge">⚡ Зарядить</button>
+      <button class="hud-btn" id="btn-flip-phone">🔄 Повернуть</button>
+    </div>
+    <div class="btn-grid" style="margin-top:5px;">
+      <button class="hud-btn" id="btn-grab-hand">✋ Взять в руку</button>
+      <button class="hud-btn" id="btn-power-phone">⏻ Экран Вкл/Выкл</button>
+    </div>
+  </div>
+
+  <div class="panel-box">
+    <div class="panel-title"><span>💧 Вода и 💥 Краш-тесты</span><span id="water-timer-hud">0.0 с</span></div>
+    <select class="hud-sel" id="sel-water-depth">
+      <option value="0.5">0.5 м — Раковина / лужа</option>
+      <option value="1.5" selected>1.5 м — 3D Аквариум (IP68)</option>
+      <option value="6">6.0 м — Глубина</option>
+      <option value="jet">80°C Струя (IP69K)</option>
+    </select>
+    <button class="hud-btn primary btn-full" id="btn-dunk-water">💧 Опустить в 3D-аквариум</button>
+
+    <div class="btn-grid" style="margin-top:6px;">
+      <select class="hud-sel" id="sel-drop-h" style="margin-bottom:0;">
+        <option value="1">1 м (стол)</option>
+        <option value="2" selected>2 м (рост)</option>
+        <option value="5">5 м (этаж)</option>
+        <option value="15">15 м (крыша)</option>
+        <option value="100">100 м</option>
+      </select>
+      <button class="hud-btn danger" id="btn-drop-3d">⬇️ Сбросить!</button>
+    </div>
+    <div class="btn-grid" style="margin-top:5px;">
+      <button class="hud-btn danger" id="btn-hammer-3d">🔨 Молоток</button>
+      <button class="hud-btn gold" id="btn-bend-3d">🗜️ Изгиб</button>
+    </div>
+    <div class="btn-grid" style="margin-top:5px;">
+      <button class="hud-btn" id="btn-tactile-3d">🖐️ Тактильный</button>
+      <button class="hud-btn" id="btn-thermal-3d">🔥 Нагрев</button>
+    </div>
+  </div>
+
+  <div class="panel-box">
+    <div class="panel-title"><span>🔧 3D-Разборка и Ремонт</span><span id="td-count-lbl">Собран</span></div>
+    <div class="btn-grid">
+      <button class="hud-btn" id="btn-teardown-step">🔧 Снять слой</button>
+      <button class="hud-btn vr" id="btn-repair-3d">🛠️ Починить</button>
+    </div>
+  </div>
+</aside>
+
+<!-- Right VR Joystick Controls (controls live 3D phone OS, Settings, Camera!) -->
+<div class="hud-right">
+  <div class="joy-card">
+    <div>
+      <div style="font-size:10px;font-weight:900;color:#93c5fd;margin-bottom:4px;">🎮 ДЖОЙСТИК ОС</div>
+      <div class="dpad">
+        <div></div><button data-joy="up">▲</button><div></div>
+        <button data-joy="left">◀</button><button data-joy="flip" title="Повернуть телефон">⟳</button><button data-joy="right">▶</button>
+        <div></div><button data-joy="down">▼</button><div></div>
+      </div>
+    </div>
+    <div>
+      <div style="font-size:9px;color:var(--muted);margin-bottom:4px;">X:Камера • Y:Настр</div>
+      <div class="abxy">
+        <button class="b-a" data-joy="A" title="Выбрать / Снять фото">A</button>
+        <button class="b-b" data-joy="B" title="Назад">B</button>
+        <button class="b-x" data-joy="X" title="Камера">X</button>
+        <button class="b-y" data-joy="Y" title="Настройки">Y</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Full 75-Phone Catalog Modal -->
+<div id="catalog-modal">
+  <div class="cat-header">
+    <div>
+      <h2 style="font-size:20px;font-weight:900;">📦 BYSAFUL PHONE COLLECTION — 75 СМАРТФОНОВ</h2>
+      <div style="font-size:12px;color:var(--muted);">Выбери любой смартфон — на 3D-столе появится его фирменная коробка для распаковки!</div>
+    </div>
+    <button class="hud-btn danger" id="btn-close-catalog">✕ Закрыть (Esc)</button>
+  </div>
+  <div class="cat-filters">
+    <div class="cat-row">
+      <input id="cat-search" class="cat-search" type="text" placeholder="Поиск по названию, бренду, чипу или ОС..." />
+      <button class="pill active" data-cat="all">Все (75)</button>
+      <button class="pill" data-cat="new">🔥 Новинки (15)</button>
+      <button class="pill" data-cat="popular">⭐ Популярные (35)</button>
+      <button class="pill leg" data-cat="legendary">🏆 Legendary (15)</button>
+      <button class="pill" data-cat="gaming">🎮 Игровые (10)</button>
+    </div>
+    <div class="cat-row" id="cat-brands"></div>
+    <div class="cat-row" id="cat-rarities">
+      <span style="font-size:11px;color:var(--muted);font-weight:700;">Редкость:</span>
+      <button class="pill active" data-rarity="all">Все</button>
+      <button class="pill" data-rarity="Common">Common</button>
+      <button class="pill" data-rarity="Rare">Rare</button>
+      <button class="pill" data-rarity="Epic">Epic</button>
+      <button class="pill" data-rarity="Mythic">Mythic</button>
+      <button class="pill leg" data-rarity="Legendary">🏆 Legendary</button>
+    </div>
+  </div>
+  <div id="cat-count" style="font-size:12px;color:var(--muted);margin-bottom:8px;">Показано: 75 из 75</div>
+  <div class="cat-grid" id="cat-grid"></div>
+</div>
+
+<script>
+/* ============================================================================
+   SAFT: UNBOXED VR — BYSAFUL PHONE COLLECTION (SINGLE-FILE 3D WEBXR ENGINE)
+   Meta Quest 3S WebXR (Touch Controllers + Hand Tracking) & Desktop 3D Studio
+   75 Verified Unique Smartphones • 3D Boxes • 3D Hands • Live OS • 3D Tests
+   ============================================================================ */
+
+// ==================== 1. AUDIO ENGINE (WEB AUDIO API) ====================
+class AudioEngine {
+  constructor() { this.ctx = null; this.enabled = true; }
+  init() {
+    if (!this.enabled) return;
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+  _noise(dur = 0.2) {
+    const sr = this.ctx.sampleRate, len = Math.floor(sr * dur);
+    const buf = this.ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+  click(freq = 680, dur = 0.04) {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + dur);
+    g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur);
+  }
+  cardboard() {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this._noise(0.24);
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(520, t); f.frequency.exponentialRampToValueAtTime(200, t + 0.22);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+  }
+  charge() {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((fr, i) => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = fr;
+      g.gain.setValueAtTime(0.001, t + i*0.055); g.gain.linearRampToValueAtTime(0.12, t + i*0.055 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i*0.055 + 0.26);
+      o.connect(g); g.connect(this.ctx.destination); o.start(t + i*0.055); o.stop(t + i*0.055 + 0.28);
+    });
+  }
+  shutter() {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this._noise(0.06);
+    const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+  }
+  shatter(heavy = false) {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this._noise(heavy ? 0.42 : 0.24);
+    const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = heavy ? 1100 : 2100;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(heavy ? 0.36 : 0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.4 : 0.22));
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+    const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.16);
+    og.gain.setValueAtTime(0.22, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(og); og.connect(this.ctx.destination); o.start(t); o.stop(t + 0.17);
+  }
+  splash() {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this._noise(0.36);
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(880, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.34);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+  }
+  haptic(long = false) {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, dur = long ? 0.28 : 0.05;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.value = long ? 140 : 175;
+    g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur);
+    try { if (navigator.vibrate) navigator.vibrate(long ? [140, 50, 140] : 25); } catch (_) {}
+  }
+  screw() {
+    this.init(); if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(820, t); o.frequency.linearRampToValueAtTime(1400, t + 0.09);
+    g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + 0.11);
+  }
+}
+const sfx = new AudioEngine();
+
+// ==================== 2. EXACTLY 75 VERIFIED UNIQUE SMARTPHONES ====================
+function P(id, name, brand, year, cat, rarity, os, osSkin, soc, display, battery, chargeW, hasBrick, ip, camText, camScore, maxZoom, colorScience, shape, finish, bodyColor, accentColor, frameColor, camLayout, lenses, frontType, extra, weight, material, haptic, repair, note) {
+  return { id, name, brand, year, cat, rarity, os, osSkin, soc, display, battery, chargeW, hasBrick, ip, camText, camScore, maxZoom, colorScience, shape, finish, bodyColor, accentColor, frameColor, camLayout, lenses, frontType, extra, weight, material, haptic, repair, note };
+}
+
+const PHONES = [
+  // 15 NEW & CURRENT (2025-2026)
+  P('vivo-x500-pm', 'vivo X500 Pro Max', 'vivo', 2026, 'new', 'Mythic', 'OriginOS 6', 'origin', 'Dimensity 9600 Pro (2nm)', '6.85" LTPO 144Hz', 8000, 90, true, 'IP68/IP69', '50MP LOFIC + 200MP 3.5x + 50MP UW', 98, 100, 'ZEISS Natural', 'rounded-flat', 'matte-glass', '#c2542d', '#f59e0b', '#9a3412', 'zeiss-circle', ['wide','periscope','ultra','tof'], 'punch-hole', 'zeiss-step', 228, 'Алюминий + стекло', 'X-Axis Linear', 6, 'Ступенчатый блок ZEISS T*, батарея 8000 мАч и оранжевая спинка.'),
+  P('vivo-x500-pro', 'vivo X500 Pro', 'vivo', 2026, 'new', 'Epic', 'OriginOS 6', 'origin', 'Dimensity 9600 Pro (2nm)', '6.36" LTPO 144Hz', 6510, 90, true, 'IP68/IP69', '50MP LOFIC + 64MP 3.5x + 50MP UW', 93, 60, 'ZEISS Natural', 'compact', 'matte-glass', '#e2e8f0', '#38bdf8', '#cbd5e1', 'zeiss-circle', ['wide','periscope','ultra'], 'punch-hole', 'zeiss-step', 194, 'Алюминий + матовое стекло', 'X-Axis Linear', 6, 'Компактный 6.36" флагман линейки X500 с кольцом ZEISS.'),
+  P('vivo-x500', 'vivo X500', 'vivo', 2026, 'new', 'Rare', 'OriginOS 6', 'origin', 'Dimensity 9600M (3nm)', '6.59" AMOLED 144Hz', 7500, 90, true, 'IP68/IP69', '50MP OIS + 64MP 3x + 50MP UW', 89, 50, 'ZEISS Vivid', 'rounded-flat', 'matte-glass', '#475569', '#60a5fa', '#64748b', 'zeiss-circle', ['wide','tele','ultra'], 'punch-hole', 'zeiss', 205, 'Алюминий + стекло', 'X-Axis Linear', 7, 'Базовый X500 с Si/C-батареей 7500 мАч и 144 Гц.'),
+  P('vivo-x300-ultra', 'vivo X300 Ultra', 'vivo', 2026, 'new', 'Mythic', 'OriginOS 6', 'origin', 'Snapdragon 8 Elite Gen 5', '6.82" LTPO 144Hz', 6600, 100, true, 'IP68/IP69', '200MP 35mm + 200MP 3.7x + 50MP UW', 99, 120, 'ZEISS Cinema 35mm', 'rounded-flat', 'matte-glass', '#2d4a3e', '#d97706', '#3f6254', 'zeiss-circle', ['wide','periscope','ultra','tof'], 'punch-hole', 'zeiss-ultra', 231, 'Armor Glass + алюминий', 'X-Axis Ultra', 6, 'Два 200 МП модуля (35 мм + 85 мм) и телеконвертер ZEISS.'),
+  P('xiaomi-17-ultra', 'Xiaomi 17 Ultra', 'Xiaomi', 2026, 'new', 'Mythic', 'HyperOS 3', 'hyper', 'Snapdragon 8 Elite Gen 5', '6.9" LTPO 120Hz', 6000, 90, true, 'IP68/IP69', '50MP 1" LOFIC + 200MP Zoom + 50MP UW', 99, 120, 'Leica Authentic', 'rounded-flat', 'dual-tone-leica', '#18181b', '#dc2626', '#d4d4d8', 'leica-circle', ['wide','periscope','ultra','tof'], 'punch-hole', 'leica-ring', 229, 'Кожа + серебристая пластина Leica', 'X-Axis CyberEngine', 6, 'Вращающееся кольцо управления Leica и непрерывный оптический зум 75–100 мм.'),
+  P('galaxy-s26-ultra', 'Samsung Galaxy S26 Ultra', 'Samsung', 2026, 'new', 'Mythic', 'One UI 8.5', 'oneui', 'Snapdragon 8 Elite Gen 5', '6.9" Dynamic AMOLED 2X', 5000, 60, false, 'IP68', '200MP f/1.4 + 50MP 5x + 50MP UW + 10MP 3x', 97, 100, 'Samsung ProVisual', 'rounded-flat', 'matte-glass', '#4c3b73', '#a78bfa', '#6d5b97', 'samsung-ambient-pill', ['wide','ultra','periscope','tele','tof'], 'punch-hole', 'stylus', 214, 'Armor Aluminum + Gorilla Glass', 'X-Axis Linear', 7, 'Вертикальный Ambient Island (3+1), корпус 7.9 мм со стилусом S Pen.'),
+  P('iphone-18-pm', 'iPhone 18 Pro Max', 'Apple', 2026, 'new', 'Mythic', 'iOS 26', 'ios', 'Apple A20 Pro (2nm)', '6.9" Super Retina XDR 120Hz', 5567, 45, false, 'IP68', '48MP Var f/1.48 + 48MP 4x + 48MP UW', 98, 40, 'Apple Photonic', 'rounded-flat', 'aluminum-unibody', '#5c1f2e', '#f43f5e', '#7f2d40', 'iphone-plateau', ['wide','ultra','periscope','lidar'], 'dynamic-island-small', 'plateau', 249, 'Алюминиевый Unibody Burgundy', 'Taptic Engine', 7, 'Широкое плато камер, переменная диафрагма f/1.48–f/4.0, цвет Burgundy.'),
+  P('oppo-find-x9-u', 'OPPO Find X9 Ultra', 'OPPO', 2026, 'new', 'Mythic', 'ColorOS 16', 'color', 'Snapdragon 8 Elite Gen 5', '6.82" LTPO 144Hz', 7050, 100, true, 'IP68/IP69', '200MP + 200MP 3x + 50MP 10x + 50MP UW', 99, 120, 'Hasselblad Master', 'rounded-flat', 'dual-tone-strip', '#573b2c', '#f97316', '#94a3b8', 'hasselblad-circle', ['wide','periscope','periscope','ultra'], 'punch-hole', 'hasselblad', 226, 'Веган-кожа Tundra Umber + алюминий', 'X-Axis Linear', 6, 'Два перископа (3x 200 МП + 10x 50 МП) и батарея 7050 мАч.'),
+  P('pixel-11-pro-xl', 'Google Pixel 11 Pro XL', 'Google', 2026, 'new', 'Epic', 'Android 17 (Pixel UI)', 'pixel', 'Google Tensor G6', '6.8" Super Actua 120Hz', 5115, 45, false, 'IP68', '50MP + 48MP 5x + 48MP UW', 95, 30, 'Google Real Tone HDR+', 'rounded-flat', 'matte-glass', '#a85a44', '#fb923c', '#c2745e', 'pixel-visor-thin', ['wide','ultra','periscope'], 'punch-hole', 'visor-thin', 216, 'Алюминий + матовый Canyon', 'X-Axis Crisp', 7, 'Козырёк камер на 40% тоньше и матовый корпус Canyon.'),
+  P('huawei-pura-90-pm', 'Huawei Pura 90 Pro Max', 'Huawei', 2026, 'new', 'Epic', 'HarmonyOS NEXT', 'harmony', 'Kirin 9030S', '6.9" LTPO OLED 120Hz', 6000, 100, true, 'IP68/IP69', '50MP RYYB Var + 200MP 4x + 40MP UW', 96, 100, 'XMAGE Vivid', 'rounded-flat', 'iridescent', '#ea580c', '#f472b6', '#fdba74', 'huawei-triangle', ['wide','periscope','ultra'], 'pill-cutout', 'xmage', 224, 'Kunlun Glass 2 Orange Ocean', 'X-Axis Linear', 6, 'Треугольный блок XMAGE, 200 МП перископ и градиент Orange Ocean.'),
+  P('huawei-mate-90-rs', 'Huawei Mate 90 RS Ultimate Design', 'Huawei', 2026, 'new', 'Mythic', 'HarmonyOS NEXT', 'harmony', 'Kirin 9050 Pro (5nm)', '6.9" Dual-Layer OLED 120Hz', 6800, 100, true, 'IP68/IP69', '50MP Var + 200MP 4x + 40MP UW', 97, 100, 'XMAGE Master', 'rounded-flat', 'matte-glass', '#881337', '#fbbf24', '#450a0a', 'huawei-octagon', ['wide','periscope','ultra','tof'], 'pill-cutout', 'rs-ridge', 242, 'Титан-базальт + Kunlun Glass 3', 'X-Axis Linear', 5, 'Восьмиугольный блок камер с суперкаровским ребром и Tandem OLED.'),
+  P('poco-f9-ultra', 'POCO F9 Ultra', 'POCO', 2026, 'new', 'Epic', 'HyperOS 3 for POCO', 'hyper', 'Snapdragon 8 Elite Gen 5', '6.9" AMOLED 185Hz', 8050, 100, true, 'IP68', '200MP OIS + 50MP 5x + 50MP UW', 91, 60, 'POCO Pro', 'rounded-flat', 'matte-glass', '#4a1525', '#fbbf24', '#6b1d33', 'poco-bose-bar', ['wide','periscope','ultra','subwoofer'], 'punch-hole', 'bose-sub', 222, 'Стекло Dark Cherry + BOSE', 'X-Axis Cyber', 7, 'Полноширинный блок со встроенным сабвуфером Sound by BOSE и LED-кольцом.'),
+  P('poco-f9-pro', 'POCO F9 Pro', 'POCO', 2026, 'new', 'Rare', 'HyperOS 3 for POCO', 'hyper', 'Snapdragon 8 Elite Gen 5 V', '6.6" AMOLED 185Hz', 6330, 100, true, 'IP68', '200MP OIS + 50MP 2.5x + 8MP UW', 86, 30, 'POCO Vivid', 'rounded-flat', 'matte-glass', '#115e59', '#5eead4', '#14b8a6', 'poco-f9-bar', ['wide','tele','ultra'], 'punch-hole', 'glow-back', 204, 'Светящаяся спинка Aurora Green', 'X-Axis Linear', 7, '185 Гц дисплей и люминесцентная спинка Aurora Green.'),
+  P('redmi-note-17-pm', 'Redmi Note 17 Pro Max', 'Redmi', 2026, 'new', 'Rare', 'HyperOS 3', 'hyper', 'Snapdragon 6 Gen 5 (4nm)', '6.83" AMOLED 120Hz', 9210, 100, true, 'IP68/IP69K', '50MP OIS + 8MP UW', 80, 20, 'Xiaomi Classic', 'rounded-flat', 'matte-glass', '#14532d', '#4ade80', '#166534', 'squircle-corner', ['wide','ultra'], 'punch-hole', 'drop3m', 219, 'Victus 2 + усиленный полимер', 'X-Axis Basic', 8, 'Si/C-батарея 9210 мАч, защита IP69K и ударостойкость 3 м.'),
+  P('oneplus-15', 'OnePlus 15', 'OnePlus', 2025, 'new', 'Epic', 'OxygenOS 16', 'oxygen', 'Snapdragon 8 Elite Gen 5', '6.78" LTPO 165Hz', 7300, 120, true, 'IP68/IP69K', '50MP + 50MP 3.5x + 50MP UW', 91, 60, 'OnePlus DetailMax', 'rounded-flat', 'matte-glass', '#d6cfc2', '#dc2626', '#a8a29e', 'squircle-corner', ['wide','periscope','ultra'], 'punch-hole', 'mao-frame', 211, 'Керамическая рама Sand Storm', 'O-Haptics Ultra', 7, 'Компактный квадратный островок, 165 Гц и 120W SuperVOOC.'),
+
+  // 35 POPULAR ACROSS GENERATIONS
+  P('vivo-x300-pro', 'vivo X300 Pro', 'vivo', 2025, 'popular', 'Epic', 'OriginOS 5', 'origin', 'Dimensity 9500 (3nm)', '6.78" LTPO 120Hz', 6510, 90, true, 'IP68/IP69', '50MP + 200MP 3.7x + 50MP UW', 95, 100, 'ZEISS Natural', 'rounded-flat', 'matte-glass', '#7c5a43', '#38bdf8', '#9c785f', 'zeiss-circle', ['wide','periscope','ultra'], 'punch-hole', 'zeiss', 224, 'Unibody 3D Dune Brown', 'X-Axis Linear', 6, '200 МП перископ ZEISS APO и оттенок Dune Brown.'),
+  P('vivo-x300', 'vivo X300', 'vivo', 2025, 'popular', 'Rare', 'OriginOS 5', 'origin', 'Dimensity 9500 (3nm)', '6.31" LTPO 120Hz', 6040, 90, true, 'IP68/IP69', '200MP + 50MP 3x + 50MP UW', 90, 50, 'ZEISS Vivid', 'compact', 'matte-glass', '#991b1b', '#f87171', '#b91c1c', 'zeiss-circle', ['wide','periscope','ultra'], 'punch-hole', 'zeiss', 190, 'Стекло Summit Red', 'X-Axis Linear', 7, 'Компактный 6.31" корпус Summit Red с 200 МП сенсором.'),
+  P('vivo-x200-ultra', 'vivo X200 Ultra', 'vivo', 2025, 'popular', 'Epic', 'OriginOS 5', 'origin', 'Snapdragon 8 Elite', '6.82" LTPO 120Hz', 6000, 90, true, 'IP68/IP69', '50MP 35mm + 200MP 3.7x + 50MP UW', 96, 100, 'ZEISS 35mm', 'rounded-flat', 'matte-glass', '#cbd5e1', '#1e293b', '#94a3b8', 'zeiss-circle', ['wide','periscope','ultra','tof'], 'punch-hole', 'rimowa-stripes', 229, 'Рифлёное стекло Silver', 'X-Axis Ultra', 6, 'Огромная шайба 61 мм и рифлёная текстура Rimowa.'),
+  P('vivo-x100-ultra', 'vivo X100 Ultra', 'vivo', 2024, 'popular', 'Epic', 'OriginOS 4', 'origin', 'Snapdragon 8 Gen 3', '6.78" LTPO 120Hz', 5500, 80, true, 'IP68/IP69', '50MP 1" + 200MP 3.7x + 50MP UW', 95, 100, 'ZEISS APO', 'curved', 'titanium-brushed', '#64748b', '#38bdf8', '#94a3b8', 'zeiss-circle', ['wide','periscope','ultra'], 'punch-hole', 'zeiss', 229, 'Titanium + стекло', 'X-Axis Linear', 6, 'Первый 200 МП перископ ZEISS APO и дюймовый LYT-900.'),
+  P('xiaomi-15-ultra', 'Xiaomi 15 Ultra', 'Xiaomi', 2025, 'popular', 'Epic', 'HyperOS 2', 'hyper', 'Snapdragon 8 Elite', '6.73" LTPO 120Hz', 5410, 90, true, 'IP68', '50MP 1" + 200MP 4.3x + 50MP 3x + 50MP UW', 97, 120, 'Leica Vibrant', 'curved', 'dual-tone-leica', '#27272a', '#ef4444', '#d4d4d8', 'leica-circle', ['wide','periscope','tele','ultra'], 'punch-hole', 'leica', 229, 'Хром + эко-кожа Leica', 'X-Axis Cyber', 6, 'Двухцветный Silver Chrome в стиле камер Leica M.'),
+  P('xiaomi-14-ultra', 'Xiaomi 14 Ultra', 'Xiaomi', 2024, 'popular', 'Epic', 'HyperOS 1', 'hyper', 'Snapdragon 8 Gen 3', '6.73" LTPO 120Hz', 5000, 90, true, 'IP68', '50MP 1" Var + 50MP 5x + 50MP 3.2x + 50MP UW', 94, 120, 'Leica Authentic', 'curved', 'vegan-leather', '#18181b', '#eab308', '#3f3f46', 'leica-circle', ['wide','periscope','tele','ultra'], 'punch-hole', 'leica-gold', 220, 'Нано-кожа + золотой кант', 'X-Axis Linear', 6, 'Четыре 50 МП камеры Leica и чёрная эко-кожа.'),
+  P('xiaomi-13-ultra', 'Xiaomi 13 Ultra', 'Xiaomi', 2023, 'popular', 'Epic', 'MIUI 14 / HyperOS', 'hyper', 'Snapdragon 8 Gen 2', '6.73" LTPO 120Hz', 5000, 90, true, 'IP68', '50MP 1" + 50MP 5x + 50MP 3.2x + 50MP UW', 92, 120, 'Leica Authentic', 'curved', 'vegan-leather', '#3f4f3c', '#eab308', '#52634e', 'leica-circle', ['wide','periscope','tele','ultra'], 'punch-hole', 'leica-slope', 227, 'Оливковая кожа', 'X-Axis Linear', 6, 'Покатый «горб» спинки для хвата как у фотоаппарата.'),
+  P('xiaomi-12s-ultra', 'Xiaomi 12S Ultra', 'Xiaomi', 2022, 'popular', 'Rare', 'MIUI 13', 'hyper', 'Snapdragon 8+ Gen 1', '6.73" LTPO 120Hz', 4860, 67, true, 'IP68', '50MP 1" IMX989 + 48MP 5x + 48MP UW', 89, 120, 'Leica First Gen', 'curved', 'vegan-leather', '#141417', '#ca8a04', '#27272a', 'leica-circle', ['wide','periscope','ultra'], 'punch-hole', 'leica-gold', 225, 'Кожа + 23K золотое кольцо', 'X-Axis Linear', 6, 'Первый Xiaomi с 1" IMX989 и оптикой Leica.'),
+  P('redmi-note-17-pro', 'Redmi Note 17 Pro', 'Redmi', 2026, 'popular', 'Common', 'HyperOS 3', 'hyper', 'Snapdragon 6s Gen 4', '6.83" 1.5K AMOLED 120Hz', 8340, 67, true, 'IP68/IP69K', '50MP OIS + 8MP UW', 77, 10, 'Xiaomi Standard', 'rounded-flat', 'matte-glass', '#7dd3fc', '#0284c7', '#bae6fd', 'squircle-corner', ['wide','ultra'], 'punch-hole', '', 210, 'Victus 2 Cloud Blue', 'X-Axis Basic', 8, 'Народный долгожитель 2026 года с 8340 мАч и IP69K.'),
+  P('poco-f6', 'POCO F6', 'POCO', 2024, 'popular', 'Common', 'HyperOS for POCO', 'hyper', 'Snapdragon 8s Gen 3', '6.67" 1.5K AMOLED 120Hz', 5000, 90, true, 'IP64', '50MP IMX882 OIS + 8MP UW', 79, 10, 'POCO Turbo', 'rounded-flat', 'matte-glass', '#a8a29e', '#fbbf24', '#78716c', 'poco-dual-rings', ['wide','ultra','ringflash'], 'punch-hole', 'poco-f6', 179, 'Лёгкий Titanium (179 г)', 'X-Axis Linear', 8, 'Два крупных плоских кольца камер + кольцевая вспышка.'),
+  P('oneplus-15r', 'OnePlus 15R', 'OnePlus', 2025, 'popular', 'Rare', 'OxygenOS 16', 'oxygen', 'Snapdragon 8 Gen 5', '6.83" AMOLED 165Hz', 7400, 80, true, 'IP68/IP69K', '50MP OIS + 8MP UW', 83, 20, 'OnePlus Vivid', 'rounded-flat', 'matte-glass', '#6ee7b7', '#059669', '#a7f3d0', 'squircle-corner', ['wide','ultra'], 'punch-hole', '', 208, 'Алюминий Mint Breeze', 'O-Haptics', 7, 'Snapdragon 8 Gen 5, батарея 7400 мАч и 165 Гц.'),
+  P('oneplus-12', 'OnePlus 12', 'OnePlus', 2024, 'popular', 'Rare', 'OxygenOS 15', 'oxygen', 'Snapdragon 8 Gen 3', '6.82" LTPO 120Hz', 5400, 100, true, 'IP65', '50MP + 64MP 3x + 48MP UW', 89, 120, 'Hasselblad Natural', 'curved', 'iridescent', '#14532d', '#34d399', '#166534', 'hasselblad-circle', ['wide','periscope','ultra'], 'punch-hole', 'watch-dial', 220, 'Мрамор Flowy Emerald', 'O-Haptics Ultra', 7, 'Смещённый «часовой циферблат» Hasselblad.'),
+  P('oppo-find-x8-u', 'OPPO Find X8 Ultra', 'OPPO', 2025, 'popular', 'Epic', 'ColorOS 15', 'color', 'Snapdragon 8 Elite', '6.82" LTPO 120Hz', 6100, 100, true, 'IP68/IP69', '50MP 1" + 50MP 3x + 50MP 6x + 50MP UW', 96, 120, 'Hasselblad Pro', 'rounded-flat', 'matte-glass', '#f1f5f9', '#f97316', '#cbd5e1', 'hasselblad-circle', ['wide','periscope','periscope','ultra'], 'punch-hole', 'hasselblad', 226, 'Плоское Moonlight White', 'X-Axis Ultra', 6, 'Два 50 МП перископа (3x и 6x) в плоском корпусе.'),
+  P('oppo-find-x7-u', 'OPPO Find X7 Ultra', 'OPPO', 2024, 'popular', 'Epic', 'ColorOS 14', 'color', 'Snapdragon 8 Gen 3', '6.82" LTPO 120Hz', 5000, 100, true, 'IP68', '50MP 1" + 50MP 3x + 50MP 6x + 50MP UW', 94, 120, 'Hasselblad Master', 'curved', 'dual-tone-strip', '#1e3a5f', '#f97316', '#cbd5e1', 'hasselblad-circle', ['wide','periscope','periscope','ultra'], 'punch-hole', 'hasselblad', 221, 'Кожа Ocean Blue + стекло', 'X-Axis Linear', 6, 'Первый смартфон с двумя перископами.'),
+  P('oppo-find-x6-pro', 'OPPO Find X6 Pro', 'OPPO', 2023, 'popular', 'Rare', 'ColorOS 13', 'color', 'Snapdragon 8 Gen 2', '6.82" LTPO 120Hz', 5000, 100, true, 'IP68', '50MP 1" + 50MP 2.8x + 50MP UW', 91, 120, 'Hasselblad', 'curved', 'dual-tone-strip', '#b45309', '#f97316', '#d6d3d1', 'hasselblad-circle', ['wide','periscope','ultra'], 'punch-hole', 'hasselblad', 216, 'Кожа Desert Silver', 'X-Axis Linear', 6, 'Двухцветный Desert Silver и огромный круг Hasselblad.'),
+  P('huawei-pura-80-u', 'Huawei Pura 80 Ultra', 'Huawei', 2025, 'popular', 'Epic', 'HarmonyOS NEXT', 'harmony', 'Kirin 9020', '6.8" LTPO OLED 120Hz', 5700, 100, true, 'IP68/IP69', '50MP 1" Var + 3.7x/9.4x + 40MP', 96, 100, 'XMAGE Golden', 'curved', 'matte-glass', '#a16207', '#fde047', '#ca8a04', 'huawei-triangle', ['wide','periscope','ultra'], 'punch-hole', 'xmage', 233, 'Prestige Gold + Kunlun', 'X-Axis Linear', 5, 'Переключаемый двойной перископ 3.7x/9.4x.'),
+  P('huawei-pura-70-u', 'Huawei Pura 70 Ultra', 'Huawei', 2024, 'popular', 'Epic', 'HarmonyOS 4.2', 'harmony', 'Kirin 9010', '6.8" LTPO OLED 120Hz', 5200, 100, true, 'IP68', '50MP 1" Retractable + 50MP 3.5x + 40MP', 93, 100, 'XMAGE', 'curved', 'vegan-leather', '#14532d', '#ef4444', '#166534', 'huawei-triangle', ['wide','periscope','ultra'], 'punch-hole', 'retractable', 226, 'Тиснёная кожа Chanson Green', 'X-Axis Linear', 5, 'Выдвигающийся 1" объектив с красным кольцом.'),
+  P('huawei-mate-60-pro', 'Huawei Mate 60 Pro', 'Huawei', 2023, 'popular', 'Rare', 'HarmonyOS 4', 'harmony', 'Kirin 9000S', '6.82" LTPO OLED 120Hz', 5000, 88, true, 'IP68', '50MP Var + 48MP 3.5x + 12MP UW', 89, 100, 'XMAGE', 'curved', 'dual-tone-strip', '#4d6b57', '#e2e8f0', '#64748b', 'huawei-ring', ['wide','periscope','ultra'], 'pill-cutout', 'three-holes', 225, 'Парчовое волокно + металл', 'X-Axis Linear', 6, 'Полое кольцо Space Ring и возвращение Kirin.'),
+  P('honor-magic8-pro', 'Honor Magic8 Pro', 'Honor', 2025, 'popular', 'Epic', 'MagicOS 10', 'magic', 'Snapdragon 8 Elite Gen 5', '6.8" LTPO OLED 120Hz', 6200, 100, true, 'IP68/IP69', '50MP Var + 200MP 3x + 50MP UW', 93, 100, 'Honor Harcourt', 'curved', 'matte-glass', '#155e75', '#22d3ee', '#0e7490', 'honor-muse', ['wide','periscope','ultra'], 'pill-cutout', 'muse', 224, 'Стекло Velvet Cyan', 'X-Axis Linear', 6, 'Симметричный «глаз музы» с 200 МП перископом.'),
+  P('honor-magic7-pro', 'Honor Magic7 Pro', 'Honor', 2024, 'popular', 'Rare', 'MagicOS 9', 'magic', 'Snapdragon 8 Elite', '6.8" LTPO OLED 120Hz', 5850, 100, true, 'IP68/IP69', '50MP Var + 200MP 3x + 50MP UW', 91, 100, 'Honor Harcourt', 'curved', 'matte-glass', '#64748b', '#e2e8f0', '#94a3b8', 'honor-muse', ['wide','periscope','ultra'], 'pill-cutout', 'muse', 223, 'Lunar Shadow Grey', 'X-Axis Linear', 6, '3D Face ID и 200 МП телеобъектив.'),
+  P('honor-magic6-pro', 'Honor Magic6 Pro', 'Honor', 2024, 'popular', 'Rare', 'MagicOS 8', 'magic', 'Snapdragon 8 Gen 3', '6.8" LTPO OLED 120Hz', 5600, 80, true, 'IP68', '50MP Var + 180MP 2.5x + 50MP UW', 89, 100, 'Honor Falcon', 'curved', 'vegan-leather', '#365347', '#eab308', '#64748b', 'honor-muse', ['wide','periscope','ultra'], 'pill-cutout', 'muse', 225, 'Эко-кожа Epi Green', 'X-Axis Linear', 6, 'Блок Star Wheel с 180 МП перископом.'),
+  P('galaxy-s25-ultra', 'Samsung Galaxy S25 Ultra', 'Samsung', 2025, 'popular', 'Epic', 'One UI 7', 'oneui', 'Snapdragon 8 Elite', '6.9" Dynamic AMOLED 2X', 5000, 45, false, 'IP68', '200MP + 50MP 5x + 50MP UW + 10MP 3x', 95, 100, 'Samsung ProVisual', 'rounded-flat', 'titanium-brushed', '#7c92a6', '#e2e8f0', '#94a3b8', 'samsung-floating', ['wide','ultra','periscope','tele','tof'], 'punch-hole', 'stylus', 218, 'Титан + Armor 2', 'X-Axis Linear', 7, 'Плоские титановые грани и массивные кольца камер.'),
+  P('galaxy-s24-ultra', 'Samsung Galaxy S24 Ultra', 'Samsung', 2024, 'popular', 'Epic', 'One UI 6.1', 'oneui', 'Snapdragon 8 Gen 3', '6.8" Dynamic AMOLED 2X', 5000, 45, false, 'IP68', '200MP + 50MP 5x + 12MP UW + 10MP 3x', 93, 100, 'Samsung Natural', 'boxy', 'titanium-brushed', '#78716c', '#d6d3d1', '#a8a29e', 'samsung-floating', ['wide','ultra','periscope','tele','tof'], 'punch-hole', 'stylus', 232, 'Титан + антиблик', 'X-Axis Linear', 7, 'Строгий прямоугольный титановый корпус с S Pen.'),
+  P('galaxy-s23-ultra', 'Samsung Galaxy S23 Ultra', 'Samsung', 2023, 'popular', 'Rare', 'One UI 6', 'oneui', 'Snapdragon 8 Gen 2', '6.8" Dynamic AMOLED 2X', 5000, 45, false, 'IP68', '200MP + 10MP 10x + 10MP 3x + 12MP UW', 90, 100, 'Samsung Vivid', 'curved', 'matte-glass', '#374640', '#94a3b8', '#475550', 'samsung-floating', ['wide','ultra','periscope','tele','tof'], 'punch-hole', 'stylus', 234, 'Phantom Green', 'X-Axis Linear', 7, 'Первый Galaxy с 200 МП и 10x оптическим зумом.'),
+  P('galaxy-s21-ultra', 'Samsung Galaxy S21 Ultra', 'Samsung', 2021, 'popular', 'Rare', 'One UI 5', 'oneui', 'Exynos 2100 / SD 888', '6.8" Dynamic AMOLED 2X', 5000, 25, false, 'IP68', '108MP + 10MP 10x + 10MP 3x + 12MP UW', 85, 100, 'Samsung Classic', 'curved', 'matte-glass', '#18181b', '#52525b', '#27272a', 'samsung-contour', ['wide','ultra','periscope','tele','tof'], 'punch-hole', '', 227, 'Phantom Black', 'X-Axis Linear', 7, 'Фирменный блок Contour Cut в угол корпуса.'),
+  P('galaxy-s10-plus', 'Samsung Galaxy S10+', 'Samsung', 2019, 'popular', 'Common', 'One UI 4', 'oneui', 'Exynos 9820 / SD 855', '6.4" Dynamic AMOLED', 4100, 15, true, 'IP68', '12MP Var + 12MP 2x + 16MP UW', 76, 10, 'Samsung 2019', 'curved', 'iridescent', '#e2e8f0', '#67e8f9', '#cbd5e1', 'samsung-horiz-strip', ['wide','tele','ultra'], 'pill-cutout', 'jack35', 175, 'Prism White + 3.5 мм', 'Z-Axis', 6, 'Горизонтальная полоса камер и 3.5 мм разъём.'),
+  P('iphone-17-pm', 'iPhone 17 Pro Max', 'Apple', 2025, 'popular', 'Epic', 'iOS 26', 'ios', 'Apple A19 Pro', '6.9" Super Retina XDR 120Hz', 5088, 40, false, 'IP68', '48MP + 48MP 4x + 48MP UW', 95, 40, 'Apple Photonic', 'rounded-flat', 'aluminum-unibody', '#c2410c', '#fb923c', '#ea580c', 'iphone-plateau', ['wide','ultra','periscope','lidar'], 'dynamic-island', 'plateau', 233, 'Cosmic Orange Unibody', 'Taptic Engine', 7, 'Первое поколение с широким плато Cosmic Orange.'),
+  P('iphone-16-pm', 'iPhone 16 Pro Max', 'Apple', 2024, 'popular', 'Epic', 'iOS 18', 'ios', 'Apple A18 Pro (3nm)', '6.9" Super Retina XDR 120Hz', 4685, 30, false, 'IP68', '48MP + 12MP 5x + 48MP UW', 93, 25, 'Apple Photographic', 'rounded-flat', 'titanium-brushed', '#c4a68a', '#e7d5c3', '#b59474', 'iphone-square', ['wide','ultra','periscope','lidar'], 'dynamic-island', 'cam-ctrl', 227, 'Титан Desert Titanium', 'Taptic Engine', 7, 'Квадратный блок, Camera Control и Desert Titanium.'),
+  P('iphone-15-pm', 'iPhone 15 Pro Max', 'Apple', 2023, 'popular', 'Rare', 'iOS 18', 'ios', 'Apple A17 Pro (3nm)', '6.7" Super Retina XDR 120Hz', 4441, 27, false, 'IP68', '48MP + 12MP 5x + 12MP UW', 90, 25, 'Apple Smart HDR 5', 'rounded-flat', 'titanium-brushed', '#9ca3af', '#e5e7eb', '#a1a1aa', 'iphone-square', ['wide','ultra','periscope','lidar'], 'dynamic-island', '', 221, 'Натуральный титан', 'Taptic Engine', 7, 'Первый титановый iPhone с USB-C и тетрапризмой 5x.'),
+  P('iphone-14-pm', 'iPhone 14 Pro Max', 'Apple', 2022, 'popular', 'Rare', 'iOS 17', 'ios', 'Apple A16 Bionic', '6.7" Super Retina XDR 120Hz', 4323, 27, false, 'IP68', '48MP + 12MP 3x + 12MP UW', 87, 15, 'Apple Photonic', 'rounded-flat', 'matte-glass', '#4c3a54', '#a855f7', '#584261', 'iphone-square', ['wide','ultra','tele','lidar'], 'dynamic-island', '', 240, 'Сталь Deep Purple', 'Taptic Engine', 6, 'Дебют Dynamic Island и цвет Deep Purple.'),
+  P('iphone-13-pro', 'iPhone 13 Pro', 'Apple', 2021, 'popular', 'Common', 'iOS 17', 'ios', 'Apple A15 Bionic', '6.1" ProMotion 120Hz', 3095, 23, false, 'IP68', '12MP + 12MP 3x + 12MP UW', 84, 15, 'Apple Classic', 'compact', 'matte-glass', '#8ea8bd', '#bae6fd', '#9fb7cb', 'iphone-square', ['wide','ultra','tele','lidar'], 'notch', '', 204, 'Sierra Blue', 'Taptic Engine', 6, 'Первый ProMotion 120 Гц в цвете Sierra Blue.'),
+  P('iphone-11-pro', 'iPhone 11 Pro', 'Apple', 2019, 'popular', 'Common', 'iOS 16', 'ios', 'Apple A13 Bionic', '5.8" Super Retina XDR', 3046, 18, true, 'IP68', '12MP + 12MP 2x + 12MP UW', 79, 10, 'Apple Deep Fusion', 'compact', 'matte-glass', '#39463e', '#6ee7b7', '#4b5a51', 'iphone-square', ['wide','ultra','tele'], 'notch', '', 188, 'Midnight Green', 'Taptic Engine', 6, 'Первая «конфорка» из трёх камер и Midnight Green.'),
+  P('pixel-10-pro-xl', 'Google Pixel 10 Pro XL', 'Google', 2025, 'popular', 'Epic', 'Android 16 (Pixel UI)', 'pixel', 'Google Tensor G5 (3nm)', '6.8" LTPO OLED 120Hz', 5200, 45, false, 'IP68', '50MP + 48MP 5x + 48MP UW', 93, 30, 'Google HDR+', 'rounded-flat', 'matte-glass', '#5f7d6e', '#a7f3d0', '#84a595', 'pixel-visor-pill', ['wide','ultra','periscope'], 'punch-hole', '', 221, 'Алюминий Jade', 'X-Axis Crisp', 7, 'Tensor G5 3 нм и парящая капсула камер.'),
+  P('pixel-9-pro-xl', 'Google Pixel 9 Pro XL', 'Google', 2024, 'popular', 'Rare', 'Android 15 (Pixel UI)', 'pixel', 'Google Tensor G4', '6.8" Super Actua 120Hz', 5060, 37, false, 'IP68', '50MP + 48MP 5x + 48MP UW', 91, 30, 'Google HDR+', 'rounded-flat', 'matte-glass', '#6b7269', '#cbd5e1', '#9ca3af', 'pixel-visor-pill', ['wide','ultra','periscope'], 'punch-hole', '', 221, 'Стекло Hazel', 'X-Axis Crisp', 7, 'Плоские грани и овальная таблетка камер.'),
+  P('pixel-8-pro', 'Google Pixel 8 Pro', 'Google', 2023, 'popular', 'Common', 'Android 15 (Pixel UI)', 'pixel', 'Google Tensor G3', '6.7" Super Actua 120Hz', 5050, 30, false, 'IP68', '50MP + 48MP 5x + 48MP UW', 88, 30, 'Google HDR+', 'curved', 'matte-glass', '#60a5fa', '#e0f2fe', '#93c5fd', 'pixel-visor-bar', ['wide','ultra','periscope'], 'punch-hole', 'temp-sensor', 213, 'Bay Blue + металл-визор', 'X-Axis Crisp', 7, 'Металлическая полоса камер с термометром.'),
+
+  // 15 LEGENDARY & COLLECTIBLE
+  P('mi-11-ultra', 'Xiaomi Mi 11 Ultra', 'Xiaomi', 2021, 'legendary', 'Legendary', 'MIUI 14', 'hyper', 'Snapdragon 888', '6.81" AMOLED + 1.1" Rear', 5000, 67, true, 'IP68', '50MP GN2 + 48MP 5x + 48MP UW', 89, 120, 'Xiaomi Pro 2021', 'curved', 'glossy-glass', '#f8fafc', '#38bdf8', '#cbd5e1', 'mi11-ultra-screen', ['wide','ultra','periscope','screen'], 'punch-hole', 'rear-screen', 234, 'Белая керамика', 'X-Axis Linear', 6, 'Гигантский блок с настоящим вторым 1.1" экраном на спинке!'),
+  P('mi-10-ultra', 'Xiaomi Mi 10 Ultra', 'Xiaomi', 2020, 'legendary', 'Legendary', 'MIUI 12.5', 'hyper', 'Snapdragon 865', '6.67" OLED 120Hz', 4500, 120, true, 'None', '48MP + 48MP 5x + 12MP + 20MP', 85, 120, 'Xiaomi 10th', 'curved', 'transparent-tech', '#18181b', '#ef4444', '#71717a', 'mi10-vertical', ['periscope','wide','tele','ultra'], 'punch-hole', 'transparent', 222, 'Прозрачный Transparent', 'X-Axis Linear', 7, 'Первая зарядка 120 Вт, зум 120x и прозрачная спинка.'),
+  P('oneplus-7-pro', 'OnePlus 7 Pro', 'OnePlus', 2019, 'legendary', 'Legendary', 'OxygenOS 9/11', 'oxygen', 'Snapdragon 855', '6.67" 90Hz Без вырезов!', 4000, 30, true, 'None', '48MP OIS + 8MP 3x + 16MP UW', 78, 10, 'OnePlus Classic', 'curved', 'iridescent', '#1e3a8a', '#60a5fa', '#2563eb', 'oneplus-center-vert', ['wide','tele','ultra'], 'udc-full', 'popup-cam', 206, 'Градиент Nebula Blue', 'X-Axis Linear', 6, 'Экран без дырок и выезжающая селфи-камера!'),
+  P('iphone-x', 'iPhone X', 'Apple', 2017, 'legendary', 'Legendary', 'iOS 16', 'ios', 'Apple A11 Bionic', '5.8" Super Retina OLED', 2716, 15, true, 'IP67', '12MP OIS + 12MP 2x OIS', 74, 10, 'Apple 2017', 'compact', 'glossy-glass', '#1f2937', '#94a3b8', '#4b5563', 'iphone-pill', ['wide','tele'], 'notch', '', 174, 'Сталь Space Gray', 'Taptic Engine', 6, 'Первый OLED, первая чёлка Face ID и вертикальный светофор.'),
+  P('iphone-4s', 'iPhone 4s', 'Apple', 2011, 'legendary', 'Legendary', 'iOS 6 (Skeuo)', 'ios-classic', 'Apple A5 Dual-Core', '3.5" Retina IPS', 1432, 5, true, 'None', '8MP f/2.4', 52, 4, 'iOS 6 Retro', 'compact', 'glossy-glass', '#09090b', '#e4e4e7', '#a1a1aa', 'iphone-single', ['wide'], 'classic-home', 'steel-band', 140, 'Стекло + стальная рамка', 'Linear Classic', 7, 'Стеклянный сэндвич, стальная антенна и кнопка Home.'),
+  P('iphone-2g', 'iPhone (2G, 2007)', 'Apple', 2007, 'legendary', 'Legendary', 'iPhone OS 1.0', 'ios-classic', 'ARM11 412 MHz', '3.5" HVGA LCD', 1400, 5, true, 'None', '2MP Fixed-Focus', 28, 1, '2007 Vintage 2MP', 'compact', 'aluminum-unibody', '#cbd5e1', '#111827', '#94a3b8', 'iphone-single', ['wide'], 'classic-home', 'two-tone-2g', 135, 'Алюминий + чёрная крышка', 'ERM Classic', 5, 'Самый первый iPhone 2007 года с 2 МП камерой.'),
+  P('galaxy-note-20-u', 'Samsung Galaxy Note 20 Ultra', 'Samsung', 2020, 'legendary', 'Legendary', 'One UI 5.1', 'oneui', 'Snapdragon 865+', '6.9" Dynamic AMOLED 120Hz', 4500, 25, true, 'IP68', '108MP + 12MP 5x + 12MP UW', 84, 50, 'Samsung Note', 'boxy', 'matte-glass', '#b08b7d', '#d6b2a3', '#a67f70', 'samsung-note-rect', ['wide','ultra','periscope','tof'], 'punch-hole', 'stylus', 208, 'Mystic Bronze', 'X-Axis Linear', 6, 'Последний король Note: цвет Mystic Bronze и S Pen.'),
+  P('galaxy-s7-edge', 'Samsung Galaxy S7 Edge', 'Samsung', 2016, 'legendary', 'Legendary', 'TouchWiz / Grace UX', 'oneui-classic', 'Exynos 8890 / SD 820', '5.5" Dual-Edge AMOLED', 3600, 15, true, 'IP68', '12MP Dual Pixel f/1.7', 66, 8, 'Dual Pixel 2016', 'curved', 'glossy-glass', '#111827', '#38bdf8', '#334155', 's7-single', ['wide'], 'classic-oval', '', 157, 'Изогнутое стекло Onyx', 'ERM Motor', 5, 'Изогнутый экран Edge и овальная кнопка Home.'),
+  P('huawei-p30-pro', 'Huawei P30 Pro', 'Huawei', 2019, 'legendary', 'Legendary', 'EMUI 12', 'harmony', 'Kirin 980 (7nm)', '6.47" OLED FHD+', 4200, 40, true, 'IP68', '40MP RYYB + 8MP 5x + 20MP + ToF', 83, 50, 'Leica RYYB 2019', 'curved', 'iridescent', '#a5f3fc', '#c084fc', '#e2e8f0', 'p30-vert', ['ultra','wide','periscope','tof'], 'notch', '', 192, 'Breathing Crystal', 'Z-Axis', 6, 'Первый массовый 5x перископ и 50x зум Луны.'),
+  P('pixel-6-pro', 'Google Pixel 6 Pro', 'Google', 2021, 'legendary', 'Legendary', 'Android 14 (Pixel UI)', 'pixel', 'Google Tensor (1st Gen)', '6.7" LTPO OLED 120Hz', 5003, 23, false, 'IP68', '50MP + 48MP 4x + 12MP UW', 84, 20, 'Google Real Tone', 'curved', 'dual-tone-strip', '#fef08a', '#fb923c', '#eab308', 'pixel-visor-bar', ['wide','ultra','periscope'], 'punch-hole', '', 210, 'Sorta Sunny', 'X-Axis Crisp', 7, 'Родоначальник чёрной полосы Camera Bar и Tensor.'),
+  P('nokia-3310', 'Nokia 3310 (2000)', 'Nokia', 2000, 'legendary', 'Legendary', 'Nokia Series 20', 'nokia', 'TI MAD2WD1 (13 MHz)', '1.5" Монохром 84×48', 900, 4, true, 'None', 'Камеры нет (есть Змейка II!)', 0, 1, 'No Camera', 'retro-candybar', 'polycarbonate', '#1e2942', '#94a3b8', '#cbd5e1', 'nokia-3310', [], 'retro-keypad', 'indestructible', 133, 'Неубиваемый поликарбонат', 'Мощный ERM', 10, 'При падении ломает бетонный пол, а не корпус! 😂'),
+  P('nokia-lumia-1020', 'Nokia Lumia 1020', 'Nokia', 2013, 'legendary', 'Legendary', 'Windows Phone 8.1', 'wp', 'Snapdragon S4 Plus', '4.5" PureMotion AMOLED', 2000, 7, true, 'None', '41MP PureView + Xenon', 76, 6, 'PureView 41MP', 'boxy', 'polycarbonate', '#facc15', '#09090b', '#eab308', 'nokia-oreo', ['wide','flash'], 'classic-bezel', 'xenon', 158, 'Жёлтый поликарбонат', 'ERM Classic', 7, 'Знаменитая шайба «Oreo» на 41 МП с ксеноном.'),
+  P('se-k750i', 'Sony Ericsson K750i', 'Sony', 2005, 'legendary', 'Legendary', 'Sony Ericsson Java OS', 'se', 'ARM9 110 MHz', '1.8" TFT 176×220', 900, 4, true, 'None', '2MP AF + шторка Cyber-shot', 34, 4, 'Cyber-shot 2005', 'retro-candybar', 'polycarbonate', '#18181b', '#cbd5e1', '#52525b', 'sony-cybershot', ['wide','flash'], 'retro-keypad', 'shutter-cover', 99, 'Софт-тач + шторка', 'ERM Classic', 8, 'Сдвижная шторка камеры и физический джойстик.'),
+  P('htc-one-m7', 'HTC One M7', 'HTC', 2013, 'legendary', 'Legendary', 'HTC Sense 5', 'htc', 'Snapdragon 600', '4.7" Super LCD3 FHD', 2300, 10, true, 'None', '4MP UltraPixel OIS', 58, 4, 'UltraPixel 2013', 'rounded-flat', 'aluminum-unibody', '#d4d4d8', '#ffffff', '#a1a1aa', 'htc-m7', ['wide'], 'classic-bezel', 'boomsound', 143, 'Цельный алюминий', 'ERM Motor', 3, 'Цельный алюминий и стереодинамики BoomSound.'),
+  P('bb-bold-9900', 'BlackBerry Bold 9900', 'BlackBerry', 2011, 'legendary', 'Legendary', 'BlackBerry OS 7', 'bb', 'Snapdragon S2 1.2 GHz', '2.8" Touch + QWERTY', 1230, 5, true, 'None', '5MP + LED Flash', 44, 4, 'BlackBerry 2011', 'retro-candybar', 'matte-glass', '#111827', '#94a3b8', '#cbd5e1', 'bb-classic', ['wide'], 'qwerty', 'carbon-back', 130, 'Сталь + карбон', 'ERM Classic', 8, 'Физическая QWERTY-клавиатура и оптический трекпад.'),
+
+  // 10 GAMING & UNUSUAL
+  P('rog-phone-9-pro', 'ASUS ROG Phone 9 Pro', 'ASUS', 2024, 'gaming', 'Epic', 'ROG UI (Android 15)', 'rog', 'Snapdragon 8 Elite', '6.78" LTPO 185Hz', 5800, 65, true, 'IP68', '50MP Gimbal + 32MP 3x + 13MP UW', 85, 30, 'ROG Pro', 'rounded-flat', 'anime-led', '#111318', '#ef4444', '#27272a', 'rog-pentagon', ['wide','tele','ultra'], 'punch-hole', 'anime-led', 227, 'Стекло + 648 LED AniMe Vision', 'X-Axis Gaming', 5, 'Пятиугольный блок и 648 мини-светодиодов AniMe Vision.'),
+  P('rog-phone-8-pro', 'ASUS ROG Phone 8 Pro', 'ASUS', 2024, 'gaming', 'Rare', 'ROG UI (Android 14)', 'rog', 'Snapdragon 8 Gen 3', '6.78" LTPO 165Hz', 5500, 65, true, 'IP68', '50MP Gimbal + 32MP 3x + 13MP UW', 83, 30, 'ROG Natural', 'rounded-flat', 'anime-led', '#18181b', '#f8fafc', '#3f3f46', 'rog-pentagon', ['wide','tele','ultra'], 'punch-hole', 'anime-led', 225, 'Стекло + AniMe Vision', 'X-Axis Gaming', 5, 'Первый ROG Phone с защитой IP68 и LED-матрицей.'),
+  P('rog-phone-6d-u', 'ASUS ROG Phone 6D Ultimate', 'ASUS', 2022, 'gaming', 'Rare', 'ROG UI (Android 13)', 'rog', 'Dimensity 9000+', '6.78" AMOLED 165Hz', 6000, 65, true, 'IPX4', '50MP + 13MP UW + 5MP', 75, 10, 'ROG 2022', 'rounded-flat', 'matte-glass', '#475569', '#38bdf8', '#64748b', 'rog-pentagon', ['wide','ultra','tele'], 'classic-bezel', 'aero-portal', 247, 'Серый + люк AeroActive', 'X-Axis Dual', 5, 'Моторизованный люк AeroActive Portal для продува.'),
+  P('redmagic-12-pp', 'REDMAGIC 12 Pro+', 'REDMAGIC', 2026, 'gaming', 'Mythic', 'RedMagic OS 12', 'redmagic', 'Snapdragon 8 Elite Gen 6 (2nm)', '6.85" 185Hz UDC', 8400, 80, true, 'IP68/IP69', '50MP OIS + 50MP UW', 84, 20, 'REDMAGIC Crisp', 'boxy', 'transparent-tech', '#0f2942', '#38bdf8', '#1e3a5f', 'redmagic-flush', ['wide','ultra'], 'udc-full', 'aquacore-fan', 236, 'Прозрачный Ice Blue + AquaCore 3.0', 'Dual X-Axis 4D', 6, 'Плоские камеры, жидкое охлаждение AquaCore 3.0, RGB-турбина и 8400 мАч!'),
+  P('redmagic-11-pro', 'REDMAGIC 11 Pro', 'REDMAGIC', 2025, 'gaming', 'Epic', 'RedMagic OS 11', 'redmagic', 'Snapdragon 8 Elite Gen 5', '6.85" 144Hz UDC', 7500, 80, true, 'IPX8', '50MP OIS + 50MP UW + 2MP', 81, 20, 'REDMAGIC Vivid', 'boxy', 'transparent-tech', '#141926', '#06b6d4', '#334155', 'redmagic-flush', ['wide','ultra','tof'], 'udc-full', 'aquacore-fan', 230, 'Прозрачный + AquaCore', 'Dual X-Axis', 6, 'Плоские камеры вровень со стеклом, RGB-турбина и жидкое охлаждение.'),
+  P('redmagic-10-pro', 'REDMAGIC 10 Pro', 'REDMAGIC', 2024, 'gaming', 'Rare', 'RedMagic OS 10', 'redmagic', 'Snapdragon 8 Elite', '6.85" 144Hz UDC', 7050, 100, true, 'IP54', '50MP OIS + 50MP UW + 2MP', 78, 10, 'REDMAGIC Standard', 'boxy', 'transparent-tech', '#18181b', '#ef4444', '#27272a', 'redmagic-flush', ['wide','ultra','tof'], 'udc-full', 'rgb-fan', 229, 'Прозрачный Dusk + турбина', 'Dual X-Axis', 6, 'Кирпичик без выреза на экране с турбиной 23 000 об/мин.'),
+  P('nothing-phone-2', 'Nothing Phone (2)', 'Nothing', 2023, 'gaming', 'Rare', 'Nothing OS 3', 'nothing', 'Snapdragon 8+ Gen 1', '6.7" LTPO OLED 120Hz', 4700, 45, false, 'IP54', '50MP OIS + 50MP UW', 81, 10, 'Nothing Crisp', 'rounded-flat', 'transparent-tech', '#27272a', '#ffffff', '#52525b', 'nothing-glyph', ['wide','ultra'], 'punch-hole', 'glyph', 201, 'Прозрачное стекло + Glyph', 'X-Axis Crisp', 7, 'Прозрачная спинка со светодиодами Glyph Interface.'),
+  P('lg-wing-5g', 'LG Wing 5G', 'LG', 2020, 'gaming', 'Legendary', 'LG UX (Swivel Mode)', 'oneui', 'Snapdragon 765G', '6.8" + 3.9" Т-экран', 4000, 25, true, 'IP54', '64MP + 13MP + 12MP Gimbal', 74, 10, 'LG Gimbal Mode', 'rounded-flat', 'glossy-glass', '#334155', '#38bdf8', '#475569', 'lg-wing', ['wide','ultra','tele'], 'udc-full', 'swivel', 260, 'Поворотный Т-шарнир', 'Z-Axis', 4, 'Поворотный Т-образный двойной экран!'),
+  P('galaxy-z-fold-6', 'Samsung Galaxy Z Fold 6', 'Samsung', 2024, 'gaming', 'Epic', 'One UI 6.1.1 Fold', 'oneui', 'Snapdragon 8 Gen 3', '7.6" Fold + 6.3" Cover', 4400, 25, false, 'IP48', '50MP + 10MP 3x + 12MP UW', 85, 30, 'Samsung ProVisual', 'fold', 'matte-glass', '#1e293b', '#94a3b8', '#334155', 'zfold-pill', ['wide','ultra','tele'], 'udc-full', 'fold-hinge', 239, 'Armor Aluminum + карбон', 'X-Axis Linear', 4, 'Складная книга с шарниром FlexHinge и IP48.'),
+  P('huawei-mate-xt', 'Huawei Mate XT Ultimate Design', 'Huawei', 2024, 'gaming', 'Mythic', 'HarmonyOS 4.2', 'harmony', 'Kirin 9010', '10.2" Тройной Tri-Fold!', 5600, 66, true, 'None', '50MP Var + 12MP 5.5x + 12MP UW', 88, 50, 'XMAGE Ultra', 'fold', 'vegan-leather', '#7f1d1d', '#fbbf24', '#ca8a04', 'huawei-octagon', ['wide','periscope','ultra'], 'punch-hole', 'trifold', 298, 'Красная кожа + 2 золотых шарнира', 'X-Axis Linear', 2, 'Первый в мире тройной складной смартфон (Tri-Fold)!')
+];
+
+// ==================== 3. PER-PHONE STATE ====================
+const appState = {
+  selectedId: PHONES[0].id,
+  filters: { search: '', cat: 'all', brand: 'all', rarity: 'all' },
+  camPreset: 0, // 0=Desk, 1=Close Phone, 2=Water Tank
+  devices: {}
+};
+
+function getDev(p) {
+  if (!appState.devices[p.id]) {
+    appState.devices[p.id] = {
+      stage: 0, // 0=sealed box, 1=lid open, 2=unpacked on table
+      battery: 20 + (p.name.length * 5) % 26,
+      charging: false,
+      poweredOn: true,
+      hp: 100,
+      cracks: 0,
+      waterSeal: 100,
+      waterSec: 0,
+      inWater: false,
+      waterDead: false,
+      temp: 28,
+      osScreen: 'home', // home | settings | camera | about
+      cursor: 0,
+      camZoomIdx: 1,
+      camSceneIdx: 0,
+      photosCount: 0,
+      settings: { wifi: true, bt: true, highHz: true, fx: true },
+      teardownLayer: 0 // 0..6
+    };
+  }
+  return appState.devices[p.id];
+}
+function curPhone() { return PHONES.find(x => x.id === appState.selectedId) || PHONES[0]; }
+
+let toastT = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2500);
+}
+function setStatus(msg) { document.getElementById('hud-status').textContent = msg; }
+
+// ==================== 4. THREE.JS 3D VR SCENE + STUDIO ====================
+const container = document.getElementById('webgl-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0d1526');
+scene.fog = new THREE.Fog('#0d1526', 4.5, 11);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.03, 25);
+const xrRig = new THREE.Group();
+xrRig.add(camera);
+scene.add(xrRig);
+
+// Desktop orbit state
+let camYaw = 0, camPitch = -0.34, camDist = 0.72;
+const camTarget = new THREE.Vector3(0, 0.84, -0.34);
+
+function updateDesktopCamera() {
+  if (renderer.xr.isPresenting) return;
+  const x = camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+  const y = camTarget.y - Math.sin(camPitch) * camDist;
+  const z = camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+  camera.position.set(x, Math.max(0.45, y), z);
+  camera.lookAt(camTarget);
+}
+
+// Studio Lights
+scene.add(new THREE.HemisphereLight('#dbeafe', '#1e293b', 0.95));
+const keyLight = new THREE.DirectionalLight('#fff7ed', 1.35);
+keyLight.position.set(1.4, 2.7, 1.5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 0.4; keyLight.shadow.camera.far = 6;
+keyLight.shadow.camera.left = -1.5; keyLight.shadow.camera.right = 1.5;
+keyLight.shadow.camera.top = 1.5; keyLight.shadow.camera.bottom = -1.5;
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight('#60a5fa', 0.55);
+rimLight.position.set(-1.8, 1.9, -1.2);
+scene.add(rimLight);
+
+// Build Cozy High-Tech Unboxing Studio + Desk + 3D Water Tank + Concrete Drop Pad
+const TABLE_Y = 0.76;
+const TABLE_Z = -0.38;
+
+function buildStudio() {
+  const g = new THREE.Group();
+  // Floor
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(8, 8),
+    new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 })
+  );
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; g.add(floor);
+
+  // Concrete Crash-Test Pad on Floor
+  const pad = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.02, 0.65),
+    new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.95 })
+  );
+  pad.position.set(0, 0.01, -0.35); pad.receiveShadow = true; g.add(pad);
+
+  // Walls
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#162033', roughness: 0.9 });
+  const backW = new THREE.Mesh(new THREE.BoxGeometry(7, 3.4, 0.1), wallMat);
+  backW.position.set(0, 1.7, -2.0); backW.receiveShadow = true; g.add(backW);
+
+  // Neon SAFT Studio Strip on Back Wall
+  const neon = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 0.025, 0.02),
+    new THREE.MeshBasicMaterial({ color: '#3b82f6' })
+  );
+  neon.position.set(0, 1.52, -1.94); g.add(neon);
+
+  // Desk Top
+  const desk = new THREE.Mesh(
+    new THREE.BoxGeometry(1.62, 0.04, 0.96),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5, metalness: 0.12 })
+  );
+  desk.position.set(0, TABLE_Y - 0.02, TABLE_Z); desk.receiveShadow = true; desk.castShadow = true; g.add(desk);
+
+  // Unboxing Mat (Center)
+  const mat = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.004, 0.48),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85 })
+  );
+  mat.position.set(0, TABLE_Y + 0.002, TABLE_Z + 0.04); mat.receiveShadow = true; g.add(mat);
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.768, 0.002, 0.006),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8' })
+  );
+  trim.position.set(0, TABLE_Y + 0.004, TABLE_Z + 0.28); g.add(trim);
+
+  // Desk Legs
+  const legMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.7, roughness: 0.3 });
+  [[-0.72, -0.78], [0.72, -0.78], [-0.72, 0.02], [0.72, 0.02]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, TABLE_Y - 0.04, 12), legMat);
+    leg.position.set(x, (TABLE_Y - 0.04) / 2, z); leg.castShadow = true; g.add(leg);
+  });
+
+  // Left Desk Lamp
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.02, 16), legMat);
+  lampBase.position.set(-0.64, TABLE_Y + 0.01, TABLE_Z - 0.28); g.add(lampBase);
+  const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 8), legMat);
+  lampArm.position.set(-0.62, TABLE_Y + 0.17, TABLE_Z - 0.28); lampArm.rotation.z = -0.2; g.add(lampArm);
+  const bulb = new THREE.PointLight('#fed7aa', 0.65, 1.5);
+  bulb.position.set(-0.55, TABLE_Y + 0.31, TABLE_Z - 0.24); g.add(bulb);
+
+  // 3D POWER OUTLET / CHARGING DOCK (Left of mat)
+  const dock = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.032, 0.15),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4, metalness: 0.3 })
+  );
+  dock.position.set(-0.52, TABLE_Y + 0.016, TABLE_Z + 0.06); dock.castShadow = true; g.add(dock);
+  const dockLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.005, 0.012),
+    new THREE.MeshBasicMaterial({ color: '#22c55e' })
+  );
+  dockLed.position.set(-0.52, TABLE_Y + 0.033, TABLE_Z + 0.11); g.add(dockLed);
+
+  scene.add(g);
+}
+buildStudio();
+
+// 3D WATER TEST AQUARIUM (Right of mat)
+const waterTankGroup = new THREE.Group();
+waterTankGroup.position.set(0.52, TABLE_Y, TABLE_Z + 0.02);
+scene.add(waterTankGroup);
+
+const waterBubbles = [];
+function buildWaterTank() {
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.02, 0.24),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.5, roughness: 0.3 })
+  );
+  base.position.y = 0.01; waterTankGroup.add(base);
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#bae6fd', transparent: true, opacity: 0.24, roughness: 0.1, metalness: 0.05, side: THREE.DoubleSide
+  });
+  // 4 walls of tank
+  const h = 0.24, w = 0.22;
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat); f.position.set(0, 0.02 + h/2, w/2); waterTankGroup.add(f);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat); b.position.set(0, 0.02 + h/2, -w/2); waterTankGroup.add(b);
+  const l = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat); l.rotation.y = Math.PI/2; l.position.set(-w/2, 0.02 + h/2, 0); waterTankGroup.add(l);
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat); r.rotation.y = Math.PI/2; r.position.set(w/2, 0.02 + h/2, 0); waterTankGroup.add(r);
+
+  // Water volume inside
+  const waterMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w - 0.01, h - 0.04, w - 0.01),
+    new THREE.MeshPhysicalMaterial({ color: '#06b6d4', transparent: true, opacity: 0.32, roughness: 0.12 })
+  );
+  waterMesh.position.y = 0.02 + (h - 0.04)/2;
+  waterTankGroup.add(waterMesh);
+
+  // Rising 3D bubbles
+  const bMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.65 });
+  for (let i = 0; i < 14; i++) {
+    const bm = new THREE.Mesh(new THREE.SphereGeometry(0.004 + (i % 3) * 0.002, 8, 8), bMat);
+    bm.position.set((Math.random() - 0.5) * 0.14, 0.03 + Math.random() * 0.18, (Math.random() - 0.5) * 0.14);
+    bm.userData.spd = 0.06 + Math.random() * 0.08;
+    bm.visible = false;
+    waterTankGroup.add(bm);
+    waterBubbles.push(bm);
+  }
+}
+buildWaterTank();
+
+// ==================== 5. UPGRADED 3D ARTICULATED VR HANDS FOR META QUEST 3S ====================
+function makeCapsule(r, len, mat) {
+  const grp = new THREE.Group();
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, len, 10), mat);
+  cyl.position.y = 0; cyl.castShadow = true; grp.add(cyl);
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); s1.position.y = len / 2; grp.add(s1);
+  const s2 = new THREE.Mesh(new THREE.SphereGeometry(r * 0.92, 10, 8), mat); s2.position.y = -len / 2; grp.add(s2);
+  return grp;
+}
+
+class Quest3SHand {
+  constructor(side) {
+    this.side = side; // 'left' | 'right'
+    this.sign = side === 'left' ? 1 : -1;
+    this.group = new THREE.Group();
+    this.palmPos = new THREE.Vector3();
+    this.palmQuat = new THREE.Quaternion();
+    this.prevPos = new THREE.Vector3();
+    this.velocity = new THREE.Vector3();
+    this.grip = 0;
+    this.trigger = 0;
+    this.fingers = [];
+    this._buildQuest3SHandModel();
+  }
+
+  _buildQuest3SHandModel() {
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#e7bc9c', roughness: 0.58, metalness: 0.02 });
+    const knuckleMat = new THREE.MeshStandardMaterial({ color: '#dba988', roughness: 0.65 });
+    const nailMat = new THREE.MeshStandardMaterial({ color: '#f5d7c4', roughness: 0.32 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.55, metalness: 0.15 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: this.side === 'left' ? '#38bdf8' : '#818cf8' });
+
+    // Sculpted Forearm Sleeve + Meta Quest 3S SAFT LED Wristband
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.033, 0.085, 16), sleeveMat);
+    sleeve.rotation.x = Math.PI / 2; sleeve.position.set(0, -0.002, 0.068); sleeve.castShadow = true;
+    this.group.add(sleeve);
+
+    const ledRing = new THREE.Mesh(new THREE.TorusGeometry(0.0285, 0.0026, 8, 20), ledMat);
+    ledRing.position.set(0, -0.002, 0.032);
+    this.group.add(ledRing);
+
+    // Sculpted Ergonomic Palm (rounded metacarpal block + palm pad)
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.023, 0.086), skinMat);
+    palm.position.set(0, 0, -0.014); palm.castShadow = true;
+    this.group.add(palm);
+
+    const thumbPad = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 8), skinMat);
+    thumbPad.scale.set(0.95, 0.62, 1.35);
+    thumbPad.position.set(-0.022 * this.sign, -0.007, -0.01);
+    this.group.add(thumbPad);
+
+    // 4 Articulated Fingers (Index, Middle, Ring, Pinky) with 3 phalanges + knuckles + fingernails!
+    const specs = [
+      { name: 'index',  x: -0.028 * this.sign, len: [0.033, 0.023, 0.018], r: 0.0080 },
+      { name: 'middle', x: -0.009 * this.sign, len: [0.038, 0.026, 0.019], r: 0.0084 },
+      { name: 'ring',   x:  0.010 * this.sign, len: [0.035, 0.024, 0.018], r: 0.0078 },
+      { name: 'pinky',  x:  0.028 * this.sign, len: [0.026, 0.018, 0.015], r: 0.0068 }
+    ];
+
+    for (const sp of specs) {
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(sp.r * 1.08, 10, 8), knuckleMat);
+      knuckle.position.set(sp.x, 0.004, -0.056);
+      this.group.add(knuckle);
+
+      const basePivot = new THREE.Group();
+      basePivot.position.set(sp.x, 0.002, -0.057);
+      this.group.add(basePivot);
+
+      let parent = basePivot;
+      const joints = [basePivot];
+      for (let i = 0; i < 3; i++) {
+        const l = sp.len[i];
+        const seg = makeCapsule(sp.r * (1 - i * 0.1), l, skinMat);
+        seg.rotation.x = Math.PI / 2;
+        seg.position.z = -l * 0.5;
+        parent.add(seg);
+
+        if (i === 2) {
+          // Fingernail on distal phalanx
+          const nail = new THREE.Mesh(new THREE.BoxGeometry(sp.r * 1.15, 0.002, l * 0.55), nailMat);
+          nail.position.set(0, sp.r * 0.65, -l * 0.55);
+          parent.add(nail);
+        } else {
+          const next = new THREE.Group();
+          next.position.z = -l;
+          parent.add(next);
+          parent = next;
+          joints.push(next);
+        }
+      }
+      this.fingers.push({ name: sp.name, joints });
+    }
+
+    // Articulated Opposable Thumb
+    const thumbBase = new THREE.Group();
+    thumbBase.position.set(-0.038 * this.sign, -0.005, -0.018);
+    thumbBase.rotation.set(0.22, 0.68 * this.sign, -0.35 * this.sign);
+    this.group.add(thumbBase);
+
+    const t1 = makeCapsule(0.0095, 0.027, skinMat);
+    t1.rotation.x = Math.PI / 2; t1.position.z = -0.0135;
+    thumbBase.add(t1);
+
+    const thumbTip = new THREE.Group();
+    thumbTip.position.z = -0.027;
+    thumbBase.add(thumbTip);
+
+    const t2 = makeCapsule(0.0085, 0.022, skinMat);
+    t2.rotation.x = Math.PI / 2; t2.position.z = -0.011;
+    thumbTip.add(t2);
+    this.thumb = { base: thumbBase, tip: thumbTip };
+  }
+
+  update(gripVal, trigVal, dt) {
+    this.grip = THREE.MathUtils.lerp(this.grip, gripVal, 0.3);
+    this.trigger = THREE.MathUtils.lerp(this.trigger, trigVal, 0.3);
+    this.group.getWorldPosition(this.palmPos);
+    this.group.getWorldQuaternion(this.palmQuat);
+    if (dt > 0.0001) this.velocity.subVectors(this.palmPos, this.prevPos).divideScalar(dt);
+    this.prevPos.copy(this.palmPos);
+
+    for (const f of this.fingers) {
+      const curl = f.name === 'index' ? Math.max(this.trigger, this.grip) : this.grip;
+      const a = curl * 1.18;
+      f.joints[0].rotation.x = -a * 0.92;
+      if (f.joints[1]) f.joints[1].rotation.x = -a * 1.05;
+      if (f.joints[2]) f.joints[2].rotation.x = -a * 0.85;
+    }
+    const tc = Math.max(this.grip, this.trigger * 0.72);
+    this.thumb.base.rotation.x = 0.22 - tc * 0.55;
+    this.thumb.tip.rotation.x = -tc * 0.78;
+  }
+}
+
+// Create Left & Right Quest 3S Hands (visible both in Desktop 3D and in Meta Quest 3S WebXR!)
+const handLeft = new Quest3SHand('left');
+const handRight = new Quest3SHand('right');
+scene.add(handLeft.group);
+scene.add(handRight.group);
+
+// Default desktop hand pose resting comfortably near the unboxing mat
+handLeft.group.position.set(-0.26, TABLE_Y + 0.09, TABLE_Z + 0.24);
+handLeft.group.rotation.set(-0.22, 0.28, 0.12);
+handRight.group.position.set(0.26, TABLE_Y + 0.09, TABLE_Z + 0.24);
+handRight.group.rotation.set(-0.22, -0.28, -0.12);
+
+// ==================== 6. LIVE OS + CAMERA CANVAS TEXTURE FOR 3D PHONE SCREEN ====================
+const screenCanvas = document.createElement('canvas');
+screenCanvas.width = 360; screenCanvas.height = 720;
+const screenCtx = screenCanvas.getContext('2d');
+const screenTexture = new THREE.CanvasTexture(screenCanvas);
+
+const HOME_APPS = [
+  { id: 'settings', name: 'Настройки', ico: '⚙', col: '#475569' },
+  { id: 'camera',   name: 'Камера',    ico: '📷', col: '#2563eb' },
+  { id: 'about',    name: 'Система',   ico: 'ℹ', col: '#059669' },
+  { id: 'charge',   name: 'Батарея',   ico: '⚡', col: '#d97706' }
+];
+const CAM_SCENES = ['Город на закате', 'Альпы и озеро', 'Ночная Луна', 'Макро-цветок'];
+
+function getZooms(p) {
+  if (p.camScore === 0) return ['—'];
+  if (p.maxZoom <= 4) return ['1x', '2x'];
+  if (p.maxZoom <= 20) return ['0.5x', '1x', '3x', p.maxZoom + 'x'];
+  return ['0.5x', '1x', '5x', p.maxZoom + 'x'];
+}
+
+function redrawPhoneScreen() {
+  const p = curPhone(), d = getDev(p);
+  const c = screenCtx, W = 360, H = 720;
+
+  // Dead or off screen
+  const dead = d.hp <= 0 || d.waterDead || d.battery <= 0 || d.teardownLayer >= 3;
+  if (!d.poweredOn || dead) {
+    c.fillStyle = '#03060d'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#64748b'; c.font = 'bold 22px sans-serif'; c.textAlign = 'center';
+    const msg = d.teardownLayer >= 3 ? 'АКБ / ПЛАТА СНЯТЫ' : (d.waterDead ? 'ЗАЛИТ ВОДОЙ!' : (d.hp <= 0 ? 'ЭКРАН РАЗБИТ!' : (d.battery <= 0 ? 'РАЗРЯЖЕН 0%' : 'ЭКРАН ВЫКЛ')));
+    c.fillText(msg, W/2, H/2);
+    if (d.charging) {
+      c.fillStyle = '#4ade80'; c.font = 'bold 34px sans-serif';
+      c.fillText(`⚡ ${d.battery}%`, W/2, H/2 + 54);
+    }
+    drawScreenCracks(c, W, H, d.cracks);
+    screenTexture.needsUpdate = true;
+    return;
+  }
+
+  // Skin gradient per OS
+  const skinColors = {
+    ios: ['#1d4ed8', '#7e22ce'], 'ios-classic': ['#1e3a5f', '#0f172a'],
+    oneui: ['#312e81', '#0f172a'], 'oneui-classic': ['#0284c7', '#0f172a'],
+    hyper: ['#0f172a', '#ea580c'], origin: ['#0f766e', '#1d4ed8'],
+    color: ['#065f46', '#1d4ed8'], oxygen: ['#7f1d1d', '#090d16'],
+    harmony: ['#9a3412', '#4c1d95'], magic: ['#155e75', '#1e293b'],
+    pixel: ['#3f6212', '#1c1917'], rog: ['#7f1d1d', '#09090b'],
+    redmagic: ['#082f49', '#3b0764'], nothing: ['#09090b', '#18181b'],
+    nokia: ['#84cc16', '#84cc16'], wp: ['#09090b', '#09090b'],
+    se: ['#1e3a8a', '#0f172a'], bb: ['#111827', '#030712'], htc: ['#1e293b', '#0f172a']
+  };
+  const [c1, c2] = skinColors[p.osSkin] || ['#1e293b', '#0f172a'];
+  const g = c.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, c1); g.addColorStop(1, c2);
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+
+  const fg = p.osSkin === 'nokia' ? '#14532d' : '#ffffff';
+  const timeStr = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+  // Status Bar
+  c.fillStyle = fg; c.font = 'bold 18px sans-serif'; c.textAlign = 'left';
+  c.fillText(timeStr, 20, 34);
+  c.textAlign = 'right';
+  c.fillText(`${d.settings.wifi ? '5G ' : ''}${d.charging ? '⚡' : ''}${d.battery}%`, W - 20, 34);
+
+  // Front cutout indicator
+  c.fillStyle = '#000';
+  if (p.frontType.includes('island')) { c.beginPath(); c.roundRect ? c.roundRect(W/2-48, 12, 96, 24, 12) : c.fillRect(W/2-48, 12, 96, 24); c.fill(); }
+  else if (p.frontType === 'punch-hole') { c.beginPath(); c.arc(W/2, 24, 9, 0, Math.PI*2); c.fill(); }
+  else if (p.frontType === 'notch') { c.fillRect(W/2-68, 0, 136, 28); }
+
+  if (d.osScreen === 'home') {
+    c.fillStyle = fg; c.textAlign = 'center';
+    c.font = 'bold 62px sans-serif'; c.fillText(timeStr, W/2, 138);
+    c.font = 'bold 20px sans-serif'; c.fillText(p.os, W/2, 174);
+    c.font = '16px sans-serif'; c.fillStyle = p.osSkin === 'nokia' ? '#14532d' : '#cbd5e1';
+    c.fillText(p.name, W/2, 202);
+
+    if (d.charging) {
+      c.fillStyle = 'rgba(34,197,94,0.28)'; c.fillRect(46, 224, W-92, 42);
+      c.fillStyle = '#86efac'; c.font = 'bold 18px sans-serif';
+      c.fillText(`⚡ Зарядка ${p.chargeW}W (${d.battery}%)`, W/2, 251);
+    }
+
+    // 2x2 App Icons navigated by Joystick!
+    HOME_APPS.forEach((a, i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const bx = 38 + col * 150, by = 305 + row * 145;
+      c.fillStyle = d.cursor === i ? 'rgba(56,189,248,0.35)' : 'rgba(255,255,255,0.1)';
+      c.fillRect(bx, by, 134, 124);
+      if (d.cursor === i) { c.strokeStyle = '#38bdf8'; c.lineWidth = 4; c.strokeRect(bx, by, 134, 124); }
+      c.fillStyle = p.osSkin === 'wp' ? '#facc15' : a.col;
+      c.fillRect(bx + 35, by + 16, 64, 64);
+      c.fillStyle = '#fff'; c.font = '32px sans-serif'; c.textAlign = 'center';
+      c.fillText(a.ico, bx + 67, by + 59);
+      c.fillStyle = fg; c.font = 'bold 17px sans-serif';
+      c.fillText(a.name, bx + 67, by + 108);
+    });
+
+    c.fillStyle = fg; c.font = '14px sans-serif'; c.textAlign = 'center';
+    c.fillText('Джойстик: ▲▼◀▶ • A:Вход • X:Камера • Y:Настр', W/2, H - 24);
+  } else if (d.osScreen === 'settings') {
+    c.fillStyle = '#38bdf8'; c.font = 'bold 26px sans-serif'; c.textAlign = 'left';
+    c.fillText('⚙ Настройки', 24, 92);
+    const items = [
+      ['Wi-Fi / 5G', d.settings.wifi ? 'ВКЛ' : 'ВЫКЛ'],
+      ['Bluetooth', d.settings.bt ? 'ВКЛ' : 'ВЫКЛ'],
+      ['Герцовка экрана', d.settings.highHz ? 'МАКС Hz' : '60 Hz'],
+      ['LED / Кулер', d.settings.fx ? 'ВКЛ' : 'ВЫКЛ'],
+      ['◀ Назад (B)', 'OK']
+    ];
+    items.forEach(([k, v], i) => {
+      const y = 122 + i * 74;
+      c.fillStyle = d.cursor === i ? 'rgba(56,189,248,0.32)' : 'rgba(255,255,255,0.1)';
+      c.fillRect(20, y, W - 40, 62);
+      if (d.cursor === i) { c.strokeStyle = '#38bdf8'; c.lineWidth = 3; c.strokeRect(20, y, W - 40, 62); }
+      c.fillStyle = fg; c.font = 'bold 18px sans-serif'; c.textAlign = 'left'; c.fillText(k, 34, y + 37);
+      c.fillStyle = '#fbbf24'; c.textAlign = 'right'; c.fillText(v, W - 34, y + 37);
+    });
+    c.fillStyle = '#cbd5e1'; c.font = '15px sans-serif'; c.textAlign = 'left';
+    c.fillText(`SoC: ${p.soc}`, 24, 520);
+    c.fillText(`Камера: ${p.camScore}/100 • ${p.ip}`, 24, 548);
+    c.fillText(`Состояние: ${d.hp}% • ${d.temp}°C`, 24, 576);
+  } else if (d.osScreen === 'camera') {
+    c.fillStyle = '#000'; c.fillRect(0, 48, W, H - 48);
+    const q = p.camScore;
+    if (q === 0) {
+      c.fillStyle = '#14532d'; c.fillRect(16, 110, W-32, 390);
+      c.fillStyle = '#84cc16'; c.font = 'bold 26px monospace'; c.textAlign = 'center';
+      c.fillText('КАМЕРЫ НЕТ!', W/2, 290);
+      c.fillText('ЭТО NOKIA 3310 😂', W/2, 330);
+    } else {
+      // Render camera viewfinder with real quality difference!
+      const zooms = getZooms(p);
+      const zStr = zooms[d.camZoomIdx % zooms.length] || '1x';
+      const zNum = parseFloat(zStr) || 1;
+      const scale = q < 45 ? 0.24 : (q < 70 ? 0.5 : (q < 86 ? 0.78 : 1.0));
+      const ow = Math.floor(328 * scale), oh = Math.floor(390 * scale);
+      const off = document.createElement('canvas'); off.width = ow; off.height = oh;
+      const oc = off.getContext('2d');
+      const vz = zNum <= 0.6 ? 0.78 : (zNum <= 1.2 ? 1 : Math.min(3.2, 1 + Math.log2(zNum) * 0.42));
+      oc.save(); oc.translate(ow/2, oh/2); oc.scale(vz, vz); oc.translate(-ow/2, -oh/2);
+      const sc = d.camSceneIdx % CAM_SCENES.length;
+      if (sc === 0) {
+        const sg = oc.createLinearGradient(0, 0, 0, oh);
+        sg.addColorStop(0, '#1e1b4b'); sg.addColorStop(0.55, '#ea580c'); sg.addColorStop(1, '#fbbf24');
+        oc.fillStyle = sg; oc.fillRect(0, 0, ow, oh);
+        oc.fillStyle = '#fef08a'; oc.beginPath(); oc.arc(ow*0.65, oh*0.42, ow*0.14, 0, Math.PI*2); oc.fill();
+        oc.fillStyle = '#090d16';
+        for (let i = 0; i < 8; i++) oc.fillRect(i*(ow/8), oh - oh*(0.28 + ((i*23)%32)/100), ow/8 - 2, oh);
+      } else if (sc === 1) {
+        const sg = oc.createLinearGradient(0, 0, 0, oh);
+        sg.addColorStop(0, '#0284c7'); sg.addColorStop(1, '#0c4a6e');
+        oc.fillStyle = sg; oc.fillRect(0, 0, ow, oh);
+        oc.fillStyle = '#475569'; oc.beginPath(); oc.moveTo(0, oh*0.8); oc.lineTo(ow*0.4, oh*0.25); oc.lineTo(ow*0.8, oh*0.8); oc.fill();
+        oc.fillStyle = '#f8fafc'; oc.beginPath(); oc.moveTo(ow*0.4, oh*0.25); oc.lineTo(ow*0.3, oh*0.42); oc.lineTo(ow*0.5, oh*0.42); oc.fill();
+      } else if (sc === 2) {
+        oc.fillStyle = '#020617'; oc.fillRect(0, 0, ow, oh);
+        oc.fillStyle = '#f1f5f9'; oc.beginPath(); oc.arc(ow/2, oh*0.45, ow*0.15, 0, Math.PI*2); oc.fill();
+      } else {
+        oc.fillStyle = '#14532d'; oc.fillRect(0, 0, ow, oh);
+        oc.fillStyle = '#f43f5e'; oc.beginPath(); oc.arc(ow/2, oh/2, ow*0.24, 0, Math.PI*2); oc.fill();
+        oc.fillStyle = '#facc15'; oc.beginPath(); oc.arc(ow/2, oh/2, ow*0.1, 0, Math.PI*2); oc.fill();
+      }
+      oc.restore();
+      c.imageSmoothingEnabled = q >= 60;
+      c.drawImage(off, 16, 108, 328, 390);
+      c.fillStyle = '#fbbf24'; c.font = 'bold 17px sans-serif'; c.textAlign = 'left';
+      c.fillText(`${p.colorScience} • ${q}/100`, 18, 92);
+      c.textAlign = 'right'; c.fillText(`Зум: ${zStr}`, W - 18, 92);
+    }
+    // Shutter Circle
+    c.beginPath(); c.arc(W/2, 578, 34, 0, Math.PI*2); c.fillStyle = '#fff'; c.fill();
+    c.lineWidth = 4; c.strokeStyle = '#94a3b8'; c.stroke();
+    c.fillStyle = '#cbd5e1'; c.font = '14px sans-serif'; c.textAlign = 'center';
+    c.fillText(`Фото: ${d.photosCount} • A:Снять • ◀▶:Зум/Сцена • B:Выход`, W/2, 648);
+  } else {
+    c.fillStyle = '#38bdf8'; c.font = 'bold 26px sans-serif'; c.textAlign = 'left';
+    c.fillText(d.osScreen === 'charge' ? '⚡ Батарея' : 'ℹ Об устройстве', 24, 96);
+    c.fillStyle = fg; c.font = '18px sans-serif';
+    const lines = [
+      `Модель: ${p.name}`, `Год: ${p.year}`, `ОС: ${p.os}`, `Чип: ${p.soc}`,
+      `Экран: ${p.display}`, `АКБ: ${p.battery} мАч (${p.chargeW}W)`,
+      `Заряд: ${d.battery}%`, `Защита: ${p.ip}`, `Камера: ${p.camScore}/100`
+    ];
+    lines.forEach((ln, idx) => c.fillText(ln, 24, 146 + idx * 42));
+    c.fillStyle = '#94a3b8'; c.font = '16px sans-serif'; c.textAlign = 'center';
+    c.fillText('Нажми B, чтобы вернуться', W/2, H - 40);
+  }
+
+  drawScreenCracks(c, W, H, d.cracks);
+  screenTexture.needsUpdate = true;
+}
+
+function drawScreenCracks(c, W, H, level) {
+  if (!level || level <= 0) return;
+  c.strokeStyle = 'rgba(255,255,255,0.82)'; c.lineWidth = 2.2;
+  c.beginPath(); c.moveTo(W*0.2, H*0.18); c.lineTo(W*0.5, H*0.42); c.lineTo(W*0.84, H*0.36);
+  c.moveTo(W*0.5, H*0.42); c.lineTo(W*0.3, H*0.72); c.stroke();
+  if (level >= 2) {
+    c.beginPath(); c.moveTo(W*0.82, H*0.78); c.lineTo(W*0.46, H*0.64); c.lineTo(W*0.12, H*0.88); c.stroke();
+  }
+  if (level >= 3) {
+    c.beginPath(); c.arc(W*0.5, H*0.42, 26, 0, Math.PI*2); c.stroke();
+  }
+}
+
+// ==================== 7. INDIVIDUAL 3D SMARTPHONE & RETAIL BOX BUILDER ====================
+let activeBoxGroup = null;
+let activePhoneGroup = null;
+let activeChargerGroup = null;
+let activeCableMesh = null;
+let activeTeardownParts = [];
+let phoneVel = new THREE.Vector3();
+let phoneHeldByHand = false;
+let phoneTargetRotY = 0;
+
+function clearDeskObjects() {
+  [activeBoxGroup, activePhoneGroup, activeChargerGroup, activeCableMesh].forEach(o => { if (o) scene.remove(o); });
+  activeTeardownParts.forEach(o => scene.remove(o));
+  activeBoxGroup = activePhoneGroup = activeChargerGroup = activeCableMesh = null;
+  activeTeardownParts = [];
+  phoneHeldByHand = false;
+}
+
+function makeBoxTexture(p, isTop) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 512, 512);
+  g.addColorStop(0, p.bodyColor); g.addColorStop(1, '#090d16');
+  c.fillStyle = g; c.fillRect(0, 0, 512, 512);
+  c.strokeStyle = p.accentColor; c.lineWidth = 10; c.strokeRect(14, 14, 484, 484);
+
+  c.fillStyle = '#ffffff'; c.textAlign = 'center';
+  c.font = 'bold 28px sans-serif'; c.fillText(p.brand.toUpperCase(), 256, 92);
+  c.font = 'bold 38px sans-serif'; c.fillText(p.name.slice(0, 22), 256, 236);
+  c.fillStyle = p.accentColor; c.font = 'bold 24px sans-serif';
+  c.fillText(`${p.year} • ${p.os}`, 256, 286);
+  c.fillStyle = '#cbd5e1'; c.font = '20px sans-serif';
+  c.fillText(`${p.battery} mAh • ${p.chargeW}W • ${p.ip}`, 256, 340);
+  if (isTop) {
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(106, 412, 300, 44);
+    c.fillStyle = '#fff'; c.font = 'bold 20px sans-serif'; c.fillText('SAFT: UNBOXED EDITION', 256, 441);
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+function build3DRetailBox(p) {
+  const grp = new THREE.Group();
+  const W = 0.115, H = 0.056, D = 0.205;
+  const topTex = makeBoxTexture(p, true);
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.55 });
+  const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 });
+
+  // Bottom tray
+  const base = new THREE.Mesh(new THREE.BoxGeometry(W, H * 0.65, D), sideMat);
+  base.position.y = H * 0.325; base.castShadow = true; base.receiveShadow = true;
+  grp.add(base);
+
+  // Lift-off Lid
+  const lid = new THREE.Group();
+  const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(W + 0.005, H * 0.6, D + 0.005), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+  lidMesh.position.y = H * 0.72; lidMesh.castShadow = true;
+  lid.add(lidMesh);
+
+  // Seal strip
+  const seal = new THREE.Mesh(
+    new THREE.BoxGeometry(0.022, 0.002, D + 0.008),
+    new THREE.MeshBasicMaterial({ color: p.accentColor })
+  );
+  seal.position.y = H * 1.025;
+  lid.add(seal);
+
+  grp.add(lid);
+  grp.userData.lid = lid;
+  grp.userData.seal = seal;
+  return grp;
+}
+
+function build3DPhoneModel(p, d) {
+  const grp = new THREE.Group();
+  // Real-world scaled dimensions (slightly boosted for clear VR readability: ~9.5cm x 19.5cm)
+  const W = p.shape === 'fold' ? 0.112 : (p.shape === 'compact' ? 0.086 : (p.shape === 'retro-candybar' ? 0.072 : 0.096));
+  const H = p.shape === 'compact' ? 0.172 : (p.shape === 'retro-candybar' ? 0.155 : 0.198);
+  const T = p.shape === 'retro-candybar' ? 0.022 : (p.shape === 'fold' ? 0.015 : 0.011);
+
+  const frameMat = new THREE.MeshStandardMaterial({ color: p.frameColor, metalness: 0.72, roughness: 0.28 });
+  const backMat = new THREE.MeshStandardMaterial({
+    color: p.bodyColor,
+    metalness: p.finish === 'aluminum-unibody' || p.finish === 'titanium-brushed' ? 0.55 : 0.15,
+    roughness: p.finish.includes('leather') || p.finish === 'polycarbonate' ? 0.85 : (p.finish === 'glossy-glass' ? 0.14 : 0.42)
+  });
+
+  // Main Chassis
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, T), frameMat);
+  body.castShadow = true; body.receiveShadow = true;
+  grp.add(body);
+
+  // Back Plate
+  const backPlate = new THREE.Mesh(new THREE.BoxGeometry(W - 0.004, H - 0.004, 0.002), backMat);
+  backPlate.position.z = -T/2 - 0.0005;
+  grp.add(backPlate);
+
+  // Special Back Details (Dual-tone Leica, iPhone 2G black cap, Tri-Fold hinges, Glyph/AniMe LEDs, REDMAGIC Fan)
+  if (p.finish === 'dual-tone-leica') {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(W * 0.3, H - 0.006, 0.0025), new THREE.MeshStandardMaterial({ color: '#d4d4d8', metalness: 0.8, roughness: 0.25 }));
+    plate.position.set(W * 0.33, 0, -T/2 - 0.001); grp.add(plate);
+  }
+  if (p.extra === 'two-tone-2g') {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(W - 0.004, H * 0.24, 0.0025), new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.5 }));
+    cap.position.set(0, -H * 0.38, -T/2 - 0.001); grp.add(cap);
+  }
+  if (p.extra === 'trifold') {
+    const hMat = new THREE.MeshStandardMaterial({ color: '#eab308', metalness: 0.85, roughness: 0.2 });
+    [-W*0.16, W*0.16].forEach(hx => {
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.004, H, T + 0.002), hMat);
+      hinge.position.x = hx; grp.add(hinge);
+    });
+  }
+  if (p.extra === 'glyph' || p.extra === 'anime-led' || p.extra === 'aquacore-fan' || p.extra === 'rgb-fan') {
+    const ledColor = d.settings.fx ? p.accentColor : '#334155';
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.022, 0.0025, 8, 24),
+      new THREE.MeshBasicMaterial({ color: ledColor })
+    );
+    ring.position.set(0, -0.012, -T/2 - 0.0025);
+    grp.add(ring);
+    grp.userData.fxRing = ring;
+  }
+
+  // Individual 3D Camera Island & 3D Lens Barrels on Rear (-Z side)!
+  const camGrp = new THREE.Group();
+  camGrp.position.set(0, 0, -T/2 - 0.002);
+  const islandMat = new THREE.MeshStandardMaterial({ color: '#0b101b', metalness: 0.5, roughness: 0.25 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: p.accentColor, metalness: 0.75, roughness: 0.2 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#0f2942', metalness: 0.9, roughness: 0.08 });
+
+  const add3DLens = (x, y, r, isPeriscope = false) => {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, 0.0045, 16), islandMat);
+    barrel.rotation.x = Math.PI / 2; barrel.position.set(x, y, -0.0022);
+    camGrp.add(barrel);
+    const gl = isPeriscope
+      ? new THREE.Mesh(new THREE.BoxGeometry(r * 1.1, r * 0.85, 0.001), glassMat)
+      : new THREE.Mesh(new THREE.CylinderGeometry(r * 0.65, r * 0.65, 0.001, 14), glassMat);
+    if (!isPeriscope) gl.rotation.x = Math.PI / 2;
+    gl.position.set(x, y, -0.0046);
+    camGrp.add(gl);
+  };
+
+  const L = p.lenses || [];
+  const topY = H * 0.26;
+  if (p.camLayout === 'zeiss-circle' || p.camLayout === 'leica-circle' || p.camLayout === 'hasselblad-circle' || p.camLayout === 'honor-muse' || p.camLayout === 'huawei-ring' || p.camLayout === 'nokia-oreo') {
+    const rad = p.camLayout === 'nokia-oreo' ? 0.024 : 0.029;
+    const ox = p.extra === 'watch-dial' ? 0.01 : 0;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.03, 0.005, 28), islandMat);
+    disc.rotation.x = Math.PI / 2; disc.position.set(ox, topY, -0.002); camGrp.add(disc);
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.002, 8, 28), rimMat);
+    outer.position.set(ox, topY, -0.0045); camGrp.add(outer);
+    if (p.camLayout === 'nokia-oreo') {
+      add3DLens(ox, topY, 0.012, false);
+    } else {
+      add3DLens(ox - 0.011, topY + 0.009, 0.007, L[0] === 'periscope');
+      add3DLens(ox + 0.011, topY + 0.009, 0.007, L[1] === 'periscope');
+      add3DLens(ox - 0.011, topY - 0.01, 0.0065, L[2] === 'periscope');
+      if (L[3]) add3DLens(ox + 0.011, topY - 0.01, 0.006, L[3] === 'periscope');
+    }
+  } else if (p.camLayout === 'iphone-plateau' || p.camLayout === 'poco-bose-bar' || p.camLayout === 'poco-f9-bar' || p.camLayout === 'mi11-ultra-screen') {
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(W - 0.012, 0.044, 0.005), p.camLayout === 'iphone-plateau' ? frameMat : islandMat);
+    plat.position.set(0, topY + 0.012, -0.002); camGrp.add(plat);
+    add3DLens(0.022, topY + 0.021, 0.0075, false);
+    add3DLens(0.022, topY + 0.002, 0.0075, false);
+    add3DLens(0.002, topY + 0.012, 0.0075, true);
+    if (p.camLayout === 'mi11-ultra-screen') {
+      const miniScr = new THREE.Mesh(new THREE.PlaneGeometry(0.022, 0.032), new THREE.MeshBasicMaterial({ color: '#0ea5e9' }));
+      miniScr.rotation.y = Math.PI; miniScr.position.set(-0.024, topY + 0.012, -0.0048); camGrp.add(miniScr);
+    } else if (p.camLayout === 'poco-bose-bar') {
+      const sub = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.002, 8, 20), rimMat);
+      sub.position.set(-0.022, topY + 0.012, -0.0048); camGrp.add(sub);
+    }
+  } else if (p.camLayout === 'pixel-visor-thin' || p.camLayout === 'pixel-visor-pill' || p.camLayout === 'pixel-visor-bar' || p.camLayout === 'samsung-horiz-strip') {
+    const vh = p.camLayout === 'pixel-visor-thin' ? 0.017 : 0.023;
+    const vw = p.camLayout === 'pixel-visor-bar' ? W : W - 0.014;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(vw, vh, 0.0045), islandMat);
+    bar.position.set(0, topY + 0.01, -0.002); camGrp.add(bar);
+    add3DLens(0.02, topY + 0.01, 0.0055, false);
+    add3DLens(0, topY + 0.01, 0.0055, false);
+    add3DLens(-0.02, topY + 0.01, 0.0055, true);
+  } else if (p.camLayout === 'iphone-square' || p.camLayout === 'squircle-corner' || p.camLayout === 'huawei-triangle' || p.camLayout === 'rog-pentagon') {
+    const sq = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.046, 0.0045), islandMat);
+    sq.position.set(W * 0.22, topY + 0.014, -0.002); camGrp.add(sq);
+    add3DLens(W * 0.22 + 0.01, topY + 0.025, 0.007, false);
+    add3DLens(W * 0.22 + 0.01, topY + 0.004, 0.007, false);
+    if (L.length >= 3) add3DLens(W * 0.22 - 0.01, topY + 0.014, 0.007, L[2] === 'periscope');
+  } else if (p.camLayout === 'huawei-octagon') {
+    const oct = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.005, 8), islandMat);
+    oct.rotation.x = Math.PI / 2; oct.position.set(0, topY, -0.002); camGrp.add(oct);
+    add3DLens(-0.01, topY + 0.009, 0.0065, false);
+    add3DLens(0.01, topY + 0.009, 0.0065, true);
+    add3DLens(-0.01, topY - 0.009, 0.006, false);
+  } else if (p.camLayout === 'samsung-ambient-pill' || p.camLayout === 'samsung-floating' || p.camLayout === 'samsung-contour' || p.camLayout === 'samsung-note-rect') {
+    if (p.camLayout !== 'samsung-floating') {
+      const pill = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.064, 0.004), islandMat);
+      pill.position.set(W * 0.26, topY + 0.006, -0.0018); camGrp.add(pill);
+    }
+    add3DLens(W * 0.26, topY + 0.026, 0.0068, false);
+    add3DLens(W * 0.26, topY + 0.006, 0.0068, false);
+    add3DLens(W * 0.26, topY - 0.014, 0.0068, true);
+    add3DLens(W * 0.07, topY + 0.002, 0.0055, false);
+  } else if (p.camLayout !== 'nokia-3310') {
+    // Vertical pill / flush REDMAGIC / Nothing / single classic
+    const ox = p.camLayout === 'oneplus-center-vert' || p.camLayout === 'htc-m7' || p.camLayout === 's7-single' ? 0 : W * 0.26;
+    L.slice(0, 4).forEach((lt, idx) => {
+      add3DLens(ox, topY + 0.02 - idx * 0.016, 0.0062, lt === 'periscope');
+    });
+  }
+  grp.add(camGrp);
+
+  // Live Interactive OS Front Screen (+Z side)
+  const scrH = p.frontType === 'retro-keypad' || p.frontType === 'qwerty' ? H * 0.44 : H - 0.012;
+  const scrY = p.frontType === 'retro-keypad' || p.frontType === 'qwerty' ? H * 0.22 : 0;
+  const screenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(W - 0.01, scrH),
+    new THREE.MeshBasicMaterial({ map: screenTexture })
+  );
+  screenMesh.position.set(0, scrY, T/2 + 0.0008);
+  grp.add(screenMesh);
+
+  // Physical Keypad buttons on front for Nokia 3310 / K750i / BlackBerry
+  if (p.frontType === 'retro-keypad' || p.frontType === 'qwerty') {
+    const kMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4 });
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 3; c++) {
+        const key = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.009, 0.003), kMat);
+        key.position.set((c - 1) * 0.02, -0.015 - r * 0.014, T/2 + 0.0015);
+        grp.add(key);
+      }
+    }
+  }
+
+  grp.userData.dims = { W, H, T };
+  return grp;
+}
+
+function build3DChargerAndCable(p) {
+  const brick = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.048, 0.048, 0.056),
+    new THREE.MeshStandardMaterial({ color: p.hasBrick ? '#f8fafc' : '#334155', roughness: 0.35 })
+  );
+  body.position.y = 0.024; body.castShadow = true; brick.add(body);
+  // Prongs
+  const pMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.9, roughness: 0.2 });
+  [-0.01, 0.01].forEach(px => {
+    const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.018, 8), pMat);
+    prong.rotation.x = Math.PI / 2; prong.position.set(px, 0.024, -0.036); brick.add(prong);
+  });
+  brick.position.set(-0.34, TABLE_Y, TABLE_Z + 0.08);
+  return brick;
+}
+
+// Spawn current phone's 3D box (or unpacked kit) on the desk!
+function spawnActivePhoneScene() {
+  clearDeskObjects();
+  const p = curPhone(), d = getDev(p);
+  redrawPhoneScreen();
+
+  activeBoxGroup = build3DRetailBox(p);
+  activeBoxGroup.position.set(0, TABLE_Y, TABLE_Z + 0.04);
+  scene.add(activeBoxGroup);
+
+  activePhoneGroup = build3DPhoneModel(p, d);
+  activeChargerGroup = build3DChargerAndCable(p);
+
+  // Glowing 3D charging cable tube
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.34, TABLE_Y + 0.02, TABLE_Z + 0.11),
+    new THREE.Vector3(-0.22, TABLE_Y + 0.012, TABLE_Z + 0.16),
+    new THREE.Vector3(-0.08, TABLE_Y + 0.012, TABLE_Z + 0.14),
+    new THREE.Vector3(0, TABLE_Y + 0.02, TABLE_Z + 0.06)
+  ]);
+  activeCableMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 20, 0.0032, 8, false),
+    new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#22c55e', emissiveIntensity: 0 })
+  );
+
+  scene.add(activePhoneGroup);
+  scene.add(activeChargerGroup);
+  scene.add(activeCableMesh);
+
+  sync3DObjectsToState();
+  updateHUD();
+}
+
+function sync3DObjectsToState() {
+  const p = curPhone(), d = getDev(p);
+  if (!activeBoxGroup || !activePhoneGroup) return;
+
+  if (d.stage === 0) {
+    activeBoxGroup.visible = true;
+    activeBoxGroup.position.set(0, TABLE_Y, TABLE_Z + 0.04);
+    activeBoxGroup.userData.lid.position.set(0, 0, 0);
+    activeBoxGroup.userData.lid.rotation.set(0, 0, 0);
+    activeBoxGroup.userData.seal.visible = true;
+    activePhoneGroup.visible = false;
+    activeChargerGroup.visible = false;
+    activeCableMesh.visible = false;
+  } else if (d.stage === 1) {
+    activeBoxGroup.visible = true;
+    activeBoxGroup.position.set(0, TABLE_Y, TABLE_Z + 0.04);
+    activeBoxGroup.userData.lid.position.set(-0.16, -0.02, -0.02);
+    activeBoxGroup.userData.lid.rotation.set(0, 0.25, 0);
+    activeBoxGroup.userData.seal.visible = false;
+    activePhoneGroup.visible = true;
+    activePhoneGroup.position.set(0, TABLE_Y + 0.035, TABLE_Z + 0.04);
+    activePhoneGroup.rotation.set(-Math.PI / 2, 0, 0);
+    activeChargerGroup.visible = false;
+    activeCableMesh.visible = false;
+  } else {
+    activeBoxGroup.visible = true;
+    activeBoxGroup.position.set(-0.24, TABLE_Y, TABLE_Z - 0.18);
+    activeBoxGroup.userData.lid.position.set(-0.14, -0.02, 0);
+    activeBoxGroup.userData.seal.visible = false;
+    activePhoneGroup.visible = true;
+    activeChargerGroup.visible = true;
+    activeCableMesh.visible = d.charging;
+    activeCableMesh.material.emissiveIntensity = d.charging ? 0.65 : 0;
+
+    if (d.inWater) {
+      activePhoneGroup.position.set(0.52, TABLE_Y + 0.11, TABLE_Z + 0.02);
+      activePhoneGroup.rotation.set(0.15, phoneTargetRotY, 0.08);
+    } else if (!phoneHeldByHand) {
+      activePhoneGroup.position.set(0, TABLE_Y + 0.125, TABLE_Z + 0.05);
+      activePhoneGroup.rotation.set(-0.22, phoneTargetRotY, 0);
+    }
+  }
+  sync3DTeardownParts();
+}
+
+// 3D Exploded Teardown Components right on the desk!
+const TD_DEFS = [
+  { name: 'Задняя крышка', col: '#334155', sz: [0.092, 0.19, 0.003] },
+  { name: 'Катушка Qi/NFC', col: '#d97706', sz: [0.055, 0.055, 0.002] },
+  { name: 'Аккумулятор', col: '#1e293b', sz: [0.068, 0.11, 0.007] },
+  { name: 'Материнская плата', col: '#065f46', sz: [0.075, 0.065, 0.004] },
+  { name: 'Блок камер', col: '#090d16', sz: [0.042, 0.042, 0.009] },
+  { name: 'Испарительная камера', col: '#b45309', sz: [0.065, 0.12, 0.003] }
+];
+
+function sync3DTeardownParts() {
+  activeTeardownParts.forEach(o => scene.remove(o));
+  activeTeardownParts = [];
+  const d = getDev(curPhone());
+  if (d.stage < 2 || d.teardownLayer <= 0) return;
+
+  for (let i = 0; i < d.teardownLayer && i < TD_DEFS.length; i++) {
+    const def = TD_DEFS[i];
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(def.sz[0], def.sz[1], def.sz[2]),
+      new THREE.MeshStandardMaterial({ color: def.col, metalness: 0.4, roughness: 0.4 })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(0.14 + (i % 2) * 0.11, TABLE_Y + 0.012, TABLE_Z - 0.14 + Math.floor(i / 2) * 0.14);
+    m.castShadow = true;
+    scene.add(m);
+    activeTeardownParts.push(m);
+  }
+}
+
+// ==================== 8. 3D FLOATING SPATIAL VR CATALOG PANEL ====================
+const vrCatCanvas = document.createElement('canvas');
+vrCatCanvas.width = 1024; vrCatCanvas.height = 640;
+const vrCatCtx = vrCatCanvas.getContext('2d');
+const vrCatTex = new THREE.CanvasTexture(vrCatCanvas);
+const vrCatPanel = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.06, 0.66),
+  new THREE.MeshBasicMaterial({ map: vrCatTex, transparent: true })
+);
+vrCatPanel.position.set(0, 1.28, -0.92);
+vrCatPanel.rotation.x = -0.1;
+vrCatPanel.visible = false;
+scene.add(vrCatPanel);
+
+let vrCatPage = 0, vrCatHits = [];
+function render3DCatalogPanel() {
+  const c = vrCatCtx, W = 1024, H = 640;
+  vrCatHits = [];
+  c.fillStyle = '#0c1324'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#3b82f6'; c.lineWidth = 4; c.strokeRect(2, 2, W-4, H-4);
+  c.fillStyle = '#1e293b'; c.fillRect(0, 0, W, 68);
+  c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'left';
+  c.fillText('SAFT: UNBOXED VR — 3D Каталог (75 смартфонов)', 24, 44);
+
+  const drawBtn = (x, y, w, h, lbl, bg, fn) => {
+    c.fillStyle = bg; c.fillRect(x, y, w, h);
+    c.fillStyle = '#fff'; c.font = 'bold 16px sans-serif'; c.textAlign = 'center';
+    c.fillText(lbl, x + w/2, y + h/2 + 6); c.textAlign = 'left';
+    vrCatHits.push({ x, y, w, h, fn });
+  };
+
+  drawBtn(W - 74, 14, 54, 40, '✕', '#dc2626', () => { vrCatPanel.visible = false; });
+
+  const perPage = 6, start = vrCatPage * perPage;
+  const slice = PHONES.slice(start, start + perPage);
+  slice.forEach((p, idx) => {
+    const col = idx % 3, row = Math.floor(idx / 3);
+    const x = 24 + col * 332, y = 88 + row * 228;
+    c.fillStyle = '#162038'; c.fillRect(x, y, 314, 212);
+    c.strokeStyle = p.rarity === 'Legendary' ? '#fbbf24' : p.accentColor; c.lineWidth = 2; c.strokeRect(x, y, 314, 212);
+    c.fillStyle = p.bodyColor; c.fillRect(x + 14, y + 16, 62, 118);
+    c.fillStyle = '#fff'; c.font = 'bold 18px sans-serif'; c.fillText(p.name.slice(0, 18), x + 90, y + 38);
+    c.fillStyle = '#94a3b8'; c.font = '14px sans-serif';
+    c.fillText(`${p.year} • ${p.brand} • ${p.rarity}`, x + 90, y + 64);
+    c.fillText(`${p.os}`, x + 90, y + 88);
+    c.fillText(`Кам: ${p.camScore}/100 • ${p.ip}`, x + 90, y + 112);
+    drawBtn(x + 14, y + 154, 286, 42, 'Выбрать и распаковать', '#16a34a', () => {
+      appState.selectedId = p.id;
+      vrCatPanel.visible = false;
+      spawnActivePhoneScene();
+      toast(`📦 На столе коробка: ${p.name}`);
+    });
+  });
+
+  const totalP = Math.ceil(PHONES.length / perPage);
+  drawBtn(24, H - 64, 160, 44, '◀ Назад', '#334155', () => { if (vrCatPage > 0) { vrCatPage--; render3DCatalogPanel(); } });
+  c.fillStyle = '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
+  c.fillText(`Страница ${vrCatPage + 1} / ${totalP}`, W/2, H - 35); c.textAlign = 'left';
+  drawBtn(W - 184, H - 64, 160, 44, 'Вперёд ▶', '#334155', () => { if (vrCatPage < totalP - 1) { vrCatPage++; render3DCatalogPanel(); } });
+  vrCatTex.needsUpdate = true;
+}
+render3DCatalogPanel();
+
+// ==================== 9. WEBXR CONTROLLERS (META QUEST 3S) ====================
+const xrControllers = [], xrGrips = [], xrRays = [];
+const raycaster = new THREE.Raycaster(), tmpMat = new THREE.Matrix4();
+
+function setupXRControllers() {
+  for (let i = 0; i < 2; i++) {
+    const ctrl = renderer.xr.getController(i);
+    const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-2.4)]);
+    const ray = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.7 }));
+    ctrl.add(ray); xrRays.push(ray);
+
+    ctrl.addEventListener('connected', (ev) => {
+      const side = ev.data?.handedness || (i === 0 ? 'left' : 'right');
+      ctrl.userData.side = side;
+      const handObj = side === 'left' ? handLeft : handRight;
+      xrGrips[i].add(handObj.group);
+      handObj.group.position.set(0, -0.015, 0.025);
+      handObj.group.rotation.set(-0.32, 0, 0);
+    });
+
+    ctrl.addEventListener('selectstart', () => {
+      sfx.init();
+      if (vrCatPanel.visible) {
+        tmpMat.identity().extractRotation(ctrl.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpMat);
+        const hits = raycaster.intersectObject(vrCatPanel);
+        if (hits.length > 0 && hits[0].uv) {
+          const ux = hits[0].uv.x * 1024, uy = (1 - hits[0].uv.y) * 640;
+          for (const h of vrCatHits) {
+            if (ux >= h.x && ux <= h.x + h.w && uy >= h.y && uy <= h.y + h.h) { sfx.click(); h.fn(); return; }
+          }
+        }
+      }
+      // Otherwise advance unboxing or interact!
+      const d = getDev(curPhone());
+      if (d.stage < 2) advanceUnbox();
+      else handleJoystick('A');
+    });
+
+    ctrl.addEventListener('squeezestart', () => {
+      phoneHeldByHand = true;
+      sfx.click(540);
+      setStatus('✋ Телефон в руке Quest 3S! Жми X (Камера), Y (Настройки) или отпусти над аквариумом/полом.');
+    });
+    ctrl.addEventListener('squeezeend', () => {
+      phoneHeldByHand = false;
+      const d = getDev(curPhone());
+      if (activePhoneGroup && activePhoneGroup.position.distanceTo(waterTankGroup.position) < 0.24) {
+        if (!d.inWater) toggleWater();
+      } else if (activePhoneGroup && activePhoneGroup.position.y > TABLE_Y + 0.35) {
+        runDrop3D(2);
+      }
+      sync3DObjectsToState();
+    });
+
+    xrRig.add(ctrl); xrControllers.push(ctrl);
+    const grip = renderer.xr.getControllerGrip(i);
+    xrRig.add(grip); xrGrips.push(grip);
+  }
+}
+setupXRControllers();
+
+let xrBtnPrev = {};
+function pollXRGamepads(dt) {
+  const sess = renderer.xr.getSession();
+  if (!sess) {
+    // Subtle idle breathing on desktop Quest 3S hands
+    const t = performance.now() * 0.002;
+    handLeft.update(phoneHeldByHand ? 0.85 : 0.15, 0.1, dt);
+    handRight.update(phoneHeldByHand ? 0.85 : 0.15, 0.1, dt);
+    if (phoneHeldByHand && activePhoneGroup) {
+      handRight.group.position.lerp(new THREE.Vector3(0.06, TABLE_Y + 0.14, TABLE_Z + 0.12), 0.15);
+      activePhoneGroup.position.lerp(new THREE.Vector3(0.02, TABLE_Y + 0.16, TABLE_Z + 0.08), 0.15);
+    } else {
+      handRight.group.position.lerp(new THREE.Vector3(0.26, TABLE_Y + 0.09 + Math.sin(t)*0.008, TABLE_Z + 0.24), 0.12);
+      handLeft.group.position.lerp(new THREE.Vector3(-0.26, TABLE_Y + 0.09 + Math.cos(t)*0.008, TABLE_Z + 0.24), 0.12);
+    }
+    return;
+  }
+
+  for (const src of sess.inputSources) {
+    if (!src.gamepad || !src.handedness) continue;
+    const side = src.handedness;
+    const gp = src.gamepad;
+    const hand = side === 'left' ? handLeft : handRight;
+    hand.update(gp.buttons[1]?.value || 0, gp.buttons[0]?.value || 0, dt);
+
+    const edge = (k, v) => { const f = v && !xrBtnPrev[k]; xrBtnPrev[k] = v; return f; };
+    if (side === 'right') {
+      if (edge('rA', gp.buttons[4]?.pressed)) handleJoystick('A');
+      if (edge('rB', gp.buttons[5]?.pressed)) handleJoystick('B');
+      if (gp.axes.length >= 4) {
+        if (edge('rUp', gp.axes[3] < -0.65)) handleJoystick('up');
+        if (edge('rDn', gp.axes[3] > 0.65)) handleJoystick('down');
+        if (edge('rLt', gp.axes[2] < -0.65)) handleJoystick('left');
+        if (edge('rRt', gp.axes[2] > 0.65)) handleJoystick('right');
+      }
+      if (phoneHeldByHand && activePhoneGroup) {
+        activePhoneGroup.position.copy(hand.palmPos);
+        activePhoneGroup.quaternion.copy(hand.palmQuat);
+      }
+    } else {
+      if (edge('lX', gp.buttons[4]?.pressed)) { vrCatPanel.visible = !vrCatPanel.visible; sfx.click(); }
+      if (edge('lY', gp.buttons[5]?.pressed)) handleJoystick('Y');
+    }
+  }
+}
+
+function pulseQuestHaptics(intensity = 0.7, ms = 60) {
+  const sess = renderer.xr.getSession();
+  if (!sess) return;
+  for (const src of sess.inputSources) {
+    const h = src.gamepad?.hapticActuators?.[0];
+    if (h && h.pulse) h.pulse(intensity, ms);
+  }
+}
+
+// ==================== 10. ACTIONS: UNBOX, CHARGE, JOYSTICK, WATER, CRASH, TEARDOWN ====================
+function updateHUD() {
+  const p = curPhone(), d = getDev(p);
+  document.getElementById('cur-phone-name').textContent = p.name;
+  document.getElementById('cur-phone-year').textContent = p.year;
+  document.getElementById('cur-phone-sub').textContent = `${p.os} • ${p.ip} • ${p.chargeW}W • Кам ${p.camScore}/100`;
+  document.getElementById('hud-hp').textContent = `${d.hp}%`;
+  document.getElementById('hud-hp-bar').style.width = `${d.hp}%`;
+  document.getElementById('hud-hp-bar').style.background = d.hp > 60 ? '#22c55e' : (d.hp > 25 ? '#f59e0b' : '#ef4444');
+  document.getElementById('hud-bat').textContent = `${d.charging ? '⚡' : ''}${d.battery}%`;
+  document.getElementById('hud-bat-bar').style.width = `${d.battery}%`;
+  document.getElementById('hud-env').textContent = `${d.temp}°C • ${d.waterDead ? 'Утоплен 💀' : (d.inWater ? 'В воде 💧' : 'Сухой')}`;
+  document.getElementById('water-timer-hud').textContent = `${d.waterSec.toFixed(1)} с`;
+  document.getElementById('unbox-step-lbl').textContent = d.stage === 0 ? 'Запечатано' : (d.stage === 1 ? 'Крышка снята' : 'На столе');
+  document.getElementById('btn-unbox-next').textContent = d.stage === 0 ? '✂️ Открыть 3D-коробку' : (d.stage === 1 ? '📱 Достать смартфон и ЗУ' : '📦 Новая коробка');
+  document.getElementById('btn-plug-charge').textContent = d.charging ? '🔌 Отключить' : '⚡ Зарядить';
+  document.getElementById('btn-dunk-water').textContent = d.inWater ? '⬆️ Достать из воды' : '💧 Опустить в 3D-аквариум';
+  document.getElementById('td-count-lbl').textContent = d.teardownLayer === 0 ? 'Собран' : `Снято ${d.teardownLayer}/6`;
+}
+
+function advanceUnbox() {
+  const p = curPhone(), d = getDev(p);
+  sfx.cardboard();
+  if (d.stage === 0) {
+    d.stage = 1;
+    setStatus(`📦 Крышка коробки ${p.name} снята! Достань смартфон и комплект.`);
+  } else if (d.stage === 1) {
+    d.stage = 2;
+    phoneTargetRotY = 0;
+    setStatus(`✨ ${p.name} на столе! Заряди кабелем, крути в 3D или жми кнопки джойстика (X:Камера, Y:Настройки).`);
+  } else {
+    d.stage = 0; d.charging = false; d.inWater = false; d.teardownLayer = 0;
+    setStatus(`📦 Новая запечатанная коробка ${p.name} на столе.`);
+  }
+  sync3DObjectsToState();
+  redrawPhoneScreen();
+  updateHUD();
+}
+
+let chargeTimer = null;
+function toggleCharge() {
+  const p = curPhone(), d = getDev(p);
+  if (d.stage < 2) { d.stage = 2; }
+  if (d.teardownLayer >= 3) { toast('⚠️ Сначала собери батарею обратно!'); return; }
+  d.charging = !d.charging;
+  if (d.charging) {
+    sfx.charge(); pulseQuestHaptics(0.5, 80);
+    toast(`⚡ Подключён кабель из комплекта (${p.chargeW}W)!`);
+    if (!chargeTimer) {
+      chargeTimer = setInterval(() => {
+        const cp = curPhone(), cd = getDev(cp);
+        if (cd.charging) {
+          cd.battery = Math.min(100, cd.battery + Math.max(1, Math.round(cp.chargeW / 20)));
+          if (cd.battery >= 100) { cd.charging = false; toast(`🔋 ${cp.name} заряжен на 100%!`); }
+          redrawPhoneScreen(); updateHUD(); sync3DObjectsToState();
+        }
+      }, 850);
+    }
+  } else {
+    sfx.click(420); toast('🔌 Кабель отключён');
+  }
+  sync3DObjectsToState(); redrawPhoneScreen(); updateHUD();
+}
+
+let waterTimer = null;
+function toggleWater() {
+  const p = curPhone(), d = getDev(p);
+  if (d.stage < 2) d.stage = 2;
+  if (d.inWater) {
+    d.inWater = false;
+    clearInterval(waterTimer); waterTimer = null;
+    waterBubbles.forEach(b => b.visible = false);
+    toast(`💧 Вытащен из воды через ${d.waterSec.toFixed(1)} с!`);
+    sync3DObjectsToState(); updateHUD();
+    return;
+  }
+  if (d.waterDead) { toast('💀 Телефон уже утоплен! Нажми «Починить».'); return; }
+  sfx.splash(); pulseQuestHaptics(0.6, 120);
+  d.inWater = true; d.charging = false;
+  waterBubbles.forEach(b => b.visible = true);
+  sync3DObjectsToState(); updateHUD();
+
+  const depth = document.getElementById('sel-water-depth').value;
+  const ip = p.ip.toUpperCase();
+  let str = ip.includes('69') ? 98 : (ip.includes('68') || ip.includes('X8') ? (depth === 'jet' ? 40 : 88) : (ip.includes('67') ? 65 : (ip.includes('54') || ip.includes('64') || ip.includes('48') ? 26 : 6)));
+  str = Math.max(3, str - d.cracks * 18 - (d.teardownLayer > 0 ? 75 : 0));
+  const drain = str >= 90 ? 0.6 : (str >= 60 ? 2.5 : (str >= 25 ? 7 : 18));
+
+  setStatus(`💧 ${p.name} (${p.ip}) в 3D-аквариуме! Смотрим, сколько продержится...`);
+  waterTimer = setInterval(() => {
+    d.waterSec += 0.2;
+    d.waterSeal = Math.max(0, d.waterSeal - drain * 0.2);
+    if (d.temp > 22) d.temp--;
+    if (d.waterSeal <= 0) {
+      d.waterDead = true; d.inWater = false; d.poweredOn = false; d.hp = Math.max(0, d.hp - 35);
+      clearInterval(waterTimer); waterTimer = null;
+      waterBubbles.forEach(b => b.visible = false);
+      sfx.shatter(false); pulseQuestHaptics(1.0, 200);
+      setStatus(`💀 ${p.name} продержался ${d.waterSec.toFixed(1)} с и захлебнулся!`);
+      toast(`💀 Залит водой через ${d.waterSec.toFixed(1)} с!`);
+      redrawPhoneScreen(); sync3DObjectsToState();
+    }
+    updateHUD();
+  }, 200);
+}
+
+function runDrop3D(customH) {
+  const p = curPhone(), d = getDev(p);
+  if (d.stage < 2) { d.stage = 2; sync3DObjectsToState(); }
+  if (d.inWater) toggleWater();
+  const h = customH || Number(document.getElementById('sel-drop-h').value);
+  if (activePhoneGroup) {
+    activePhoneGroup.position.set(0, TABLE_Y + 0.42, TABLE_Z + 0.06);
+    phoneVel.set((Math.random()-0.5)*0.4, -2.6, (Math.random()-0.5)*0.3);
+  }
+  setTimeout(() => {
+    if (p.extra === 'indestructible') {
+      sfx.shatter(true); pulseQuestHaptics(1.0, 180);
+      setStatus(`😂 Nokia 3310 упала с ${h} м и ПРОБИЛА БЕТОННЫЙ ПОЛ! Корпус цел (100%)!`);
+      toast('😂 Nokia 3310 сломала пол!');
+      return;
+    }
+    const dmg = Math.min(100, Math.round((h <= 1 ? 12 : h <= 2 ? 24 : h <= 5 ? 45 : h <= 15 ? 74 : 100) * (p.material.includes('Титан') ? 0.78 : 1)));
+    d.hp = Math.max(0, d.hp - dmg);
+    if (dmg >= 15) d.cracks = Math.min(3, d.cracks + (dmg > 45 ? 2 : 1));
+    if (d.hp <= 0) d.poweredOn = false;
+    sfx.shatter(dmg >= 35); pulseQuestHaptics(0.95, 160);
+    setStatus(`💥 Падение с ${h} м: урон -${dmg}% (осталось ${d.hp}% HP)`);
+    toast(`💥 Урон -${dmg}% (HP: ${d.hp}%)`);
+    redrawPhoneScreen(); updateHUD();
+  }, 240);
+}
+
+function handleJoystick(act) {
+  const p = curPhone(), d = getDev(p);
+  if (d.stage < 2) { d.stage = 2; sync3DObjectsToState(); }
+  if (act === 'flip') {
+    sfx.click(620);
+    phoneTargetRotY = Math.abs(phoneTargetRotY) < 1 ? Math.PI : 0;
+    sync3DObjectsToState();
+    return;
+  }
+  phoneTargetRotY = 0; // face screen toward user
+  if (!d.poweredOn && d.hp > 0 && !d.waterDead && d.battery > 0) d.poweredOn = true;
+
+  if (act === 'X') { d.osScreen = 'camera'; d.cursor = 0; sfx.click(820); }
+  else if (act === 'Y') { d.osScreen = 'settings'; d.cursor = 0; sfx.click(760); }
+  else if (act === 'B') { d.osScreen = 'home'; d.cursor = 0; sfx.click(480); }
+  else if (d.osScreen === 'home') {
+    if (act === 'right' || act === 'down') d.cursor = (d.cursor + 1) % HOME_APPS.length;
+    if (act === 'left' || act === 'up') d.cursor = (d.cursor - 1 + HOME_APPS.length) % HOME_APPS.length;
+    if (act === 'A') { d.osScreen = HOME_APPS[d.cursor].id; d.cursor = 0; }
+    sfx.click(740);
+  } else if (d.osScreen === 'settings') {
+    const ks = ['wifi', 'bt', 'highHz', 'fx', 'back'];
+    if (act === 'down' || act === 'right') d.cursor = (d.cursor + 1) % ks.length;
+    if (act === 'up' || act === 'left') d.cursor = (d.cursor - 1 + ks.length) % ks.length;
+    if (act === 'A') {
+      const k = ks[d.cursor];
+      if (k === 'back') { d.osScreen = 'home'; d.cursor = 0; }
+      else { d.settings[k] = !d.settings[k]; toast(`Настройка ${k}: ${d.settings[k] ? 'ВКЛ' : 'ВЫКЛ'}`); }
+    }
+    sfx.click(740);
+  } else if (d.osScreen === 'camera') {
+    const zs = getZooms(p);
+    if (act === 'right' || act === 'up') { d.camZoomIdx = (d.camZoomIdx + 1) % zs.length; sfx.click(860); }
+    if (act === 'left' || act === 'down') { d.camSceneIdx = (d.camSceneIdx + 1) % CAM_SCENES.length; sfx.click(700); }
+    if (act === 'A') {
+      if (p.camScore === 0) toast('У Nokia 3310 нет камеры! 😂');
+      else { d.photosCount++; sfx.shutter(); pulseQuestHaptics(0.4, 40); toast(`📸 Снято на ${p.name} (${p.colorScience}, ${p.camScore}/100)!`); }
+    }
+  }
+  sync3DObjectsToState(); redrawPhoneScreen(); updateHUD();
+}
+
+// ==================== 11. 75-PHONE CATALOG MODAL UI ====================
+function renderCatalogModal() {
+  const { search, cat, brand, rarity } = appState.filters;
+  const q = search.trim().toLowerCase();
+  const list = PHONES.filter(p => {
+    if (cat !== 'all' && p.cat !== cat) return false;
+    if (brand !== 'all' && p.brand !== brand) return false;
+    if (rarity !== 'all' && p.rarity !== rarity) return false;
+    if (q && !(p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.soc.toLowerCase().includes(q) || p.os.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  document.getElementById('cat-count').textContent = `Показано: ${list.length} из ${PHONES.length}`;
+  const grid = document.getElementById('cat-grid');
+  grid.innerHTML = list.map(p => `
+    <div class="cat-card ${p.rarity==='Legendary'?'leg':''}" data-pick="${p.id}">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="r-badge r-${p.rarity}">${p.rarity==='Legendary'?'🏆 ':''}${p.rarity}</span>
+        <span style="font-size:11px;color:var(--muted);font-weight:700;">${p.year} • ${p.brand}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="width:28px;height:52px;border-radius:6px;background:${p.bodyColor};border:2px solid ${p.accentColor};flex-shrink:0;"></div>
+        <div>
+          <div style="font-size:14px;font-weight:800;">${p.name}</div>
+          <div style="font-size:11px;color:#94a3b8;">${p.os} • Кам ${p.camScore}/100</div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:#cbd5e1;display:flex;justify-content:space-between;">
+        <span>🔋 ${p.battery} мАч (${p.chargeW}W)</span><span>💧 ${p.ip}</span>
+      </div>
+    </div>
+  `).join('');
+
+  grid.querySelectorAll('[data-pick]').forEach(el => {
+    el.addEventListener('click', () => {
+      sfx.click(780);
+      appState.selectedId = el.dataset.pick;
+      document.getElementById('catalog-modal').classList.remove('open');
+      spawnActivePhoneScene();
+      setStatus(`📦 Выбран ${curPhone().name}! Открой 3D-коробку на столе.`);
+    });
+  });
+}
+
+function initBrandPills() {
+  const brands = ['all', ...new Set(PHONES.map(p => p.brand))];
+  const wrap = document.getElementById('cat-brands');
+  wrap.innerHTML = `<span style="font-size:11px;color:var(--muted);font-weight:700;">Бренд:</span>` +
+    brands.map(b => `<button class="pill ${appState.filters.brand===b?'active':''}" data-brand="${b}">${b==='all'?'Все':b}</button>`).join('');
+  wrap.querySelectorAll('[data-brand]').forEach(b => {
+    b.addEventListener('click', () => { appState.filters.brand = b.dataset.brand; initBrandPills(); renderCatalogModal(); });
+  });
+}
+
+// ==================== 12. DESKTOP ORBIT + EVENTS + ANIMATION LOOP ====================
+let dragging = false, lx = 0, ly = 0;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+window.addEventListener('pointermove', e => {
+  if (!dragging || renderer.xr.isPresenting) return;
+  camYaw -= (e.clientX - lx) * 0.0065;
+  camPitch = Math.max(-1.15, Math.min(0.25, camPitch - (e.clientY - ly) * 0.0055));
+  lx = e.clientX; ly = e.clientY;
+});
+window.addEventListener('pointerup', () => { dragging = false; });
+renderer.domElement.addEventListener('wheel', e => {
+  camDist = Math.max(0.32, Math.min(1.45, camDist + e.deltaY * 0.0007));
+}, { passive: true });
+
+// UI Button Bindings
+document.getElementById('btn-open-catalog').addEventListener('click', () => { sfx.click(); document.getElementById('catalog-modal').classList.add('open'); renderCatalogModal(); });
+document.getElementById('btn-close-catalog').addEventListener('click', () => document.getElementById('catalog-modal').classList.remove('open'));
+document.getElementById('btn-toggle-3d-cat').addEventListener('click', () => { sfx.click(); vrCatPanel.visible = !vrCatPanel.visible; });
+document.getElementById('btn-sound').addEventListener('click', e => {
+  sfx.enabled = !sfx.enabled;
+  e.currentTarget.textContent = sfx.enabled ? '🔊 Звук' : '🔇 Тихо';
+  e.currentTarget.classList.toggle('active', sfx.enabled);
+});
+document.getElementById('btn-cam-view').addEventListener('click', e => {
+  appState.camPreset = (appState.camPreset + 1) % 3;
+  const presets = [
+    { name: '👁️ Вид: Стол', t: [0, 0.84, -0.34], y: 0, p: -0.34, d: 0.72 },
+    { name: '👁️ Вид: Экран', t: [0, 0.89, -0.33], y: 0, p: -0.14, d: 0.36 },
+    { name: '👁️ Вид: Аквариум', t: [0.46, 0.88, -0.36], y: 0.32, p: -0.32, d: 0.52 }
+  ];
+  const pr = presets[appState.camPreset];
+  e.currentTarget.textContent = pr.name;
+  camTarget.set(...pr.t); camYaw = pr.y; camPitch = pr.p; camDist = pr.d;
+});
+
+document.getElementById('btn-enter-vr').addEventListener('click', async () => {
+  sfx.init();
+  if (!navigator.xr) { toast('🥽 WebXR доступен в браузере Meta Quest 3S (по HTTPS). Сейчас активен 3D-режим!'); return; }
+  try {
+    const ok = await navigator.xr.isSessionSupported('immersive-vr');
+    if (!ok) { toast('🥽 Гарнитура VR не обнаружена — продолжаем в 3D-студии!'); return; }
+    const sess = await navigator.xr.requestSession('immersive-vr', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['bounded-floor', 'hand-tracking']
+    });
+    await renderer.xr.setSession(sess);
+    toast('🥽 VR-режим Meta Quest 3S запущен!');
+  } catch (err) {
+    toast('VR: ' + err.message);
+  }
+});
+
+document.getElementById('btn-unbox-next').addEventListener('click', advanceUnbox);
+document.getElementById('btn-plug-charge').addEventListener('click', toggleCharge);
+document.getElementById('btn-flip-phone').addEventListener('click', () => handleJoystick('flip'));
+document.getElementById('btn-grab-hand').addEventListener('click', () => {
+  const d = getDev(curPhone()); if (d.stage < 2) d.stage = 2;
+  phoneHeldByHand = !phoneHeldByHand; sfx.click(580);
+  sync3DObjectsToState();
+  toast(phoneHeldByHand ? '✋ Смартфон взят в 3D-руку Quest 3S!' : '📱 Смартфон возвращён на подставку');
+});
+document.getElementById('btn-power-phone').addEventListener('click', () => {
+  const d = getDev(curPhone()); d.poweredOn = !d.poweredOn; sfx.click(500);
+  redrawPhoneScreen(); updateHUD();
+});
+document.getElementById('btn-dunk-water').addEventListener('click', toggleWater);
+document.getElementById('btn-drop-3d').addEventListener('click', () => runDrop3D());
+document.getElementById('btn-hammer-3d').addEventListener('click', () => {
+  const p = curPhone(), d = getDev(p);
+  if (p.extra === 'indestructible') { sfx.shatter(true); toast('😂 Молоток погнулся об Nokia 3310!'); return; }
+  sfx.shatter(true); pulseQuestHaptics(1.0, 180);
+  d.hp = Math.max(0, d.hp - 36); d.cracks = Math.min(3, d.cracks + 2);
+  if (d.hp <= 0) d.poweredOn = false;
+  redrawPhoneScreen(); updateHUD(); toast(`🔨 Удар молотком! HP: ${d.hp}%`);
+});
+document.getElementById('btn-bend-3d').addEventListener('click', () => {
+  const p = curPhone(), d = getDev(p);
+  const dmg = p.extra === 'indestructible' ? 0 : (p.shape === 'fold' ? 30 : 12);
+  sfx.click(260, 0.14); d.hp = Math.max(0, d.hp - dmg);
+  redrawPhoneScreen(); updateHUD(); toast(dmg === 0 ? '💪 Не гнётся!' : `🗜️ Тест на изгиб: -${dmg}% HP`);
+});
+document.getElementById('btn-tactile-3d').addEventListener('click', () => {
+  const p = curPhone(); sfx.haptic(false); pulseQuestHaptics(0.65, 50);
+  toast(`🖐️ ${p.weight} г • ${p.material} • Вибро: ${p.haptic}`);
+});
+document.getElementById('btn-thermal-3d').addEventListener('click', () => {
+  const p = curPhone(), d = getDev(p);
+  const delta = p.extra.includes('fan') ? 7 : 15;
+  d.temp = Math.min(68, d.temp + delta); sfx.click(480);
+  updateHUD(); toast(`🔥 Нагрев ${p.soc}: ${d.temp}°C`);
+});
+document.getElementById('btn-teardown-step').addEventListener('click', () => {
+  const d = getDev(curPhone());
+  if (d.stage < 2) d.stage = 2;
+  sfx.screw(); pulseQuestHaptics(0.4, 40);
+  if (d.teardownLayer < TD_DEFS.length) {
+    d.teardownLayer++;
+    if (d.teardownLayer >= 3) d.charging = false;
+    toast(`🔧 Снято: ${TD_DEFS[d.teardownLayer - 1].name}`);
+  } else {
+    toast('✅ Смартфон полностью разобран на 6 слоёв!');
+  }
+  sync3DObjectsToState(); redrawPhoneScreen(); updateHUD();
+});
+document.getElementById('btn-repair-3d').addEventListener('click', () => {
+  const d = getDev(curPhone());
+  if (d.inWater) toggleWater();
+  sfx.charge();
+  d.hp = 100; d.cracks = 0; d.waterSeal = 100; d.waterSec = 0; d.waterDead = false;
+  d.temp = 28; d.teardownLayer = 0; d.poweredOn = true;
+  if (d.battery < 30) d.battery = 60;
+  sync3DObjectsToState(); redrawPhoneScreen(); updateHUD();
+  toast('🛠️ Смартфон полностью починен, собран и просушен (100%)!');
+});
+
+// Joystick UI & Keyboard
+document.querySelectorAll('[data-joy]').forEach(b => b.addEventListener('click', () => handleJoystick(b.dataset.joy)));
+document.getElementById('cat-search').addEventListener('input', e => { appState.filters.search = e.target.value; renderCatalogModal(); });
+document.querySelectorAll('#catalog-modal [data-cat]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#catalog-modal [data-cat]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); appState.filters.cat = b.dataset.cat; renderCatalogModal();
+}));
+document.querySelectorAll('#catalog-modal [data-rarity]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#catalog-modal [data-rarity]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); appState.filters.rarity = b.dataset.rarity; renderCatalogModal();
+}));
+window.addEventListener('keydown', e => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (e.code === 'Escape') { document.getElementById('catalog-modal').classList.remove('open'); handleJoystick('B'); }
+  const map = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', Enter:'A', KeyX:'X', KeyY:'Y', KeyR:'flip' };
+  if (map[e.code]) { e.preventDefault(); handleJoystick(map[e.code]); }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Main 3D WebXR Animation Loop
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updateDesktopCamera();
+  pollXRGamepads(dt);
+
+  // Drop bounce physics
+  if (activePhoneGroup && phoneVel.lengthSq() > 0.001) {
+    phoneVel.y -= 9.8 * dt;
+    activePhoneGroup.position.addScaledVector(phoneVel, dt);
+    if (activePhoneGroup.position.y < TABLE_Y + 0.06) {
+      activePhoneGroup.position.y = TABLE_Y + 0.06;
+      phoneVel.y = -phoneVel.y * 0.25;
+      phoneVel.x *= 0.5; phoneVel.z *= 0.5;
+      if (Math.abs(phoneVel.y) < 0.15) phoneVel.set(0, 0, 0);
+    }
+  }
+
+  // Water tank rising bubbles
+  for (const b of waterBubbles) {
+    if (!b.visible) continue;
+    b.position.y += b.userData.spd * dt;
+    if (b.position.y > 0.22) b.position.y = 0.03;
+  }
+
+  // Smooth rotation of active 3D phone
+  if (activePhoneGroup && !phoneHeldByHand && getDev(curPhone()).stage === 2) {
+    activePhoneGroup.rotation.y = THREE.MathUtils.lerp(activePhoneGroup.rotation.y, phoneTargetRotY, 0.12);
+  }
+
+  renderer.render(scene, camera);
+});
+
+// Boot Studio
+initBrandPills();
+spawnActivePhoneScene();
+setStatus('🥽 3D VR-студия готова! Открой 3D-коробку на столе или выбери любой из 75 смартфонов в Каталоге.');
+</script>
+</body>
+</html>

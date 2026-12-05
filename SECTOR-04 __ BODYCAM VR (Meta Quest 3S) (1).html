@@ -1,0 +1,3543 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>SECTOR-04 // BODYCAM VR (Meta Quest 3S)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070809;
+      color: #d7dcd8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      user-select: none;
+    }
+    #vr-gate {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(36, 48, 40, 0.38) 0%, rgba(7, 8, 9, 0.96) 72%),
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+      z-index: 20;
+    }
+    .cam-frame {
+      width: 100%;
+      max-width: 640px;
+      border: 1px solid rgba(190, 205, 192, 0.22);
+      background: rgba(11, 13, 14, 0.88);
+      padding: 28px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+    }
+    .cam-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      color: #8f9a92;
+      margin-bottom: 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 12px;
+    }
+    .rec-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #e44b4b;
+      font-weight: 700;
+    }
+    .rec-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #e44b4b;
+      animation: blink 1s steps(2, start) infinite;
+    }
+    @keyframes blink {
+      50% { opacity: 0.15; }
+    }
+    h1 {
+      font-size: clamp(22px, 4vw, 32px);
+      letter-spacing: 0.08em;
+      color: #eef2ee;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #9aa69e;
+      margin-bottom: 22px;
+    }
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .spec-card {
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.02);
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #aeb8b1;
+    }
+    .spec-card strong {
+      display: block;
+      color: #d9e2dc;
+      margin-bottom: 3px;
+      letter-spacing: 0.06em;
+    }
+    #enter-vr-btn {
+      width: 100%;
+      padding: 16px 20px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #0b0d0c;
+      background: #c8d6ca;
+      border: none;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    #enter-vr-btn:hover:not(:disabled) {
+      background: #e3efe5;
+    }
+    #enter-vr-btn:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+    #enter-vr-btn:disabled {
+      background: #2b302d;
+      color: #778079;
+      cursor: not-allowed;
+    }
+    #vr-status {
+      margin-top: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #d68b49;
+      min-height: 18px;
+    }
+    #vr-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="vr-canvas"></canvas>
+
+  <div id="vr-gate">
+    <div class="cam-frame">
+      <div class="cam-top">
+        <span class="rec-badge"><span class="rec-dot"></span>AXON-TAC // BODYCAM-07</span>
+        <span>META QUEST 3S // WEBXR ONLY</span>
+      </div>
+      <h1>SECTOR-04: NO SECOND CHANCE</h1>
+      <p class="subtitle">
+        Хардкорный тактический Bodycam-шутер. Только чистый WebXR-режим для гарнитур Meta Quest 3S.
+        Без полосок здоровья, без мини-карты, без права на ошибку.
+      </p>
+      <div class="spec-grid">
+        <div class="spec-card">
+          <strong>УПРАВЛЕНИЕ QUEST 3S</strong>
+          Левый стик — шаг/спринт · Правый — поворот · Grip — хват цевья/снаряжения · Trigger — огонь/активация
+        </div>
+        <div class="spec-card">
+          <strong>РУЧНАЯ ПЕРЕЗАРЯДКА</strong>
+          Кнопка A/X — сброс магазина · Левый Grip у груди — новый магазин · Затвор рукой — досыл патрона
+        </div>
+        <div class="spec-card">
+          <strong>СНАРЯЖЕНИЕ НА ТЕЛЕ</strong>
+          Пояс — Ф-1 / Заря (чека второй рукой) · Левое плечо — рация · Левое запястье — пульт FPV-дрона
+        </div>
+      </div>
+      <button id="enter-vr-btn" type="button">Войти в VR на Meta Quest 3S</button>
+      <div id="vr-status">Проверка модуля WebXR...</div>
+    </div>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+
+import * as CANNON from 'cannon-es';
+
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+
+// === src/config.js ===
+const CONFIG = {
+  // Quest 3S performance & rendering targets
+  MAX_PIXEL_RATIO: 1.2,
+  FOVEATION_LEVEL: 1.0,
+  FIXED_TIMESTEP: 1 / 72,
+  MAX_SUBSTEPS: 2,
+
+  // Player & Locomotion
+  PLAYER_HEIGHT: 1.68,
+  PLAYER_RADIUS: 0.34,
+  WALK_SPEED: 2.35,
+  SPRINT_SPEED: 3.9,
+  CROUCH_SPEED: 1.35,
+  WOUNDED_SPEED_MULT: 0.65,
+  TURN_SPEED: 2.1,
+  STEP_BOB_FREQ: 8.5,
+  STEP_BOB_AMP: 0.022,
+  MAX_HEALTH_HITS: 2, // 1st hit = armor/wounded + cracked lens, 2nd hit = operator down
+
+  // Weapon: AK-74M
+  MAG_CAPACITY: 30,
+  RESERVE_MAGS: 4,
+  FIRE_RATE_RPM: 650,
+  BULLET_SPEED: 115,
+  SINGLE_HAND_RECOIL: 0.085,
+  TWO_HAND_RECOIL: 0.018,
+  SINGLE_HAND_SPREAD: 0.042,
+  TWO_HAND_SPREAD: 0.0055,
+  TWO_HAND_GRAB_RADIUS: 0.24,
+  MAG_INSERT_RADIUS: 0.16,
+  BOLT_RACK_RADIUS: 0.17,
+  FLASHLIGHT_RANGE: 28,
+
+  // Physics Pools (Instanced / Recycled for 72-90 FPS)
+  MAX_CASINGS: 48,
+  MAX_DEBRIS: 64,
+  MAX_TRACERS: 24,
+  MAX_ENEMY_TRACERS: 24,
+  MAX_ASH_PARTICLES: 340,
+
+  // Auto-Exposure
+  EXPOSURE_OUTDOOR: 0.72,
+  EXPOSURE_INDOOR: 1.55,
+  EXPOSURE_LERP_SPEED: 2.4,
+
+  // AI Tactical Bots
+  BOT_COUNT: 7,
+  BOT_FOV_COS: Math.cos((70 * Math.PI) / 180),
+  BOT_SIGHT_RANGE: 32,
+  BOT_HEARING_WALK: 11,
+  BOT_HEARING_SPRINT: 21,
+  BOT_HEARING_GUNSHOT: 42,
+  BOT_NEAR_MISS_RADIUS: 1.55,
+  ENEMY_BULLET_SPEED: 78,
+
+  // Drone
+  DRONE_SPEED: 4.8,
+  DRONE_TURN_SPEED: 2.2,
+  DRONE_VERT_SPEED: 2.8,
+  DRONE_MAX_DIST: 35,
+
+  // Collision Groups
+  GROUP_WORLD: 1,
+  GROUP_PLAYER: 2,
+  GROUP_ENEMY: 4,
+  GROUP_PROP: 8,
+  GROUP_DEBRIS: 16
+};
+
+// === src/textures.js ===
+function makeCanvas(size = 256) {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  return c;
+}
+
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+function createProceduralTextures() {
+  const rand = seededRand(1337);
+
+  // 1. Concrete with grime, cracks, and water stains
+  const concreteCanvas = makeCanvas(256);
+  const cCtx = concreteCanvas.getContext('2d');
+  cCtx.fillStyle = '#6f726e';
+  cCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 4800; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const v = 90 + Math.floor(rand() * 48);
+    cCtx.fillStyle = `rgb(${v},${v + 1},${v - 2})`;
+    cCtx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 3);
+  }
+  // Grime streaks
+  for (let i = 0; i < 24; i++) {
+    const x = rand() * 256;
+    const y = rand() * 140;
+    const g = cCtx.createLinearGradient(x, y, x, y + 90);
+    g.addColorStop(0, 'rgba(30,32,29,0.28)');
+    g.addColorStop(1, 'rgba(30,32,29,0)');
+    cCtx.fillStyle = g;
+    cCtx.fillRect(x, y, 4 + rand() * 10, 90);
+  }
+  // Cracks
+  cCtx.strokeStyle = 'rgba(28,30,28,0.55)';
+  cCtx.lineWidth = 1.2;
+  for (let c = 0; c < 6; c++) {
+    let cx = rand() * 256;
+    let cy = rand() * 256;
+    cCtx.beginPath();
+    cCtx.moveTo(cx, cy);
+    for (let s = 0; s < 6; s++) {
+      cx += (rand() - 0.5) * 32;
+      cy += (rand() - 0.5) * 32;
+      cCtx.lineTo(cx, cy);
+    }
+    cCtx.stroke();
+  }
+  const concrete = new THREE.CanvasTexture(concreteCanvas);
+  concrete.wrapS = concrete.wrapT = THREE.RepeatWrapping;
+  concrete.colorSpace = THREE.SRGBColorSpace;
+
+  // 2. Rusted industrial metal
+  const rustCanvas = makeCanvas(256);
+  const rCtx = rustCanvas.getContext('2d');
+  rCtx.fillStyle = '#43494a';
+  rCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3200; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const isRust = rand() > 0.55;
+    rCtx.fillStyle = isRust
+      ? `rgba(${98 + Math.floor(rand() * 55)}, ${45 + Math.floor(rand() * 25)}, ${22 + Math.floor(rand() * 18)}, 0.45)`
+      : `rgba(${55 + Math.floor(rand() * 35)}, ${62 + Math.floor(rand() * 35)}, ${64 + Math.floor(rand() * 35)}, 0.4)`;
+    rCtx.fillRect(x, y, 3 + rand() * 6, 2 + rand() * 5);
+  }
+  const rustMetal = new THREE.CanvasTexture(rustCanvas);
+  rustMetal.wrapS = rustMetal.wrapT = THREE.RepeatWrapping;
+  rustMetal.colorSpace = THREE.SRGBColorSpace;
+
+  // 3. Gravel & Dirt ground
+  const gravelCanvas = makeCanvas(256);
+  const gCtx = gravelCanvas.getContext('2d');
+  gCtx.fillStyle = '#48453d';
+  gCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 6000; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const v = 52 + Math.floor(rand() * 56);
+    gCtx.fillStyle = `rgb(${v + 4},${v},${v - 7})`;
+    gCtx.fillRect(x, y, 2 + rand() * 2.5, 2 + rand() * 2.5);
+  }
+  const gravel = new THREE.CanvasTexture(gravelCanvas);
+  gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping;
+  gravel.repeat.set(14, 14);
+  gravel.colorSpace = THREE.SRGBColorSpace;
+
+  // 4. Sandbag / Rough burlap
+  const bagCanvas = makeCanvas(128);
+  const bCtx = bagCanvas.getContext('2d');
+  bCtx.fillStyle = '#7c7056';
+  bCtx.fillRect(0, 0, 128, 128);
+  bCtx.strokeStyle = 'rgba(42,36,24,0.22)';
+  for (let i = 0; i < 128; i += 4) {
+    bCtx.beginPath();
+    bCtx.moveTo(0, i);
+    bCtx.lineTo(128, i);
+    bCtx.stroke();
+    bCtx.beginPath();
+    bCtx.moveTo(i, 0);
+    bCtx.lineTo(i, 128);
+    bCtx.stroke();
+  }
+  const sandbag = new THREE.CanvasTexture(bagCanvas);
+  sandbag.wrapS = sandbag.wrapT = THREE.RepeatWrapping;
+  sandbag.colorSpace = THREE.SRGBColorSpace;
+
+  // 5. Hazard / Industrial Floor Stripe
+  const hazardCanvas = makeCanvas(128);
+  const hCtx = hazardCanvas.getContext('2d');
+  hCtx.fillStyle = '#252726';
+  hCtx.fillRect(0, 0, 128, 128);
+  hCtx.fillStyle = '#9c7c22';
+  for (let i = -128; i < 256; i += 32) {
+    hCtx.beginPath();
+    hCtx.moveTo(i, 0);
+    hCtx.lineTo(i + 16, 0);
+    hCtx.lineTo(i + 144, 128);
+    hCtx.lineTo(i + 128, 128);
+    hCtx.closePath();
+    hCtx.fill();
+  }
+  const hazard = new THREE.CanvasTexture(hazardCanvas);
+  hazard.wrapS = hazard.wrapT = THREE.RepeatWrapping;
+  hazard.colorSpace = THREE.SRGBColorSpace;
+
+  return { concrete, rustMetal, gravel, sandbag, hazard };
+}
+
+// === src/audio.js ===
+class TacticalAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.muffleFilter = null;
+    this.reverbSend = null;
+    this.noiseBuffer = null;
+    this.ambientGain = null;
+    this.breathTimer = 0;
+    this.heartbeatTimer = 0;
+    this.artilleryTimer = 7;
+    this.radioStaticTimer = 11;
+    this.downedHeartInterval = 0.65;
+    this.downedHeartTimer = 0;
+    this.initialized = false;
+  }
+
+  init() {
+    if (this.initialized) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AudioCtx();
+
+    this.muffleFilter = this.ctx.createBiquadFilter();
+    this.muffleFilter.type = 'lowpass';
+    this.muffleFilter.frequency.value = 18000;
+
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.85;
+
+    this.muffleFilter.connect(this.master);
+    this.master.connect(this.ctx.destination);
+
+    // 2s pink/white noise buffer
+    const len = this.ctx.sampleRate * 2;
+    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.noiseBuffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.0990460;
+      b1 = 0.96300 * b1 + white * 0.2965164;
+      b2 = 0.57000 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.18;
+    }
+
+    // Concrete hall echo delay network
+    this.reverbSend = this.ctx.createGain();
+    this.reverbSend.gain.value = 0.44;
+    const delay1 = this.ctx.createDelay();
+    delay1.delayTime.value = 0.095;
+    const delay2 = this.ctx.createDelay();
+    delay2.delayTime.value = 0.22;
+    const fb = this.ctx.createGain();
+    fb.gain.value = 0.36;
+    const echoFilter = this.ctx.createBiquadFilter();
+    echoFilter.type = 'lowpass';
+    echoFilter.frequency.value = 1550;
+
+    this.reverbSend.connect(delay1);
+    delay1.connect(echoFilter);
+    echoFilter.connect(delay2);
+    delay2.connect(fb);
+    fb.connect(delay1);
+    echoFilter.connect(this.muffleFilter);
+    delay2.connect(this.muffleFilter);
+
+    this.startAmbientWind();
+    this.initialized = true;
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  startAmbientWind() {
+    // Low desolate wind + rebar whistle
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 280;
+    filter.Q.value = 3.6;
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.12;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 150;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+
+    this.ambientGain = this.ctx.createGain();
+    this.ambientGain.gain.value = 0.18;
+
+    src.connect(filter);
+    filter.connect(this.ambientGain);
+    this.ambientGain.connect(this.muffleFilter);
+    src.start();
+  }
+
+  playDistantArtillery() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(190, now);
+    f.frequency.exponentialRampToValueAtTime(48, now + 1.4);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.01, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
+
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.muffleFilter);
+    g.connect(this.reverbSend);
+    src.start(now);
+    src.stop(now + 1.7);
+  }
+
+  playRadioDistressCall() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    // Squelch open + voice-like modulated formant bursts + static tail
+    this.playClick(1750, 0.035, 0.14);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1250, now);
+    f.frequency.setValueAtTime(980, now + 0.18);
+    f.frequency.setValueAtTime(1420, now + 0.36);
+    f.Q.value = 3.2;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.08, now);
+    g.gain.setValueAtTime(0.11, now + 0.15);
+    g.gain.setValueAtTime(0.02, now + 0.3);
+    g.gain.setValueAtTime(0.1, now + 0.38);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.muffleFilter);
+    src.start(now);
+    src.stop(now + 0.9);
+  }
+
+  playGunshot(distance = 0, indoor = true) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const atten = 1 / (1 + distance * 0.085);
+
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuffer;
+    const crackFilter = this.ctx.createBiquadFilter();
+    crackFilter.type = 'bandpass';
+    crackFilter.frequency.setValueAtTime(1950, now);
+    crackFilter.frequency.exponentialRampToValueAtTime(320, now + 0.16);
+    crackFilter.Q.value = 0.8;
+
+    const crackGain = this.ctx.createGain();
+    crackGain.gain.setValueAtTime(0.9 * atten, now);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    crack.connect(crackFilter);
+    crackFilter.connect(crackGain);
+    crackGain.connect(this.muffleFilter);
+    if (indoor) crackGain.connect(this.reverbSend);
+    crack.start(now);
+    crack.stop(now + 0.24);
+
+    const thump = this.ctx.createOscillator();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(145, now);
+    thump.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+    const thumpGain = this.ctx.createGain();
+    thumpGain.gain.setValueAtTime(0.65 * atten, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    thump.connect(thumpGain);
+    thumpGain.connect(this.muffleFilter);
+    thump.start(now);
+    thump.stop(now + 0.13);
+  }
+
+  playArmorImpact() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.18);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.85, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
+  playClick(freq = 1200, dur = 0.045, vol = 0.25) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(this.muffleFilter);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  }
+
+  playBoltRack() {
+    this.playClick(980, 0.05, 0.3);
+    setTimeout(() => this.playClick(1420, 0.06, 0.34), 95);
+  }
+
+  playMagDrop() {
+    this.playClick(420, 0.07, 0.28);
+  }
+
+  playMagInsert() {
+    this.playClick(760, 0.055, 0.32);
+  }
+
+  playCasingClink() {
+    if (!this.initialized) return;
+    this.playClick(3100 + Math.random() * 900, 0.032, 0.09);
+  }
+
+  playFootstep(isGravel = true, sprint = false) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = isGravel ? 1350 + Math.random() * 400 : 480 + Math.random() * 140;
+    filter.Q.value = isGravel ? 1.4 : 2.1;
+
+    const g = this.ctx.createGain();
+    const vol = sprint ? 0.26 : 0.14;
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.muffleFilter);
+    src.start(now);
+    src.stop(now + 0.1);
+  }
+
+  playGrenadeBounce() {
+    this.playClick(1850 + Math.random() * 350, 0.045, 0.24);
+  }
+
+  playExplosion(distance = 4, isFlashbang = false) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const atten = Math.max(0.15, 1 / (1 + distance * 0.09));
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(isFlashbang ? 4200 : 950, now);
+    f.frequency.exponentialRampToValueAtTime(110, now + 0.9);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(1.15 * atten, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.muffleFilter);
+    g.connect(this.reverbSend);
+    src.start(now);
+    src.stop(now + 1.2);
+
+    if (distance < 9 || isFlashbang) {
+      this.triggerTinnitus(isFlashbang ? 3.8 : 2.4);
+    }
+  }
+
+  triggerTinnitus(duration = 2.6) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    this.muffleFilter.frequency.cancelScheduledValues(now);
+    this.muffleFilter.frequency.setValueAtTime(420, now);
+    this.muffleFilter.frequency.exponentialRampToValueAtTime(18000, now + duration);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 5400;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+  }
+
+  playBulletWhiz() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    // Supersonic crack + Doppler whiz
+    this.playClick(3400, 0.018, 0.25);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(2400, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + 0.11);
+
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1500;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    osc.connect(f);
+    f.connect(g);
+    g.connect(this.muffleFilter);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  playRadioChirp() {
+    if (!this.initialized) return;
+    this.playRadioDistressCall();
+  }
+
+  updateAtmosphereAndPhysiology(dt, adrenaline, wounded, downed) {
+    if (!this.initialized) return;
+
+    // Distant artillery & radio static ambiance
+    if (!downed) {
+      this.artilleryTimer -= dt;
+      if (this.artilleryTimer <= 0) {
+        this.artilleryTimer = 11 + Math.random() * 14;
+        this.playDistantArtillery();
+      }
+      this.radioStaticTimer -= dt;
+      if (this.radioStaticTimer <= 0) {
+        this.radioStaticTimer = 16 + Math.random() * 16;
+        this.playRadioDistressCall();
+      }
+    }
+
+    if (downed) {
+      // Slowing heartbeat on concrete
+      if (this.downedHeartInterval < 2.2) {
+        this.downedHeartTimer -= dt;
+        if (this.downedHeartTimer <= 0) {
+          this.downedHeartInterval += 0.18;
+          this.downedHeartTimer = this.downedHeartInterval;
+          this._playHeartThump(0.32);
+        }
+      }
+      return;
+    }
+
+    const stress = Math.min(1, Math.max(adrenaline, wounded ? 0.72 : 0));
+
+    if (stress > 0.18) {
+      this.breathTimer -= dt;
+      if (this.breathTimer <= 0) {
+        this.breathTimer = wounded ? 0.85 : 1.35 - stress * 0.65;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = wounded ? 490 : 620;
+        f.Q.value = wounded ? 2.8 : 1.8;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime((wounded ? 0.11 : 0.075) * stress, now + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+        src.connect(f);
+        f.connect(g);
+        g.connect(this.muffleFilter);
+        src.start(now);
+        src.stop(now + 0.46);
+      }
+    }
+
+    if (adrenaline > 0.3 || wounded) {
+      this.heartbeatTimer -= dt;
+      if (this.heartbeatTimer <= 0) {
+        this.heartbeatTimer = 0.85 - stress * 0.36;
+        this._playHeartThump(0.24 * stress);
+      }
+    }
+  }
+
+  _playHeartThump(vol) {
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(62, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  setDamagedMuffle(active) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    this.muffleFilter.frequency.setTargetAtTime(active ? 240 : 18000, now, 0.25);
+  }
+
+  resetState() {
+    this.downedHeartInterval = 0.65;
+    this.downedHeartTimer = 0;
+    this.setDamagedMuffle(false);
+  }
+}
+
+// === src/physics.js ===
+class PhysicsSystem {
+  constructor(scene, audio) {
+    this.scene = scene;
+    this.audio = audio;
+
+    this.world = new CANNON.World();
+    this.world.gravity.set(0, -9.82, 0);
+    this.world.broadphase = new CANNON.SAPBroadphase(this.world);
+    this.world.allowSleep = true;
+
+    this.worldMat = new CANNON.Material('world');
+    this.metalMat = new CANNON.Material('metal');
+
+    this.world.addContactMaterial(
+      new CANNON.ContactMaterial(this.worldMat, this.metalMat, {
+        friction: 0.45,
+        restitution: 0.42
+      })
+    );
+
+    this.dynamicObjects = [];
+    this._initCasingsPool();
+    this._initDebrisPool();
+  }
+
+  _initCasingsPool() {
+    const geo = new THREE.CylinderGeometry(0.0045, 0.0048, 0.036, 6);
+    geo.rotateZ(Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xc59b38,
+      metalness: 0.85,
+      roughness: 0.28
+    });
+    this.casingsMesh = new THREE.InstancedMesh(geo, mat, CONFIG.MAX_CASINGS);
+    this.casingsMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.casingsMesh.frustumCulled = false;
+    this.scene.add(this.casingsMesh);
+
+    this.casingBodies = [];
+    this.casingCursor = 0;
+    const dummyMat = new THREE.Matrix4().makeScale(0, 0, 0);
+
+    for (let i = 0; i < CONFIG.MAX_CASINGS; i++) {
+      const body = new CANNON.Body({
+        mass: 0.012,
+        material: this.metalMat,
+        collisionFilterGroup: CONFIG.GROUP_DEBRIS,
+        collisionFilterMask: CONFIG.GROUP_WORLD
+      });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(0.018, 0.005, 0.005)));
+      body.sleep();
+      body.position.set(0, -50, 0);
+      body.userData = { clinked: false };
+      body.addEventListener('collide', (e) => {
+        if (!body.userData.clinked && e.contact.getImpactVelocityAlongNormal() > 0.8) {
+          body.userData.clinked = true;
+          this.audio.playCasingClink();
+        }
+      });
+      this.world.addBody(body);
+      this.casingBodies.push(body);
+      this.casingsMesh.setMatrixAt(i, dummyMat);
+    }
+    this.casingsMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  _initDebrisPool() {
+    const geo = new THREE.DodecahedronGeometry(0.028, 0);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x777974,
+      roughness: 0.92,
+      metalness: 0.05
+    });
+    this.debrisMesh = new THREE.InstancedMesh(geo, mat, CONFIG.MAX_DEBRIS);
+    this.debrisMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.debrisMesh.frustumCulled = false;
+    this.scene.add(this.debrisMesh);
+
+    this.debrisParticles = [];
+    this.debrisCursor = 0;
+    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < CONFIG.MAX_DEBRIS; i++) {
+      this.debrisParticles.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        rot: new THREE.Euler(),
+        scale: 1,
+        life: 0
+      });
+      this.debrisMesh.setMatrixAt(i, zeroMat);
+    }
+    this.debrisMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  addStaticBox(pos, halfExtents, rotY = 0) {
+    const body = new CANNON.Body({
+      mass: 0,
+      material: this.worldMat,
+      collisionFilterGroup: CONFIG.GROUP_WORLD,
+      collisionFilterMask: CONFIG.GROUP_PLAYER | CONFIG.GROUP_PROP | CONFIG.GROUP_DEBRIS
+    });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(halfExtents.x, halfExtents.y, halfExtents.z)));
+    body.position.set(pos.x, pos.y, pos.z);
+    if (rotY !== 0) {
+      body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), rotY);
+    }
+    this.world.addBody(body);
+    return body;
+  }
+
+  spawnCasing(pos, quat, ejectDir) {
+    const body = this.casingBodies[this.casingCursor];
+    this.casingCursor = (this.casingCursor + 1) % CONFIG.MAX_CASINGS;
+
+    body.wakeUp();
+    body.userData.clinked = false;
+    body.position.set(pos.x, pos.y, pos.z);
+    body.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+    const speed = 2.4 + Math.random() * 1.1;
+    body.velocity.set(
+      ejectDir.x * speed + (Math.random() - 0.5) * 0.6,
+      ejectDir.y * speed + 1.2 + Math.random() * 0.5,
+      ejectDir.z * speed + (Math.random() - 0.5) * 0.6
+    );
+    body.angularVelocity.set(
+      (Math.random() - 0.5) * 28,
+      (Math.random() - 0.5) * 28,
+      (Math.random() - 0.5) * 28
+    );
+  }
+
+  spawnImpactDebris(pos, normal, count = 7) {
+    for (let i = 0; i < count; i++) {
+      const p = this.debrisParticles[this.debrisCursor];
+      this.debrisCursor = (this.debrisCursor + 1) % CONFIG.MAX_DEBRIS;
+      p.active = true;
+      p.pos.copy(pos).addScaledVector(normal, 0.03);
+      p.vel.set(
+        normal.x * (1.8 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4,
+        normal.y * (1.8 + Math.random() * 2.5) + Math.random() * 2.2,
+        normal.z * (1.8 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4
+      );
+      p.rot.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      p.scale = 0.5 + Math.random() * 0.9;
+      p.life = 1.4 + Math.random() * 0.8;
+    }
+  }
+
+  registerDynamic(mesh, body) {
+    this.dynamicObjects.push({ mesh, body });
+  }
+
+  unregisterDynamic(mesh) {
+    const idx = this.dynamicObjects.findIndex((o) => o.mesh === mesh);
+    if (idx !== -1) {
+      this.world.removeBody(this.dynamicObjects[idx].body);
+      this.dynamicObjects.splice(idx, 1);
+    }
+  }
+
+  step(dt) {
+    this.world.step(CONFIG.FIXED_TIMESTEP, dt, CONFIG.MAX_SUBSTEPS);
+
+    for (let i = 0; i < this.dynamicObjects.length; i++) {
+      const { mesh, body } = this.dynamicObjects[i];
+      mesh.position.set(body.position.x, body.position.y, body.position.z);
+      mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+    }
+
+    // Update instanced casings
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < this.casingBodies.length; i++) {
+      const b = this.casingBodies[i];
+      if (b.position.y < -10) continue;
+      p.set(b.position.x, b.position.y, b.position.z);
+      q.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      m.compose(p, q, s);
+      this.casingsMesh.setMatrixAt(i, m);
+    }
+    this.casingsMesh.instanceMatrix.needsUpdate = true;
+
+    // Update concrete debris particles
+    const dQuat = new THREE.Quaternion();
+    const dScale = new THREE.Vector3();
+    for (let i = 0; i < this.debrisParticles.length; i++) {
+      const d = this.debrisParticles[i];
+      if (!d.active) continue;
+      d.life -= dt;
+      if (d.life <= 0) {
+        d.active = false;
+        m.makeScale(0, 0, 0);
+        this.debrisMesh.setMatrixAt(i, m);
+        continue;
+      }
+      d.vel.y -= 9.82 * dt;
+      d.pos.addScaledVector(d.vel, dt);
+      if (d.pos.y < 0.02) {
+        d.pos.y = 0.02;
+        d.vel.y *= -0.32;
+        d.vel.x *= 0.65;
+        d.vel.z *= 0.65;
+      }
+      d.rot.x += dt * 7;
+      d.rot.y += dt * 5;
+      dQuat.setFromEuler(d.rot);
+      const sc = d.scale * Math.min(1, d.life * 2);
+      dScale.set(sc, sc, sc);
+      m.compose(d.pos, dQuat, dScale);
+      this.debrisMesh.setMatrixAt(i, m);
+    }
+    this.debrisMesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// === src/world.js ===
+function buildIndustrialSector(scene, physics, textures) {
+  const colliders = [];
+  const coverNodes = [];
+  const ramps = [];
+
+  const matConcrete = new THREE.MeshStandardMaterial({
+    map: textures.concrete,
+    roughness: 0.9,
+    metalness: 0.06
+  });
+  const matDarkConcrete = new THREE.MeshStandardMaterial({
+    map: textures.concrete,
+    color: 0x555855,
+    roughness: 0.94,
+    metalness: 0.05
+  });
+  const matRust = new THREE.MeshStandardMaterial({
+    map: textures.rustMetal,
+    roughness: 0.72,
+    metalness: 0.58
+  });
+  const matCharred = new THREE.MeshStandardMaterial({
+    color: 0x1e1d1c,
+    roughness: 0.95,
+    metalness: 0.25
+  });
+  const matGravel = new THREE.MeshStandardMaterial({
+    map: textures.gravel,
+    roughness: 0.96,
+    metalness: 0.02
+  });
+  const matSandbag = new THREE.MeshStandardMaterial({
+    map: textures.sandbag,
+    roughness: 0.95,
+    metalness: 0.02
+  });
+  const matHazard = new THREE.MeshStandardMaterial({
+    map: textures.hazard,
+    roughness: 0.8,
+    metalness: 0.15
+  });
+
+  function addBox(w, h, d, x, y, z, mat, rotY = 0, castShadow = true, receiveShadow = true) {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = rotY;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    scene.add(mesh);
+    colliders.push(mesh);
+    physics.addStaticBox({ x, y, z }, { x: w * 0.5, y: h * 0.5, z: d * 0.5 }, rotY);
+    return mesh;
+  }
+
+  // Gloomy overcast warzone sky & dense ash fog
+  scene.background = new THREE.Color(0x7c8488);
+  scene.fog = new THREE.FogExp2(0x6e7578, 0.022);
+
+  const hemi = new THREE.HemisphereLight(0xb8c2c8, 0x2e2c28, 0.48);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xffe9c8, 2.45);
+  sun.position.set(18, 28, 22);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 2;
+  sun.shadow.camera.far = 70;
+  sun.shadow.camera.left = -26;
+  sun.shadow.camera.right = 26;
+  sun.shadow.camera.top = 26;
+  sun.shadow.camera.bottom = -26;
+  sun.shadow.bias = -0.0008;
+  scene.add(sun);
+
+  const interiorFlicker = new THREE.PointLight(0xd96b2b, 1.3, 14, 1.8);
+  interiorFlicker.position.set(-4, 3.1, -6);
+  scene.add(interiorFlicker);
+
+  // Ground & Perimeter
+  addBox(44, 0.4, 52, 0, -0.2, 2, matGravel, 0, false, true);
+  addBox(44, 4.5, 0.6, 0, 2.25, 27, matDarkConcrete);
+  addBox(44, 8.5, 0.6, 0, 4.25, -21, matDarkConcrete);
+  addBox(0.6, 8.5, 48, -18, 4.25, 3, matDarkConcrete);
+  addBox(0.6, 8.5, 48, 18, 4.25, 3, matDarkConcrete);
+
+  // --- EXTERIOR YARD & BURNED VEHICLE WRECKS ---
+  addBox(3.4, 1.05, 0.65, -4.5, 0.525, 19.5, matConcrete, 0.15);
+  addBox(3.4, 1.05, 0.65, 4.2, 0.525, 17.5, matConcrete, -0.22);
+  addBox(2.8, 0.9, 0.8, 0.2, 0.45, 14.2, matSandbag, 0.05);
+  addBox(2.6, 2.7, 6.2, -9.5, 1.35, 16.5, matRust, 0.18);
+  addBox(2.6, 2.7, 6.2, 10.5, 1.35, 14.0, matRust, -0.1);
+
+  // Burned-out armored truck hull in the yard
+  addBox(2.3, 1.45, 4.6, -5.8, 0.725, 13.5, matCharred, -0.42);
+  addBox(1.9, 0.85, 1.6, -5.1, 1.65, 14.7, matCharred, -0.42);
+
+  // Instanced Metal Barrels
+  const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.96, 12);
+  const barrelMesh = new THREE.InstancedMesh(barrelGeo, matRust, 10);
+  barrelMesh.castShadow = true;
+  barrelMesh.receiveShadow = true;
+  const barrelPositions = [
+    [-2.5, 0.48, 18.8], [6.2, 0.48, 16.2], [6.9, 0.48, 16.5],
+    [-6.5, 0.48, 6.5], [7.8, 0.48, 4.2], [8.5, 0.48, 4.6],
+    [-1.2, 0.48, -9.2], [11.2, 0.48, -2.5], [3.5, 4.08, -8.5], [-7.5, 4.08, -4.0]
+  ];
+  const bm = new THREE.Matrix4();
+  barrelPositions.forEach(([bx, by, bz], idx) => {
+    bm.makeTranslation(bx, by, bz);
+    barrelMesh.setMatrixAt(idx, bm);
+    physics.addStaticBox({ x: bx, y: by, z: bz }, { x: 0.34, y: 0.48, z: 0.34 });
+  });
+  barrelMesh.instanceMatrix.needsUpdate = true;
+  scene.add(barrelMesh);
+  colliders.push(barrelMesh);
+
+  // --- MAIN FACTORY BUILDING ---
+  addBox(11, 7.2, 0.5, -10.5, 3.6, 10, matConcrete);
+  addBox(11, 7.2, 0.5, 10.5, 3.6, 10, matConcrete);
+  addBox(10, 3.6, 0.5, 0, 5.4, 10, matConcrete);
+  addBox(3.5, 1.1, 0.5, 7.5, 0.55, 10, matConcrete);
+
+  addBox(0.5, 7.2, 28, -16, 3.6, -4, matConcrete);
+  addBox(0.5, 7.2, 28, 16, 3.6, -4, matConcrete);
+  addBox(32, 7.2, 0.5, 0, 3.6, -18, matConcrete);
+
+  addBox(25, 0.35, 14, 3.5, 3.6, -11, matDarkConcrete);
+  addBox(12, 0.35, 14, 10, 3.6, 3, matDarkConcrete);
+  addBox(5, 0.35, 14, -13.5, 3.6, 3, matDarkConcrete);
+
+  addBox(24, 0.35, 28, -4, 7.2, -4, matDarkConcrete);
+  addBox(8, 0.35, 18, 12, 7.2, 1, matDarkConcrete);
+  addBox(32, 1.1, 0.4, 0, 7.75, -18, matConcrete);
+  addBox(32, 1.1, 0.4, 0, 7.75, 10, matConcrete);
+  addBox(0.4, 1.1, 28, -16, 7.75, -4, matConcrete);
+  addBox(0.4, 1.1, 28, 16, 7.75, -4, matConcrete);
+
+  // Pillars
+  const pillarGeo = new THREE.BoxGeometry(0.75, 7.2, 0.75);
+  const pillarMesh = new THREE.InstancedMesh(pillarGeo, matDarkConcrete, 8);
+  pillarMesh.castShadow = true;
+  pillarMesh.receiveShadow = true;
+  const pillarCoords = [
+    [-6, 3.6, 4], [6, 3.6, 4],
+    [-6, 3.6, -4], [6, 3.6, -4],
+    [-6, 3.6, -12], [6, 3.6, -12],
+    [0, 3.6, -6], [0, 3.6, 2]
+  ];
+  pillarCoords.forEach(([px, py, pz], i) => {
+    bm.makeTranslation(px, py, pz);
+    pillarMesh.setMatrixAt(i, bm);
+    physics.addStaticBox({ x: px, y: py, z: pz }, { x: 0.38, y: 3.6, z: 0.38 });
+  });
+  pillarMesh.instanceMatrix.needsUpdate = true;
+  scene.add(pillarMesh);
+  colliders.push(pillarMesh);
+
+  // Interior corridors & cover
+  addBox(9.5, 3.4, 0.35, -3.5, 1.7, 0.5, matDarkConcrete);
+  addBox(8.0, 3.4, 0.35, 8.5, 1.7, -3.5, matDarkConcrete);
+  addBox(0.35, 3.4, 9.0, 3.2, 1.7, -9.5, matDarkConcrete);
+  addBox(2.6, 1.05, 0.7, -1.5, 0.525, 5.2, matSandbag, 0.12);
+  addBox(2.6, 1.05, 0.7, 4.8, 0.525, 1.2, matSandbag, -0.3);
+  addBox(2.2, 1.4, 1.4, -2.5, 0.7, -11.5, matRust, 0.4);
+  addBox(2.8, 1.2, 1.2, 10.5, 0.6, -12.0, matRust, -0.2);
+
+  // --- WAR TRAGEDY PROPS: Abandoned Backpacks & Shattered Helmets ---
+  const packMat = new THREE.MeshStandardMaterial({ color: 0x3a3f32, roughness: 0.92 });
+  const helmetMat = new THREE.MeshStandardMaterial({ color: 0x2a2e28, roughness: 0.75 });
+  const debrisSpots = [
+    [-1.1, 0.15, 6.2, 0.5],
+    [3.8, 0.15, -1.2, -0.8],
+    [-4.1, 0.15, -8.5, 1.2],
+    [-4.2, 3.85, -8.8, 0.4]
+  ];
+  for (const [dx, dy, dz, rot] of debrisSpots) {
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.46), packMat);
+    pack.position.set(dx, dy, dz);
+    pack.rotation.y = rot;
+    scene.add(pack);
+
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), helmetMat);
+    helm.position.set(dx + 0.42, dy - 0.04, dz + 0.22);
+    helm.rotation.set(0.4, rot, 0.65);
+    scene.add(helm);
+  }
+
+  // --- DENSE FLOATING GRAY ASH PARTICLES ---
+  const ashGeo = new THREE.BufferGeometry();
+  const ashCount = CONFIG.MAX_ASH_PARTICLES;
+  const ashPos = new Float32Array(ashCount * 3);
+  for (let i = 0; i < ashCount; i++) {
+    ashPos[i * 3] = (Math.random() - 0.5) * 34;
+    ashPos[i * 3 + 1] = 0.3 + Math.random() * 9.0;
+    ashPos[i * 3 + 2] = -18 + Math.random() * 44;
+  }
+  ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
+  const ashMat = new THREE.PointsMaterial({
+    color: 0xb8bcc0,
+    size: 0.045,
+    transparent: true,
+    opacity: 0.55
+  });
+  const ashPoints = new THREE.Points(ashGeo, ashMat);
+  scene.add(ashPoints);
+
+  function updateAsh(dt) {
+    const posAttr = ashGeo.attributes.position;
+    for (let i = 0; i < ashCount; i++) {
+      let x = posAttr.getX(i) + Math.sin(performance.now() * 0.001 + i) * 0.18 * dt;
+      let y = posAttr.getY(i) - 0.28 * dt;
+      if (y < 0.15) y = 9.2;
+      posAttr.setXY(i, x, y);
+    }
+    posAttr.needsUpdate = true;
+  }
+
+  // --- STAIRWELLS ---
+  const stair1Angle = Math.atan2(3.6, 9.6);
+  const ramp1Mesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 10.5), matHazard);
+  ramp1Mesh.position.set(-13.2, 1.8, -5.0);
+  ramp1Mesh.rotation.x = stair1Angle;
+  ramp1Mesh.receiveShadow = true;
+  scene.add(ramp1Mesh);
+  colliders.push(ramp1Mesh);
+  ramps.push({
+    xMin: -14.8, xMax: -11.6, zMin: -10.2, zMax: 0.2,
+    getY: (z) => THREE.MathUtils.clamp(((z - (-10.0)) / 9.8) * 3.6, 0, 3.65)
+  });
+
+  // 2nd Floor Cover
+  addBox(12, 0.95, 0.25, 0, 4.25, -4.1, matRust);
+  addBox(2.8, 1.1, 0.7, -4.5, 4.15, -9.5, matSandbag);
+  addBox(2.4, 1.5, 1.2, 4.2, 4.35, -12.5, matRust, 0.25);
+  addBox(0.35, 3.4, 8.5, 1.5, 5.3, -11.5, matDarkConcrete);
+  addBox(3.0, 1.1, 0.7, 9.5, 4.15, 1.5, matSandbag, -0.4);
+
+  const stair2Angle = Math.atan2(3.6, 9.0);
+  const ramp2Mesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 9.8), matHazard);
+  ramp2Mesh.position.set(12.2, 5.4, -10.5);
+  ramp2Mesh.rotation.x = -stair2Angle;
+  ramp2Mesh.receiveShadow = true;
+  scene.add(ramp2Mesh);
+  colliders.push(ramp2Mesh);
+  ramps.push({
+    xMin: 10.6, xMax: 13.8, zMin: -15.5, zMax: -5.5,
+    getY: (z) => THREE.MathUtils.clamp(3.6 + ((-6.0 - z) / 9.0) * 3.6, 3.6, 7.25)
+  });
+
+  // --- ROOF EXTRACTION ZONE ---
+  const extractionPoint = new THREE.Vector3(-8.5, 7.25, -12.0);
+  addBox(3.5, 1.2, 1.8, -2.0, 7.8, -11.5, matRust);
+  addBox(2.8, 1.1, 0.7, -6.5, 7.75, -7.5, matSandbag, 0.3);
+
+  const flare = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.08, 0.25, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1e3824, emissive: 0x22ff66, emissiveIntensity: 2.5 })
+  );
+  flare.position.copy(extractionPoint).add(new THREE.Vector3(0, 0.12, 0));
+  scene.add(flare);
+
+  const flareLight = new THREE.PointLight(0x33ff77, 2.2, 11);
+  flareLight.position.copy(extractionPoint).add(new THREE.Vector3(0, 0.6, 0));
+  scene.add(flareLight);
+
+  coverNodes.push(
+    new THREE.Vector3(-1.5, 0, 3.5),
+    new THREE.Vector3(5.2, 0, 2.2),
+    new THREE.Vector3(-4.8, 0, -5.5),
+    new THREE.Vector3(6.8, 0, -8.0),
+    new THREE.Vector3(-1.8, 0, -13.0),
+    new THREE.Vector3(10.5, 0, -10.5),
+    new THREE.Vector3(-4.5, 3.65, -11.0),
+    new THREE.Vector3(4.5, 3.65, -14.0),
+    new THREE.Vector3(9.2, 3.65, 0.2),
+    new THREE.Vector3(-6.2, 7.25, -9.2)
+  );
+
+  const botSpawns = [
+    { pos: new THREE.Vector3(-2.0, 0, 3.2), level: 0 },
+    { pos: new THREE.Vector3(6.5, 0, -2.0), level: 0 },
+    { pos: new THREE.Vector3(-4.5, 0, -11.5), level: 0 },
+    { pos: new THREE.Vector3(9.5, 0, -11.5), level: 0 },
+    { pos: new THREE.Vector3(-5.0, 3.65, -10.5), level: 1 },
+    { pos: new THREE.Vector3(5.5, 3.65, -13.0), level: 1 },
+    { pos: new THREE.Vector3(-5.5, 7.25, -8.5), level: 2 }
+  ];
+
+  function isIndoors(pos) {
+    return pos.x > -16 && pos.x < 16 && pos.z > -18 && pos.z < 10 && pos.y < 7.0;
+  }
+
+  function getFloorHeight(x, z, currentY) {
+    for (const r of ramps) {
+      if (x >= r.xMin && x <= r.xMax && z >= r.zMin && z <= r.zMax) {
+        const ry = r.getY(z);
+        if (Math.abs(ry - currentY) < 1.35) {
+          return ry;
+        }
+      }
+    }
+    if (currentY >= 6.4 && x > -16 && x < 16 && z > -18 && z < 10) return 7.38;
+    if (currentY >= 2.9 && x > -16 && x < 16 && z > -18 && z < 10) {
+      if (x >= -15 && x <= -10 && z >= -10 && z <= 0) return 0;
+      return 3.78;
+    }
+    return 0;
+  }
+
+  return {
+    colliders,
+    coverNodes,
+    botSpawns,
+    extractionPoint,
+    interiorFlicker,
+    flareLight,
+    isIndoors,
+    getFloorHeight,
+    updateAsh
+  };
+}
+
+// === src/hud.js ===
+class BodycamHUD {
+  constructor(camera, renderer) {
+    this.camera = camera;
+    this.renderer = renderer;
+    this.adrenaline = 0;
+    this.wounded = false;
+    this.damaged = false;
+    this.extracted = false;
+    this.damageFlash = 0;
+    this.flashbangBlind = 0;
+    this.radioCallTimer = 0;
+
+    // 1. Wide-angle lens vignette + crack/blood/damage overlay
+    this.overlayCanvas = document.createElement('canvas');
+    this.overlayCanvas.width = 512;
+    this.overlayCanvas.height = 512;
+    this.oCtx = this.overlayCanvas.getContext('2d');
+    this.overlayTex = new THREE.CanvasTexture(this.overlayCanvas);
+
+    const overlayMat = new THREE.MeshBasicMaterial({
+      map: this.overlayTex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.overlayMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), overlayMat);
+    this.overlayMesh.position.set(0, 0, -0.42);
+    this.overlayMesh.renderOrder = 999;
+    this.camera.add(this.overlayMesh);
+
+    // 2. Top-left Bodycam Metadata (● REC, timecode, battery)
+    this.metaCanvas = document.createElement('canvas');
+    this.metaCanvas.width = 512;
+    this.metaCanvas.height = 128;
+    this.mCtx = this.metaCanvas.getContext('2d');
+    this.metaTex = new THREE.CanvasTexture(this.metaCanvas);
+
+    const metaMat = new THREE.MeshBasicMaterial({
+      map: this.metaTex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.metaMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.06), metaMat);
+    this.metaMesh.position.set(-0.14, 0.135, -0.41);
+    this.metaMesh.renderOrder = 1000;
+    this.camera.add(this.metaMesh);
+
+    this.lastMetaDraw = 0;
+    this.battery = 87;
+    this.startTime = Date.now();
+  }
+
+  triggerAdrenaline(amount = 0.85) {
+    this.adrenaline = Math.min(1, Math.max(this.adrenaline, amount));
+  }
+
+  triggerHit(fatal = false) {
+    this.damageFlash = 1.0;
+    this.wounded = true;
+    if (fatal) {
+      this.damaged = true;
+      this.radioCallTimer = 7.5;
+    }
+  }
+
+  triggerFlashbang() {
+    this.flashbangBlind = 1.0;
+  }
+
+  setExtracted() {
+    this.extracted = true;
+  }
+
+  reset() {
+    this.adrenaline = 0;
+    this.wounded = false;
+    this.damaged = false;
+    this.extracted = false;
+    this.damageFlash = 0;
+    this.flashbangBlind = 0;
+    this.radioCallTimer = 0;
+  }
+
+  update(dt, isIndoors) {
+    const targetExp = isIndoors ? CONFIG.EXPOSURE_INDOOR : CONFIG.EXPOSURE_OUTDOOR;
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(
+      this.renderer.toneMappingExposure,
+      targetExp,
+      dt * CONFIG.EXPOSURE_LERP_SPEED
+    );
+
+    this.adrenaline = Math.max(0, this.adrenaline - dt * 0.22);
+    this.damageFlash = Math.max(0, this.damageFlash - dt * 1.4);
+    this.flashbangBlind = Math.max(0, this.flashbangBlind - dt * 0.38);
+    if (this.radioCallTimer > 0) this.radioCallTimer -= dt;
+
+    this._drawOverlay();
+
+    const now = performance.now();
+    if (now - this.lastMetaDraw > 250 || this.damaged || this.extracted) {
+      this.lastMetaDraw = now;
+      this._drawMeta();
+    }
+  }
+
+  _drawCrackedLens(ctx, w, h) {
+    // Spiderweb glass crack on top-right corner of bodycam lens + blood/dust droplets
+    ctx.strokeStyle = 'rgba(225, 235, 238, 0.55)';
+    ctx.lineWidth = 1.5;
+    const cx = w * 0.78, cy = h * 0.22;
+    const rays = [
+      [cx, cy, cx - 95, cy + 62],
+      [cx, cy, cx - 125, cy + 12],
+      [cx, cy, cx - 45, cy + 115],
+      [cx, cy, cx + 65, cy + 75],
+      [cx, cy, cx - 60, cy - 58]
+    ];
+    for (const [x1, y1, x2, y2] of rays) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo((x1 + x2) / 2 + 6, (y1 + y2) / 2 - 5);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    // Blood & dust splatters on lens edges
+    const drops = [
+      [w * 0.16, h * 0.76, 14, 0.38],
+      [w * 0.21, h * 0.81, 8, 0.32],
+      [w * 0.82, h * 0.24, 18, 0.36],
+      [w * 0.75, h * 0.72, 11, 0.28]
+    ];
+    for (const [dx, dy, r, a] of drops) {
+      ctx.fillStyle = `rgba(115, 10, 10, ${a})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  _drawOverlay() {
+    const ctx = this.oCtx;
+    const w = 512, h = 512;
+    ctx.clearRect(0, 0, w, h);
+
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 130, w / 2, h / 2, 260);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.75, this.wounded ? 'rgba(18,4,4,0.34)' : 'rgba(5,7,6,0.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.84)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (this.wounded) {
+      this._drawCrackedLens(ctx, w, h);
+    }
+
+    if (this.adrenaline > 0.05 || this.wounded) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.016);
+      const level = Math.max(this.adrenaline, this.wounded ? 0.45 : 0);
+      const alpha = level * (0.26 + 0.22 * pulse);
+      const aGrad = ctx.createRadialGradient(w / 2, h / 2, 110, w / 2, h / 2, 256);
+      aGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      aGrad.addColorStop(1, `rgba(110, 12, 12, ${alpha.toFixed(3)})`);
+      ctx.fillStyle = aGrad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (this.damageFlash > 0.02) {
+      ctx.fillStyle = `rgba(155, 8, 8, ${(this.damageFlash * 0.52).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (this.flashbangBlind > 0.02) {
+      ctx.fillStyle = `rgba(245, 250, 255, ${Math.min(0.95, this.flashbangBlind).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (this.damaged) {
+      ctx.fillStyle = 'rgba(8, 10, 10, 0.72)';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 480; i++) {
+        const y = Math.random() * h;
+        const x = Math.random() * w;
+        const bw = 12 + Math.random() * 96;
+        const v = Math.floor(Math.random() * 210);
+        ctx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+        ctx.fillRect(x, y, bw, 2 + Math.random() * 3);
+      }
+      ctx.fillStyle = '#e54848';
+      ctx.font = 'bold 26px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('SIGNAL LOST // OPERATOR DOWN', w / 2, h / 2 - 18);
+
+      if (this.radioCallTimer > 0) {
+        ctx.fillStyle = '#d4b475';
+        ctx.font = '14px monospace';
+        ctx.fillText('РАЦИЯ: «...ЧЕТВЁРТЫЙ, ОТВЕТЬ... ПРИЁМ...»', w / 2, h / 2 + 12);
+      }
+
+      ctx.fillStyle = '#cfd6d0';
+      ctx.font = '14px monospace';
+      ctx.fillText('НАЖМИТЕ ПРАВЫЙ TRIGGER ДЛЯ ПОВТОРА', w / 2, h / 2 + 44);
+    } else if (this.extracted) {
+      ctx.fillStyle = 'rgba(8, 18, 12, 0.68)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#4be37a';
+      ctx.font = 'bold 28px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('EXTRACTION CONFIRMED', w / 2, h / 2 - 10);
+      ctx.fillStyle = '#d7e6dc';
+      ctx.font = '15px monospace';
+      ctx.fillText('СЕКТОР ЗАЧИЩЕН · TRIGGER — НОВЫЙ РЕЙД', w / 2, h / 2 + 26);
+    }
+
+    this.overlayTex.needsUpdate = true;
+  }
+
+  _drawMeta() {
+    const ctx = this.mCtx;
+    ctx.clearRect(0, 0, 512, 128);
+
+    const elapsedSec = Math.floor((Date.now() - this.startTime) / 1000);
+    const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+    const ss = String(elapsedSec % 60).padStart(2, '0');
+    const blink = Math.floor(performance.now() / 550) % 2 === 0;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fillRect(8, 8, 496, 86);
+
+    if (blink && !this.damaged) {
+      ctx.fillStyle = '#ef3e3e';
+      ctx.beginPath();
+      ctx.arc(28, 32, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#e8ece9';
+    ctx.font = 'bold 22px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('REC  AXON-07 // SEC-04', 48, 39);
+
+    ctx.fillStyle = '#b9c4bc';
+    ctx.font = '19px monospace';
+    ctx.fillText(`2026-11-16  01:${mm}:${ss} +04`, 20, 74);
+
+    const batPct = Math.max(12, this.battery - Math.floor(elapsedSec / 30));
+    ctx.strokeStyle = '#cfd8d1';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(428, 20, 52, 22);
+    ctx.fillStyle = batPct > 25 ? '#9cd9a8' : '#e6634b';
+    ctx.fillRect(431, 23, Math.floor(46 * (batPct / 100)), 16);
+    ctx.fillRect(480, 26, 4, 10);
+
+    this.metaTex.needsUpdate = true;
+  }
+}
+
+// === src/vr.js ===
+class VRManager {
+  constructor(renderer, scene, camera, audio, worldData) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.audio = audio;
+    this.worldData = worldData;
+
+    this.playerRig = new THREE.Group();
+    this.playerRig.position.set(0, 0, 22.5);
+    this.playerRig.add(this.camera);
+    this.scene.add(this.playerRig);
+
+    this.leftCtrl = renderer.xr.getController(0);
+    this.rightCtrl = renderer.xr.getController(1);
+    this.playerRig.add(this.leftCtrl);
+    this.playerRig.add(this.rightCtrl);
+
+    // Native Quest 3S Hand Tracking (XRHandModelFactory)
+    this.handFactory = new XRHandModelFactory();
+    this.leftHandXR = renderer.xr.getHand(0);
+    this.rightHandXR = renderer.xr.getHand(1);
+    this.leftHandXR.add(this.handFactory.createHandModel(this.leftHandXR, 'mesh'));
+    this.rightHandXR.add(this.handFactory.createHandModel(this.rightHandXR, 'mesh'));
+    this.playerRig.add(this.leftHandXR);
+    this.playerRig.add(this.rightHandXR);
+
+    this.leftInput = null;
+    this.rightInput = null;
+    this.stepAccum = 0;
+    this.crouched = false;
+    this.wounded = false;
+    this.downed = false;
+    this.fallProgress = 0;
+    this.cameraKick = new THREE.Vector2(0, 0);
+
+    this.prevRightStickClick = false;
+    this.prevLeftX = false;
+    this.prevLeftY = false;
+    this.prevRightA = false;
+    this.prevRightB = false;
+
+    this.state = {
+      leftTrigger: false,
+      rightTrigger: false,
+      leftTriggerVal: 0,
+      rightTriggerVal: 0,
+      leftGrip: false,
+      rightGrip: false,
+      leftGripVal: 0,
+      rightGripVal: 0,
+      leftTriggerJustPressed: false,
+      rightTriggerJustPressed: false,
+      leftGripJustPressed: false,
+      rightAJustPressed: false,
+      rightBJustPressed: false,
+      leftX: false,
+      leftXJustPressed: false,
+      leftYJustPressed: false,
+      leftStickX: 0,
+      leftStickY: 0,
+      rightStickX: 0,
+      rightStickY: 0,
+      sprinting: false,
+      moving: false
+    };
+
+    this.leftGlove = this._buildTacticalGlove(true);
+    this.rightGlove = this._buildTacticalGlove(false);
+    this.leftCtrl.add(this.leftGlove.root);
+    this.rightCtrl.add(this.rightGlove.root);
+
+    this._bindControllerEvents();
+  }
+
+  _buildTacticalGlove(isLeft) {
+    const root = new THREE.Group();
+    const fabricMat = new THREE.MeshStandardMaterial({ color: 0x282b26, roughness: 0.88 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x1a1b19, roughness: 0.78 });
+    const knuckleMat = new THREE.MeshStandardMaterial({ color: 0x111211, roughness: 0.45, metalness: 0.35 });
+
+    // Wrist cuff
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, 0.065, 10), fabricMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, -0.012, 0.068);
+    root.add(cuff);
+
+    // Palm
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.028, 0.082), leatherMat);
+    palm.position.set(0, -0.01, 0.004);
+    root.add(palm);
+
+    // Carbon knuckle protector
+    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.014, 0.024), knuckleMat);
+    knuckle.position.set(0, 0.006, -0.028);
+    root.add(knuckle);
+
+    const sign = isLeft ? 1 : -1;
+    const makeFinger = (x, y, z, len1, len2, thick, isThumb = false) => {
+      const base = new THREE.Group();
+      base.position.set(x, y, z);
+      if (isThumb) {
+        base.rotation.z = sign * 0.55;
+        base.rotation.y = sign * -0.45;
+      }
+
+      const phalanx1 = new THREE.Mesh(new THREE.BoxGeometry(thick, thick, len1), fabricMat);
+      phalanx1.position.set(0, 0, -len1 * 0.5);
+      base.add(phalanx1);
+
+      const midJoint = new THREE.Group();
+      midJoint.position.set(0, 0, -len1);
+      base.add(midJoint);
+
+      const phalanx2 = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.9, thick * 0.9, len2), leatherMat);
+      phalanx2.position.set(0, 0, -len2 * 0.5);
+      midJoint.add(phalanx2);
+
+      root.add(base);
+      return { base, midJoint };
+    };
+
+    const fingers = {
+      thumb: makeFinger(sign * 0.036, -0.012, 0.008, 0.032, 0.026, 0.016, true),
+      index: makeFinger(sign * 0.025, -0.008, -0.036, 0.036, 0.028, 0.014),
+      middle: makeFinger(sign * 0.008, -0.007, -0.038, 0.04, 0.03, 0.014),
+      ring: makeFinger(sign * -0.009, -0.008, -0.037, 0.037, 0.028, 0.0135),
+      pinky: makeFinger(sign * -0.025, -0.01, -0.033, 0.029, 0.022, 0.012)
+    };
+
+    return { root, fingers };
+  }
+
+  _animateGlove(glove, triggerVal, gripVal) {
+    const f = glove.fingers;
+    const idxCurl = triggerVal * 1.15;
+    f.index.base.rotation.x = -idxCurl * 0.7;
+    f.index.midJoint.rotation.x = -idxCurl * 0.9;
+
+    const grpCurl = gripVal * 1.25;
+    for (const key of ['middle', 'ring', 'pinky']) {
+      f[key].base.rotation.x = -grpCurl * 0.72;
+      f[key].midJoint.rotation.x = -grpCurl * 0.95;
+    }
+    f.thumb.base.rotation.x = -grpCurl * 0.45;
+    f.thumb.midJoint.rotation.x = -grpCurl * 0.55;
+  }
+
+  _bindControllerEvents() {
+    const onConnected = (ctrl, side) => {
+      ctrl.addEventListener('connected', (e) => {
+        if (side === 'left') this.leftInput = e.data;
+        else this.rightInput = e.data;
+      });
+      ctrl.addEventListener('disconnected', () => {
+        if (side === 'left') this.leftInput = null;
+        else this.rightInput = null;
+      });
+    };
+    onConnected(this.leftCtrl, 'left');
+    onConnected(this.rightCtrl, 'right');
+  }
+
+  pulseHaptic(side, intensity = 0.6, durationMs = 45) {
+    const src = side === 'left' ? this.leftInput : this.rightInput;
+    const gp = src && src.gamepad;
+    if (gp && gp.hapticActuators && gp.hapticActuators.length > 0) {
+      gp.hapticActuators[0].pulse(Math.min(1, intensity), durationMs);
+    }
+  }
+
+  triggerImpactKick() {
+    this.cameraKick.set((Math.random() - 0.5) * 0.16, 0.14);
+  }
+
+  setDowned() {
+    this.downed = true;
+    this.fallProgress = 0;
+  }
+
+  reset() {
+    this.playerRig.position.set(0, 0, 22.5);
+    this.playerRig.rotation.set(0, 0, 0);
+    this.crouched = false;
+    this.wounded = false;
+    this.downed = false;
+    this.fallProgress = 0;
+    this.cameraKick.set(0, 0);
+  }
+
+  pollInputs() {
+    const prevLT = this.state.leftTrigger;
+    const prevRT = this.state.rightTrigger;
+    const prevLG = this.state.leftGrip;
+
+    const lGp = this.leftInput && this.leftInput.gamepad;
+    const rGp = this.rightInput && this.rightInput.gamepad;
+
+    // Hide controller glove if native Quest 3S Hand Tracking is active
+    const leftHandTracked = Boolean(this.leftInput && this.leftInput.hand);
+    const rightHandTracked = Boolean(this.rightInput && this.rightInput.hand);
+    this.leftGlove.root.visible = !leftHandTracked;
+    this.rightGlove.root.visible = !rightHandTracked;
+
+    if (lGp) {
+      this.state.leftTriggerVal = lGp.buttons[0]?.value ?? (lGp.buttons[0]?.pressed ? 1 : 0);
+      this.state.leftGripVal = lGp.buttons[1]?.value ?? (lGp.buttons[1]?.pressed ? 1 : 0);
+      this.state.leftTrigger = this.state.leftTriggerVal > 0.55;
+      this.state.leftGrip = this.state.leftGripVal > 0.55;
+      this.state.sprinting = Boolean(lGp.buttons[3]?.pressed);
+
+      const xBtn = Boolean(lGp.buttons[4]?.pressed);
+      const yBtn = Boolean(lGp.buttons[5]?.pressed);
+      this.state.leftX = xBtn;
+      this.state.leftXJustPressed = xBtn && !this.prevLeftX;
+      this.state.leftYJustPressed = yBtn && !this.prevLeftY;
+      this.prevLeftX = xBtn;
+      this.prevLeftY = yBtn;
+
+      this.state.leftStickX = Math.abs(lGp.axes[2] || 0) > 0.14 ? lGp.axes[2] : 0;
+      this.state.leftStickY = Math.abs(lGp.axes[3] || 0) > 0.14 ? lGp.axes[3] : 0;
+    }
+
+    if (rGp) {
+      this.state.rightTriggerVal = rGp.buttons[0]?.value ?? (rGp.buttons[0]?.pressed ? 1 : 0);
+      this.state.rightGripVal = rGp.buttons[1]?.value ?? (rGp.buttons[1]?.pressed ? 1 : 0);
+      this.state.rightTrigger = this.state.rightTriggerVal > 0.55;
+      this.state.rightGrip = this.state.rightGripVal > 0.55;
+
+      const aBtn = Boolean(rGp.buttons[4]?.pressed);
+      const bBtn = Boolean(rGp.buttons[5]?.pressed);
+      this.state.rightAJustPressed = aBtn && !this.prevRightA;
+      this.state.rightBJustPressed = bBtn && !this.prevRightB;
+      this.prevRightA = aBtn;
+      this.prevRightB = bBtn;
+
+      const rClick = Boolean(rGp.buttons[3]?.pressed);
+      if (rClick && !this.prevRightStickClick) {
+        this.crouched = !this.crouched;
+      }
+      this.prevRightStickClick = rClick;
+
+      this.state.rightStickX = Math.abs(rGp.axes[2] || 0) > 0.16 ? rGp.axes[2] : 0;
+      this.state.rightStickY = Math.abs(rGp.axes[3] || 0) > 0.16 ? rGp.axes[3] : 0;
+    }
+
+    this.state.leftTriggerJustPressed = this.state.leftTrigger && !prevLT;
+    this.state.rightTriggerJustPressed = this.state.rightTrigger && !prevRT;
+    this.state.leftGripJustPressed = this.state.leftGrip && !prevLG;
+
+    this._animateGlove(this.leftGlove, this.state.leftTriggerVal, this.state.leftGripVal);
+    this._animateGlove(this.rightGlove, this.state.rightTriggerVal, this.state.rightGripVal);
+  }
+
+  updateLocomotion(dt, locked = false, droneControlling = false) {
+    // Camera kick recovery
+    this.cameraKick.lerp(new THREE.Vector2(0, 0), dt * 9);
+
+    if (this.downed) {
+      this.fallProgress = Math.min(1, this.fallProgress + dt * 1.65);
+      const floorY = this.worldData.getFloorHeight(
+        this.playerRig.position.x,
+        this.playerRig.position.z,
+        this.playerRig.position.y
+      );
+      // Fall to concrete and tilt sideways
+      this.playerRig.position.y = THREE.MathUtils.lerp(this.playerRig.position.y, floorY - 1.38, dt * 4.5);
+      this.playerRig.rotation.z = THREE.MathUtils.lerp(this.playerRig.rotation.z, 1.24, dt * 3.8);
+      return;
+    }
+
+    if (locked) return;
+
+    // Smooth turn on right thumbstick (paused while piloting FPV drone)
+    if (!droneControlling && this.state.rightStickX !== 0) {
+      this.playerRig.rotation.y -= this.state.rightStickX * CONFIG.TURN_SPEED * dt;
+    }
+
+    const moveX = this.state.leftStickX;
+    const moveZ = this.state.leftStickY;
+    this.state.moving = Math.abs(moveX) > 0.05 || Math.abs(moveZ) > 0.05;
+
+    if (this.state.moving) {
+      const headQuat = new THREE.Quaternion();
+      this.camera.getWorldQuaternion(headQuat);
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat);
+      forward.y = 0;
+      forward.normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+      let speed = this.crouched
+        ? CONFIG.CROUCH_SPEED
+        : this.state.sprinting
+          ? CONFIG.SPRINT_SPEED
+          : CONFIG.WALK_SPEED;
+      if (this.wounded) speed *= CONFIG.WOUNDED_SPEED_MULT;
+
+      const delta = new THREE.Vector3()
+        .addScaledVector(forward, -moveZ * speed * dt)
+        .addScaledVector(right, moveX * speed * dt);
+
+      const nextPos = this.playerRig.position.clone().add(delta);
+      nextPos.x = THREE.MathUtils.clamp(nextPos.x, -17.2, 17.2);
+      nextPos.z = THREE.MathUtils.clamp(nextPos.z, -20.2, 26.2);
+
+      if (!this._hitsWall(this.playerRig.position, delta)) {
+        this.playerRig.position.x = nextPos.x;
+        this.playerRig.position.z = nextPos.z;
+      }
+
+      const bobFreq = this.state.sprinting && !this.wounded ? CONFIG.STEP_BOB_FREQ * 1.45 : CONFIG.STEP_BOB_FREQ;
+      const prevPhase = Math.floor(this.stepAccum / Math.PI);
+      this.stepAccum += dt * bobFreq;
+      const currPhase = Math.floor(this.stepAccum / Math.PI);
+      if (currPhase !== prevPhase) {
+        const isGravel = !this.worldData.isIndoors(this.playerRig.position);
+        this.audio.playFootstep(isGravel, this.state.sprinting && !this.wounded);
+      }
+    }
+
+    const floorY = this.worldData.getFloorHeight(
+      this.playerRig.position.x,
+      this.playerRig.position.z,
+      this.playerRig.position.y
+    );
+    const crouchOffset = this.crouched ? -0.45 : 0;
+    const bobOffset = this.state.moving ? Math.sin(this.stepAccum * 2) * CONFIG.STEP_BOB_AMP : 0;
+    this.playerRig.position.y = THREE.MathUtils.lerp(
+      this.playerRig.position.y,
+      floorY + crouchOffset + bobOffset,
+      dt * 12
+    );
+    this.playerRig.rotation.z = THREE.MathUtils.lerp(this.playerRig.rotation.z, this.cameraKick.x, dt * 10);
+    this.playerRig.rotation.x = THREE.MathUtils.lerp(this.playerRig.rotation.x, this.cameraKick.y, dt * 10);
+  }
+
+  _hitsWall(origin, delta) {
+    const dist = delta.length();
+    if (dist < 0.0001) return false;
+    const dir = delta.clone().normalize();
+    const rayOrigin = new THREE.Vector3(origin.x, origin.y + 0.85, origin.z);
+    const rc = new THREE.Raycaster(rayOrigin, dir, 0, dist + CONFIG.PLAYER_RADIUS);
+    const hits = rc.intersectObjects(this.worldData.colliders, false);
+    return hits.length > 0;
+  }
+
+  getHeadWorldPosition(out = new THREE.Vector3()) {
+    return this.camera.getWorldPosition(out);
+  }
+}
+
+// === src/weapons.js ===
+class AK74MSystem {
+  constructor(scene, vr, physics, audio, worldData) {
+    this.scene = scene;
+    this.vr = vr;
+    this.physics = physics;
+    this.audio = audio;
+    this.worldData = worldData;
+
+    this.hasMag = true;
+    this.magAmmo = CONFIG.MAG_CAPACITY;
+    this.reserveMags = CONFIG.RESERVE_MAGS;
+    this.chambered = true;
+
+    this.twoHanded = false;
+    this.flashlightOn = false;
+    this.laserOn = true;
+    this.fireCooldown = 0;
+    this.recoilOffset = 0;
+    this.recoilPitch = 0;
+    this.muzzleFlashTimer = 0;
+
+    this.heldMag = null;
+    this.heldMagAmmo = 0;
+    this.rackingBolt = false;
+    this.boltStartLocalZ = 0;
+    this.boltPull = 0;
+
+    this.tracers = [];
+    this.onShotFired = null;
+
+    this._buildRifleModel();
+    this._buildTracerPool();
+  }
+
+  _buildRifleModel() {
+    this.rifleGroup = new THREE.Group();
+    this.rifleGroup.position.set(0, -0.02, 0.04);
+    this.rifleGroup.rotation.set(-0.32, 0, 0);
+    this.vr.rightCtrl.add(this.rifleGroup);
+
+    const gunMetal = new THREE.MeshStandardMaterial({ color: 0x1e2022, metalness: 0.72, roughness: 0.42 });
+    const polymer = new THREE.MeshStandardMaterial({ color: 0x151615, metalness: 0.15, roughness: 0.82 });
+    const bakelite = new THREE.MeshStandardMaterial({ color: 0x4c2b1a, metalness: 0.1, roughness: 0.65 });
+
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.068, 0.25), gunMetal);
+    receiver.position.set(0, 0, -0.08);
+    this.rifleGroup.add(receiver);
+
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.095, 0.036), polymer);
+    grip.position.set(0, -0.065, 0.01);
+    grip.rotation.x = 0.28;
+    this.rifleGroup.add(grip);
+
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.055, 0.21), polymer);
+    stock.position.set(0, -0.01, 0.14);
+    this.rifleGroup.add(stock);
+
+    const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.052, 0.18), polymer);
+    handguard.position.set(0, 0.004, -0.29);
+    this.rifleGroup.add(handguard);
+
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.34, 8), gunMetal);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.014, -0.42);
+    this.rifleGroup.add(barrel);
+
+    const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.012, 0.065, 8), gunMetal);
+    muzzleBrake.rotation.x = Math.PI / 2;
+    muzzleBrake.position.set(0, 0.014, -0.59);
+    this.rifleGroup.add(muzzleBrake);
+
+    this.boltMesh = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.075), gunMetal);
+    this.boltMesh.position.set(0.021, 0.018, -0.08);
+    this.rifleGroup.add(this.boltMesh);
+
+    this.insertedMagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.16, 0.058), bakelite);
+    this.insertedMagMesh.position.set(0, -0.105, -0.14);
+    this.insertedMagMesh.rotation.x = -0.18;
+    this.rifleGroup.add(this.insertedMagMesh);
+
+    // --- PARALLAX-FREE HOLOGRAPHIC COLLIMATOR SIGHT ---
+    const opticMount = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.014, 0.062), gunMetal);
+    opticMount.position.set(0, 0.041, -0.09);
+    this.rifleGroup.add(opticMount);
+
+    // Open hood frame around lens
+    const hoodL = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.026, 0.042), gunMetal);
+    hoodL.position.set(-0.015, 0.061, -0.095);
+    const hoodR = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.026, 0.042), gunMetal);
+    hoodR.position.set(0.015, 0.061, -0.095);
+    const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.004, 0.042), gunMetal);
+    hoodTop.position.set(0, 0.074, -0.095);
+    this.rifleGroup.add(hoodL, hoodR, hoodTop);
+
+    this.opticLensAnchor = new THREE.Object3D();
+    this.opticLensAnchor.position.set(0, 0.06, -0.095);
+    this.rifleGroup.add(this.opticLensAnchor);
+
+    const glassMat = new THREE.MeshBasicMaterial({
+      color: 0x3b6e78,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide
+    });
+    const opticGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.026, 0.022), glassMat);
+    opticGlass.position.set(0, 0.06, -0.095);
+    this.rifleGroup.add(opticGlass);
+
+    // Collimated reticle projected 22m forward along barrel axis (true infinity parallax!)
+    this.reticleGroup = new THREE.Group();
+    this.reticleGroup.position.set(0, 0.06, -22.0);
+    const retMat = new THREE.MeshBasicMaterial({
+      color: 0xff2424,
+      depthTest: false,
+      transparent: true,
+      opacity: 0.95
+    });
+    const retDot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), retMat);
+    const retRing = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.135, 16), retMat);
+    this.reticleGroup.add(retDot, retRing);
+    this.reticleGroup.renderOrder = 950;
+    this.rifleGroup.add(this.reticleGroup);
+
+    // Tactical Flashlight
+    const lightBody = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.09, 8), gunMetal);
+    lightBody.rotation.x = Math.PI / 2;
+    lightBody.position.set(-0.028, 0.005, -0.34);
+    this.rifleGroup.add(lightBody);
+
+    this.flashlight = new THREE.SpotLight(0xfff5e4, 0, CONFIG.FLASHLIGHT_RANGE, Math.PI / 5.5, 0.45, 1.5);
+    this.flashlight.position.set(-0.028, 0.005, -0.39);
+    this.flashlightTarget = new THREE.Object3D();
+    this.flashlightTarget.position.set(-0.028, 0.005, -5.0);
+    this.rifleGroup.add(this.flashlight, this.flashlightTarget);
+    this.flashlight.target = this.flashlightTarget;
+
+    // Green Laser Sight
+    const laserBody = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.065), gunMetal);
+    laserBody.position.set(0.028, 0.005, -0.32);
+    this.rifleGroup.add(laserBody);
+
+    const laserGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, -25)
+    ]);
+    this.laserLine = new THREE.Line(
+      laserGeo,
+      new THREE.LineBasicMaterial({ color: 0x39ff66, transparent: true, opacity: 0.42 })
+    );
+    this.laserLine.position.set(0.028, 0.005, -0.355);
+    this.rifleGroup.add(this.laserLine);
+
+    this.laserDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.014, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0x55ff77 })
+    );
+    this.laserDot.visible = false;
+    this.scene.add(this.laserDot);
+
+    // Muzzle flash
+    this.muzzleFlash = new THREE.Mesh(
+      new THREE.ConeGeometry(0.045, 0.14, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffc66b, transparent: true, opacity: 0.85 })
+    );
+    this.muzzleFlash.rotation.x = -Math.PI / 2;
+    this.muzzleFlash.position.set(0, 0.014, -0.66);
+    this.muzzleFlash.visible = false;
+    this.rifleGroup.add(this.muzzleFlash);
+
+    this.muzzleFlashLight = new THREE.PointLight(0xffaa44, 0, 7);
+    this.muzzleFlashLight.position.set(0, 0.02, -0.65);
+    this.rifleGroup.add(this.muzzleFlashLight);
+
+    this.handguardAnchor = new THREE.Object3D();
+    this.handguardAnchor.position.set(0, 0, -0.29);
+    this.rifleGroup.add(this.handguardAnchor);
+
+    this.magWellAnchor = new THREE.Object3D();
+    this.magWellAnchor.position.set(0, -0.05, -0.14);
+    this.rifleGroup.add(this.magWellAnchor);
+
+    this.boltAnchor = new THREE.Object3D();
+    this.boltAnchor.position.set(0.025, 0.02, -0.08);
+    this.rifleGroup.add(this.boltAnchor);
+
+    this.ejectAnchor = new THREE.Object3D();
+    this.ejectAnchor.position.set(0.03, 0.022, -0.09);
+    this.rifleGroup.add(this.ejectAnchor);
+
+    this.muzzleAnchor = new THREE.Object3D();
+    this.muzzleAnchor.position.set(0, 0.014, -0.62);
+    this.rifleGroup.add(this.muzzleAnchor);
+  }
+
+  _buildTracerPool() {
+    const mat = new THREE.LineBasicMaterial({ color: 0xffd584, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < CONFIG.MAX_TRACERS; i++) {
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      this.scene.add(line);
+      this.tracers.push({ line, life: 0 });
+    }
+  }
+
+  _spawnTracer(start, end) {
+    const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
+    t.life = 0.055;
+    t.line.geometry.setFromPoints([start, end]);
+    t.line.visible = true;
+  }
+
+  _dropPhysicalMag() {
+    const worldPos = new THREE.Vector3();
+    const worldQuat = new THREE.Quaternion();
+    this.insertedMagMesh.getWorldPosition(worldPos);
+    this.insertedMagMesh.getWorldQuaternion(worldQuat);
+
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.026, 0.16, 0.058),
+      new THREE.MeshStandardMaterial({ color: 0x4c2b1a, roughness: 0.7 })
+    );
+    mesh.position.copy(worldPos);
+    mesh.quaternion.copy(worldQuat);
+    this.scene.add(mesh);
+
+    const body = new CANNON.Body({
+      mass: 0.25,
+      material: this.physics.metalMat,
+      collisionFilterGroup: CONFIG.GROUP_PROP,
+      collisionFilterMask: CONFIG.GROUP_WORLD
+    });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(0.013, 0.08, 0.029)));
+    body.position.set(worldPos.x, worldPos.y, worldPos.z);
+    body.quaternion.set(worldQuat.x, worldQuat.y, worldQuat.z, worldQuat.w);
+    this.physics.world.addBody(body);
+    this.physics.registerDynamic(mesh, body);
+
+    setTimeout(() => {
+      this.physics.unregisterDynamic(mesh);
+      this.scene.remove(mesh);
+    }, 10000);
+  }
+
+  checkMagWeight() {
+    if (!this.heldMag) return;
+    const pulses = this.heldMagAmmo > 20 ? 3 : this.heldMagAmmo > 10 ? 2 : 1;
+    for (let i = 0; i < pulses; i++) {
+      setTimeout(() => this.vr.pulseHaptic('left', 0.45, 35), i * 95);
+    }
+  }
+
+  _updateCollimatorParallax() {
+    // Check if eye-to-reticle ray passes inside the optic lens window
+    const eyePos = this.vr.getHeadWorldPosition();
+    const eyeInRifle = this.rifleGroup.worldToLocal(eyePos.clone());
+    const retLocal = this.reticleGroup.position; // (0, 0.06, -22)
+    const lensZ = -0.095;
+
+    if (eyeInRifle.z <= lensZ) {
+      this.reticleGroup.visible = false;
+      return;
+    }
+
+    const t = (lensZ - eyeInRifle.z) / (retLocal.z - eyeInRifle.z);
+    const hitX = eyeInRifle.x + (retLocal.x - eyeInRifle.x) * t;
+    const hitY = eyeInRifle.y + (retLocal.y - eyeInRifle.y) * t - 0.06;
+
+    // Lens window is 0.026 x 0.022
+    const inside = Math.abs(hitX) < 0.0125 && Math.abs(hitY) < 0.0105;
+    this.reticleGroup.visible = inside;
+  }
+
+  update(dt, bots, bodyRig, locked = false) {
+    for (const t of this.tracers) {
+      if (t.life > 0) {
+        t.life -= dt;
+        if (t.life <= 0) t.line.visible = false;
+      }
+    }
+
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer -= dt;
+      if (this.muzzleFlashTimer <= 0) {
+        this.muzzleFlash.visible = false;
+        this.muzzleFlashLight.intensity = 0;
+      }
+    }
+
+    if (locked) {
+      this.laserDot.visible = false;
+      this.reticleGroup.visible = false;
+      return;
+    }
+
+    this._updateCollimatorParallax();
+
+    const leftHandPos = new THREE.Vector3();
+    this.vr.leftCtrl.getWorldPosition(leftHandPos);
+    const handguardPos = new THREE.Vector3();
+    this.handguardAnchor.getWorldPosition(handguardPos);
+    const magWellPos = new THREE.Vector3();
+    this.magWellAnchor.getWorldPosition(magWellPos);
+    const boltPos = new THREE.Vector3();
+    this.boltAnchor.getWorldPosition(boltPos);
+
+    // 1. Eject Magazine (Right A)
+    if (this.vr.state.rightAJustPressed && this.hasMag) {
+      this.hasMag = false;
+      this.insertedMagMesh.visible = false;
+      this._dropPhysicalMag();
+      this.audio.playMagDrop();
+      this.vr.pulseHaptic('right', 0.4, 40);
+    }
+
+    // 2. Toggle Green Laser (Right B)
+    if (this.vr.state.rightBJustPressed) {
+      this.laserOn = !this.laserOn;
+      this.laserLine.visible = this.laserOn;
+      this.audio.playClick(1550, 0.03, 0.15);
+      this.vr.pulseHaptic('right', 0.25, 25);
+    }
+
+    // 3. Grab physical 3D magazine from chest vest pouch
+    if (!this.heldMag && !this.twoHanded && this.vr.state.leftGripJustPressed) {
+      const chestWorld = bodyRig.getChestPouchWorldPos();
+      if (leftHandPos.distanceTo(chestWorld) < 0.34 && this.reserveMags > 0) {
+        this.reserveMags--;
+        bodyRig.syncMagPouches(this.reserveMags);
+        this.heldMagAmmo = CONFIG.MAG_CAPACITY;
+        this.heldMag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.026, 0.16, 0.058),
+          new THREE.MeshStandardMaterial({ color: 0x4c2b1a, roughness: 0.65 })
+        );
+        this.heldMag.position.set(0, -0.02, 0);
+        this.vr.leftCtrl.add(this.heldMag);
+        this.checkMagWeight();
+      }
+    }
+
+    if (this.heldMag) {
+      if (this.vr.state.leftTriggerJustPressed) {
+        this.checkMagWeight();
+      }
+      if (!this.hasMag && leftHandPos.distanceTo(magWellPos) < CONFIG.MAG_INSERT_RADIUS) {
+        this.vr.leftCtrl.remove(this.heldMag);
+        this.heldMag = null;
+        this.hasMag = true;
+        this.magAmmo = this.heldMagAmmo;
+        this.insertedMagMesh.visible = true;
+        this.audio.playMagInsert();
+        this.vr.pulseHaptic('left', 0.65, 55);
+        this.vr.pulseHaptic('right', 0.55, 45);
+      } else if (!this.vr.state.leftGrip) {
+        this.vr.leftCtrl.remove(this.heldMag);
+        this.heldMag = null;
+        this.reserveMags++;
+        bodyRig.syncMagPouches(this.reserveMags);
+      }
+    }
+
+    // 4. Bolt Racking
+    if (!this.heldMag && this.vr.state.leftGrip) {
+      if (!this.rackingBolt && leftHandPos.distanceTo(boltPos) < CONFIG.BOLT_RACK_RADIUS) {
+        this.rackingBolt = true;
+        this.boltStartLocalZ = this.rifleGroup.worldToLocal(leftHandPos.clone()).z;
+      }
+      if (this.rackingBolt) {
+        const currLocalZ = this.rifleGroup.worldToLocal(leftHandPos.clone()).z;
+        this.boltPull = THREE.MathUtils.clamp(currLocalZ - this.boltStartLocalZ, 0, 0.09);
+        this.boltMesh.position.z = -0.08 + this.boltPull;
+        if (this.boltPull > 0.065) {
+          this.rackingBolt = false;
+          this.boltMesh.position.z = -0.08;
+          this.audio.playBoltRack();
+          this.vr.pulseHaptic('left', 0.75, 50);
+          this.vr.pulseHaptic('right', 0.75, 50);
+          if (this.hasMag && this.magAmmo > 0) {
+            this.chambered = true;
+            this.magAmmo--;
+          } else {
+            this.chambered = false;
+          }
+        }
+      }
+    } else {
+      this.rackingBolt = false;
+      this.boltMesh.position.z = THREE.MathUtils.lerp(this.boltMesh.position.z, -0.08, dt * 18);
+    }
+
+    // 5. Two-Handed Grip Stabilization
+    if (!this.heldMag && !this.rackingBolt && this.vr.state.leftGrip) {
+      if (!this.twoHanded && leftHandPos.distanceTo(handguardPos) < CONFIG.TWO_HAND_GRAB_RADIUS) {
+        this.twoHanded = true;
+        this.vr.pulseHaptic('left', 0.4, 30);
+      }
+    } else {
+      this.twoHanded = false;
+    }
+
+    if (this.twoHanded && this.vr.state.leftTriggerJustPressed) {
+      this.flashlightOn = !this.flashlightOn;
+      this.flashlight.intensity = this.flashlightOn ? 8.5 : 0;
+      this.audio.playClick(1900, 0.03, 0.2);
+      this.vr.pulseHaptic('left', 0.35, 30);
+    }
+
+    this.recoilOffset = THREE.MathUtils.lerp(this.recoilOffset, 0, dt * 14);
+    this.recoilPitch = THREE.MathUtils.lerp(this.recoilPitch, 0, dt * 12);
+
+    if (this.twoHanded) {
+      const targetLocal = this.vr.rightCtrl.worldToLocal(leftHandPos.clone());
+      const aimDir = targetLocal.clone().sub(new THREE.Vector3(0, -0.02, 0.04)).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), aimDir);
+      this.rifleGroup.quaternion.slerp(q, dt * 22);
+    } else {
+      const restQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32 + this.recoilPitch, 0, 0));
+      this.rifleGroup.quaternion.slerp(restQuat, dt * 14);
+    }
+    this.rifleGroup.position.z = 0.04 + this.recoilOffset;
+
+    // 6. Green Laser Raycast against BOTH walls AND enemy bot bodies/helmets
+    if (this.laserOn) {
+      const lOrigin = new THREE.Vector3();
+      this.laserLine.getWorldPosition(lOrigin);
+      const lDir = new THREE.Vector3(0, 0, -1).applyQuaternion(
+        this.rifleGroup.getWorldQuaternion(new THREE.Quaternion())
+      );
+      const rc = new THREE.Raycaster(lOrigin, lDir, 0.1, 45);
+      const targets = [...this.worldData.colliders];
+      for (const b of bots) {
+        if (!b.dead) targets.push(b.headMesh, b.torsoMesh);
+      }
+      const hits = rc.intersectObjects(targets, false);
+      if (hits.length > 0) {
+        this.laserDot.visible = true;
+        this.laserDot.position.copy(hits[0].point).addScaledVector(lDir, -0.015);
+        const dist = Math.min(25, hits[0].distance);
+        this.laserLine.geometry.setFromPoints([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, 0, -dist)
+        ]);
+      } else {
+        this.laserDot.visible = false;
+      }
+    } else {
+      this.laserDot.visible = false;
+    }
+
+    // 7. Firing
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.vr.state.rightTrigger && this.fireCooldown <= 0) {
+      this._tryFire(bots);
+    }
+  }
+
+  _tryFire(bots) {
+    this.fireCooldown = 60 / CONFIG.FIRE_RATE_RPM;
+
+    if (!this.chambered) {
+      if (this.vr.state.rightTriggerJustPressed) {
+        this.audio.playClick(1400, 0.025, 0.22);
+        this.vr.pulseHaptic('right', 0.2, 20);
+      }
+      return;
+    }
+
+    const indoor = this.worldData.isIndoors(this.vr.playerRig.position);
+    this.audio.playGunshot(0, indoor);
+    this.vr.pulseHaptic('right', this.twoHanded ? 0.65 : 0.95, 55);
+    if (this.twoHanded) this.vr.pulseHaptic('left', 0.55, 45);
+
+    this.recoilOffset = Math.min(0.045, this.recoilOffset + (this.twoHanded ? 0.012 : 0.028));
+    this.recoilPitch = Math.min(0.26, this.recoilPitch + (this.twoHanded ? CONFIG.TWO_HAND_RECOIL : CONFIG.SINGLE_HAND_RECOIL));
+
+    this.muzzleFlash.visible = true;
+    this.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+    this.muzzleFlashLight.intensity = 4.2;
+    this.muzzleFlashTimer = 0.04;
+
+    const ejectPos = new THREE.Vector3();
+    const ejectQuat = new THREE.Quaternion();
+    this.ejectAnchor.getWorldPosition(ejectPos);
+    this.rifleGroup.getWorldQuaternion(ejectQuat);
+    const rightDir = new THREE.Vector3(1, 0.35, 0.15).applyQuaternion(ejectQuat).normalize();
+    this.physics.spawnCasing(ejectPos, ejectQuat, rightDir);
+
+    const muzzlePos = new THREE.Vector3();
+    this.muzzleAnchor.getWorldPosition(muzzlePos);
+    const spread = this.twoHanded ? CONFIG.TWO_HAND_SPREAD : CONFIG.SINGLE_HAND_SPREAD;
+    const shootDir = new THREE.Vector3(
+      (Math.random() - 0.5) * spread,
+      (Math.random() - 0.5) * spread,
+      -1
+    ).applyQuaternion(ejectQuat).normalize();
+
+    const rc = new THREE.Raycaster(muzzlePos, shootDir, 0.05, 80);
+    const worldHits = rc.intersectObjects(this.worldData.colliders, false);
+    let maxDist = worldHits.length > 0 ? worldHits[0].distance : 75;
+    let hitPoint = worldHits.length > 0 ? worldHits[0].point : muzzlePos.clone().addScaledVector(shootDir, 75);
+
+    const botMeshes = [];
+    for (const b of bots) {
+      if (!b.dead) botMeshes.push(b.headMesh, b.torsoMesh, b.legsHitbox);
+    }
+    const botHits = rc.intersectObjects(botMeshes, false);
+    if (botHits.length > 0 && botHits[0].distance < maxDist) {
+      hitPoint = botHits[0].point;
+      const hitMesh = botHits[0].object;
+      const bot = bots.find((b) => b.headMesh === hitMesh || b.torsoMesh === hitMesh || b.legsHitbox === hitMesh);
+      if (bot) {
+        const isHead = hitMesh === bot.headMesh;
+        const isLegs = hitMesh === bot.legsHitbox;
+        bot.takeDamage(isHead ? 100 : isLegs ? 38 : 58, shootDir);
+      }
+    } else if (worldHits.length > 0) {
+      const normal = worldHits[0].face
+        ? worldHits[0].face.normal.clone().transformDirection(worldHits[0].object.matrixWorld)
+        : new THREE.Vector3(0, 1, 0);
+      this.physics.spawnImpactDebris(hitPoint, normal, 6);
+    }
+
+    this._spawnTracer(muzzlePos, hitPoint);
+
+    if (this.hasMag && this.magAmmo > 0) {
+      this.magAmmo--;
+      this.chambered = true;
+    } else {
+      this.chambered = false;
+    }
+
+    if (this.onShotFired) {
+      this.onShotFired(muzzlePos);
+    }
+  }
+}
+
+// === src/equipment.js ===
+class BodyRig {
+  constructor(playerRig, camera) {
+    this.camera = camera;
+    this.root = new THREE.Group();
+    playerRig.add(this.root);
+
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0x2a2f26, roughness: 0.9 });
+    const pouchMat = new THREE.MeshStandardMaterial({ color: 0x21251e, roughness: 0.92 });
+    const magMat = new THREE.MeshStandardMaterial({ color: 0x522e1c, roughness: 0.65 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x181a17, roughness: 0.85 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xd8dfe2, metalness: 0.9, roughness: 0.2 });
+
+    // Chest Plate Carrier
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.16), vestMat);
+    plate.position.set(0, -0.36, 0.01);
+    this.root.add(plate);
+
+    // 4 Physical 5.45 Mag Pouches + Visible Bakelite Magazines on Chest
+    this.chestMagMeshes = [];
+    for (let i = 0; i < 4; i++) {
+      const px = -0.105 + i * 0.07;
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.11, 0.045), pouchMat);
+      pouch.position.set(px, -0.4, -0.088);
+      this.root.add(pouch);
+
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.13, 0.052), magMat);
+      mag.position.set(px, -0.36, -0.09);
+      this.root.add(mag);
+      this.chestMagMeshes.push(mag);
+    }
+
+    // Left Shoulder Radio + Antenna + Blinking LED
+    const radio = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.11, 0.036), beltMat);
+    radio.position.set(-0.18, -0.22, -0.04);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.15, 6), beltMat);
+    antenna.position.set(-0.195, -0.1, -0.04);
+    this.radioLedMat = new THREE.MeshBasicMaterial({ color: 0x33ff66 });
+    const radioLed = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 6), this.radioLedMat);
+    radioLed.position.set(-0.18, -0.18, -0.06);
+    this.root.add(radio, antenna, radioLed);
+    this.radioAnchor = radio;
+
+    // Tactical Waist Belt
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.055, 0.2), beltMat);
+    belt.position.set(0, -0.66, 0);
+    this.root.add(belt);
+
+    // Left Belt: 2 Flashbangs ("Zarya") with shiny pins
+    this.flashMeshes = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.025, 0.09, 10),
+        new THREE.MeshStandardMaterial({ color: 0x5a5f63, metalness: 0.45, roughness: 0.5 })
+      );
+      const pin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 6, 12), ringMat);
+      pin.position.set(0.018, 0.042, 0);
+      g.add(body, pin);
+      g.position.set(-0.185, -0.66, -0.05 + i * 0.075);
+      this.root.add(g);
+      this.flashMeshes.push(g);
+    }
+
+    // Right Belt: 2 Frag Grenades ("F-1") with shiny pins
+    this.fragMeshes = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.034, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0x384830, roughness: 0.65, metalness: 0.3 })
+      );
+      body.scale.y = 1.25;
+      const pin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 6, 12), ringMat);
+      pin.position.set(-0.018, 0.042, 0);
+      g.add(body, pin);
+      g.position.set(0.185, -0.66, -0.05 + i * 0.075);
+      this.root.add(g);
+      this.fragMeshes.push(g);
+    }
+  }
+
+  syncMagPouches(reserveMags) {
+    this.chestMagMeshes.forEach((m, i) => {
+      m.visible = i < reserveMags;
+    });
+  }
+
+  syncBeltGrenades(fragCount, flashCount) {
+    this.fragMeshes.forEach((m, i) => {
+      m.visible = i < fragCount;
+    });
+    this.flashMeshes.forEach((m, i) => {
+      m.visible = i < flashCount;
+    });
+  }
+
+  getChestPouchWorldPos() {
+    const p = new THREE.Vector3(0, -0.38, -0.1);
+    return this.root.localToWorld(p);
+  }
+
+  getRadioWorldPos() {
+    return this.radioAnchor.getWorldPosition(new THREE.Vector3());
+  }
+
+  getWaistWorldPos(side) {
+    const p = new THREE.Vector3(side === 'left' ? -0.19 : 0.19, -0.66, -0.02);
+    return this.root.localToWorld(p);
+  }
+
+  update(dt, downed = false) {
+    // Follow HMD XZ position and smoothly align torso yaw
+    this.root.position.set(this.camera.position.x, this.camera.position.y, this.camera.position.z);
+    const headEuler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
+    const diff = Math.atan2(Math.sin(headEuler.y - this.root.rotation.y), Math.cos(headEuler.y - this.root.rotation.y));
+    this.root.rotation.y += diff * Math.min(1, dt * 6);
+
+    // Blink radio LED (red distress blink when operator is down)
+    const blink = Math.floor(performance.now() / (downed ? 260 : 900)) % 2 === 0;
+    this.radioLedMat.color.setHex(downed ? (blink ? 0xff2222 : 0x330505) : (blink ? 0x33ff66 : 0x0b2912));
+  }
+}
+class EquipmentSystem {
+  constructor(scene, renderer, vr, physics, audio, worldData, hud, bodyRig) {
+    this.scene = scene;
+    this.renderer = renderer;
+    this.vr = vr;
+    this.physics = physics;
+    this.audio = audio;
+    this.worldData = worldData;
+    this.hud = hud;
+    this.bodyRig = bodyRig;
+
+    this.heldGrenade = null;
+    this.prevLeftPos = new THREE.Vector3();
+    this.leftVel = new THREE.Vector3();
+    this.activeGrenades = [];
+
+    this.fragCount = 2;
+    this.flashCount = 2;
+    this.radioCooldown = 0;
+
+    // Full FPV Recon Drone
+    this.droneActive = false;
+    this.dronePos = new THREE.Vector3();
+    this.droneYaw = 0;
+    this._buildDroneAndWristScreen();
+  }
+
+  _buildDroneAndWristScreen() {
+    this.droneRT = new THREE.WebGLRenderTarget(256, 256);
+    this.droneCamera = new THREE.PerspectiveCamera(82, 1, 0.08, 45);
+
+    const wristGroup = new THREE.Group();
+    wristGroup.position.set(0.032, 0.035, 0.078);
+    wristGroup.rotation.set(-0.55, 0.2, 0);
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.078, 0.062, 0.01),
+      new THREE.MeshStandardMaterial({ color: 0x181a19, roughness: 0.7 })
+    );
+
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.068, 0.052),
+      new THREE.MeshBasicMaterial({ map: this.droneRT.texture })
+    );
+    screen.position.z = 0.006;
+
+    // Static interference overlay canvas for signal loss at distance
+    this.noiseCanvas = document.createElement('canvas');
+    this.noiseCanvas.width = 128;
+    this.noiseCanvas.height = 128;
+    this.nCtx = this.noiseCanvas.getContext('2d');
+    this.noiseTex = new THREE.CanvasTexture(this.noiseCanvas);
+    this.noiseOverlay = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.068, 0.052),
+      new THREE.MeshBasicMaterial({ map: this.noiseTex, transparent: true, opacity: 0.85 })
+    );
+    this.noiseOverlay.position.z = 0.007;
+
+    wristGroup.add(frame, screen, this.noiseOverlay);
+    this.vr.leftCtrl.add(wristGroup);
+
+    // Mini FPV Quadcopter Mesh
+    this.droneMesh = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.04, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x222624, roughness: 0.6 })
+    );
+    const camEye = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.03, 8),
+      new THREE.MeshBasicMaterial({ color: 0x44ff77 })
+    );
+    camEye.rotation.x = Math.PI / 2;
+    camEye.position.set(0, 0, -0.07);
+    this.droneMesh.add(body, camEye);
+    this.droneMesh.visible = false;
+    this.scene.add(this.droneMesh);
+  }
+
+  toggleDrone() {
+    this.droneActive = !this.droneActive;
+    this.droneMesh.visible = this.droneActive;
+    this.audio.playRadioChirp();
+    this.vr.pulseHaptic('left', 0.4, 40);
+
+    if (this.droneActive) {
+      const headPos = this.vr.getHeadWorldPosition();
+      const headQuat = new THREE.Quaternion();
+      this.vr.camera.getWorldQuaternion(headQuat);
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat);
+      this.dronePos.copy(headPos).addScaledVector(fwd, 0.7);
+      this.droneYaw = Math.atan2(-fwd.x, -fwd.z);
+    }
+  }
+
+  _drawDroneNoise(dist) {
+    const ctx = this.nCtx;
+    ctx.clearRect(0, 0, 128, 128);
+    if (!this.droneActive) {
+      ctx.fillStyle = 'rgba(8, 12, 10, 0.92)';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#6fa87a';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('FPV STANDBY', 64, 58);
+      ctx.fillText('[Y] LAUNCH', 64, 74);
+      this.noiseTex.needsUpdate = true;
+      return;
+    }
+
+    const strength = Math.max(0, 1 - dist / CONFIG.DRONE_MAX_DIST);
+    if (dist > 12) {
+      const noiseAmt = Math.min(1, (dist - 12) / (CONFIG.DRONE_MAX_DIST - 12));
+      const bars = Math.floor(noiseAmt * 42);
+      for (let i = 0; i < bars; i++) {
+        const y = Math.random() * 128;
+        const v = 140 + Math.floor(Math.random() * 110);
+        ctx.fillStyle = `rgba(${v},${v},${v},${(0.35 + noiseAmt * 0.5).toFixed(2)})`;
+        ctx.fillRect(0, y, 128, 2 + Math.random() * 3);
+      }
+    }
+
+    ctx.fillStyle = strength > 0.25 ? '#66ff88' : '#ff4444';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SIG ${Math.round(strength * 100)}%  ${dist.toFixed(1)}m`, 6, 14);
+    ctx.fillText(`ALT ${this.dronePos.y.toFixed(1)}m`, 6, 120);
+    this.noiseTex.needsUpdate = true;
+  }
+
+  renderDroneFeed() {
+    const dist = this.droneActive ? this.dronePos.distanceTo(this.vr.playerRig.position) : 0;
+    this._drawDroneNoise(dist);
+    if (!this.droneActive) return;
+
+    this.droneCamera.position.copy(this.dronePos);
+    this.droneCamera.rotation.set(-0.15, this.droneYaw, 0, 'YXZ');
+
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevXr = this.renderer.xr.enabled;
+    this.renderer.xr.enabled = false;
+    this.renderer.setRenderTarget(this.droneRT);
+    this.renderer.render(this.scene, this.droneCamera);
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.xr.enabled = prevXr;
+  }
+
+  update(dt, bots, weaponSystem, locked = false) {
+    const leftPos = new THREE.Vector3();
+    this.vr.leftCtrl.getWorldPosition(leftPos);
+    if (dt > 0.0001) {
+      this.leftVel.copy(leftPos).sub(this.prevLeftPos).divideScalar(dt);
+    }
+    this.prevLeftPos.copy(leftPos);
+
+    for (let i = this.activeGrenades.length - 1; i >= 0; i--) {
+      const g = this.activeGrenades[i];
+      g.fuse -= dt;
+      if (g.fuse <= 0) {
+        this._detonateGrenade(g, bots);
+        this.activeGrenades.splice(i, 1);
+      }
+    }
+
+    if (locked) return;
+
+    // 1. FPV Drone toggle (Left Y) & full flight controls (Right Stick + Left Trigger/X)
+    if (this.vr.state.leftYJustPressed) {
+      this.toggleDrone();
+    }
+    if (this.droneActive) {
+      this.droneYaw -= this.vr.state.rightStickX * CONFIG.DRONE_TURN_SPEED * dt;
+      const fwd = new THREE.Vector3(-Math.sin(this.droneYaw), 0, -Math.cos(this.droneYaw));
+      const moveAmt = -this.vr.state.rightStickY * CONFIG.DRONE_SPEED * dt;
+
+      let vertAmt = 0;
+      if (!weaponSystem.twoHanded && !this.heldGrenade && !weaponSystem.heldMag) {
+        if (this.vr.state.leftTrigger) vertAmt += CONFIG.DRONE_VERT_SPEED * dt;
+        if (this.vr.state.leftX) vertAmt -= CONFIG.DRONE_VERT_SPEED * dt;
+      }
+
+      const nextPos = this.dronePos.clone().addScaledVector(fwd, moveAmt);
+      nextPos.y = THREE.MathUtils.clamp(nextPos.y + vertAmt, 0.35, 11.5);
+      if (nextPos.distanceTo(this.vr.playerRig.position) < CONFIG.DRONE_MAX_DIST) {
+        this.dronePos.copy(nextPos);
+      }
+      this.droneMesh.position.copy(this.dronePos);
+      this.droneMesh.rotation.y = this.droneYaw;
+    }
+
+    // 2. Shoulder Radio Check
+    this.radioCooldown = Math.max(0, this.radioCooldown - dt);
+    const radioWorld = this.bodyRig.getRadioWorldPos();
+    if (this.vr.state.leftGripJustPressed && leftPos.distanceTo(radioWorld) < 0.24 && this.radioCooldown <= 0) {
+      this.radioCooldown = 2.0;
+      this.audio.playRadioChirp();
+      this.vr.pulseHaptic('left', 0.5, 60);
+    }
+
+    // 3. Physical Belt Grenade Grab
+    if (!this.heldGrenade && !weaponSystem.heldMag && !weaponSystem.twoHanded && this.vr.state.leftGripJustPressed) {
+      const waistLeft = this.bodyRig.getWaistWorldPos('left');
+      const waistRight = this.bodyRig.getWaistWorldPos('right');
+
+      if (leftPos.distanceTo(waistLeft) < 0.32 && this.flashCount > 0) {
+        this.flashCount--;
+        this.bodyRig.syncBeltGrenades(this.fragCount, this.flashCount);
+        this._spawnHeldGrenade('flash');
+      } else if (leftPos.distanceTo(waistRight) < 0.32 && this.fragCount > 0) {
+        this.fragCount--;
+        this.bodyRig.syncBeltGrenades(this.fragCount, this.flashCount);
+        this._spawnHeldGrenade('frag');
+      }
+    }
+
+    // 4. Held Grenade: Pull Pin & Throw
+    if (this.heldGrenade) {
+      const rightPos = new THREE.Vector3();
+      this.vr.rightCtrl.getWorldPosition(rightPos);
+      const pinPulledByHand = rightPos.distanceTo(leftPos) < 0.16 && this.vr.state.rightGrip;
+
+      if (!this.heldGrenade.pinPulled && (this.vr.state.leftTriggerJustPressed || pinPulledByHand)) {
+        this.heldGrenade.pinPulled = true;
+        this.audio.playClick(2600, 0.05, 0.28);
+        this.vr.pulseHaptic('left', 0.75, 45);
+      }
+
+      if (!this.vr.state.leftGrip) {
+        this._throwGrenade();
+      }
+    }
+  }
+
+  _spawnHeldGrenade(type) {
+    const color = type === 'frag' ? 0x3b4a33 : 0x565a5d;
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.095, 10),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.4 })
+    );
+    this.vr.leftCtrl.add(mesh);
+    this.heldGrenade = { type, mesh, pinPulled: false };
+    this.vr.pulseHaptic('left', 0.45, 35);
+  }
+
+  _throwGrenade() {
+    const g = this.heldGrenade;
+    this.heldGrenade = null;
+    this.vr.leftCtrl.remove(g.mesh);
+
+    if (!g.pinPulled) {
+      if (g.type === 'frag') this.fragCount++;
+      else this.flashCount++;
+      this.bodyRig.syncBeltGrenades(this.fragCount, this.flashCount);
+      return;
+    }
+
+    const worldPos = new THREE.Vector3();
+    this.vr.leftCtrl.getWorldPosition(worldPos);
+    g.mesh.position.copy(worldPos);
+    this.scene.add(g.mesh);
+
+    const body = new CANNON.Body({
+      mass: 0.42,
+      material: this.physics.metalMat,
+      collisionFilterGroup: CONFIG.GROUP_PROP,
+      collisionFilterMask: CONFIG.GROUP_WORLD
+    });
+    body.addShape(new CANNON.Sphere(0.045));
+    body.position.set(worldPos.x, worldPos.y, worldPos.z);
+    body.velocity.set(
+      this.leftVel.x * 1.45,
+      this.leftVel.y * 1.45 + 1.1,
+      this.leftVel.z * 1.45
+    );
+    body.addEventListener('collide', (e) => {
+      if (e.contact.getImpactVelocityAlongNormal() > 1.2) {
+        this.audio.playGrenadeBounce();
+      }
+    });
+    this.physics.world.addBody(body);
+    this.physics.registerDynamic(g.mesh, body);
+
+    this.activeGrenades.push({
+      type: g.type,
+      mesh: g.mesh,
+      body,
+      fuse: 2.6
+    });
+  }
+
+  _detonateGrenade(g, bots) {
+    const pos = new THREE.Vector3(g.body.position.x, g.body.position.y, g.body.position.z);
+    const playerDist = pos.distanceTo(this.vr.getHeadWorldPosition());
+    const isFlash = g.type === 'flash';
+
+    this.audio.playExplosion(playerDist, isFlash);
+    this.physics.spawnImpactDebris(pos, new THREE.Vector3(0, 1, 0), isFlash ? 4 : 18);
+
+    const blastLight = new THREE.PointLight(isFlash ? 0xffffff : 0xff9944, isFlash ? 14 : 9, 16);
+    blastLight.position.copy(pos);
+    this.scene.add(blastLight);
+    setTimeout(() => this.scene.remove(blastLight), 140);
+
+    if (isFlash && playerDist < 10) {
+      this.hud.triggerFlashbang();
+    }
+
+    for (const bot of bots) {
+      if (bot.dead) continue;
+      const d = bot.pos.distanceTo(pos);
+      if (isFlash && d < 11) {
+        bot.stun(4.5);
+      } else if (!isFlash && d < 6.5) {
+        bot.takeDamage(120);
+      }
+    }
+
+    this.physics.unregisterDynamic(g.mesh);
+    this.scene.remove(g.mesh);
+  }
+}
+
+// === src/ai.js ===
+class EnemyTracerPool {
+  constructor(scene, worldData, audio, hud) {
+    this.scene = scene;
+    this.worldData = worldData;
+    this.audio = audio;
+    this.hud = hud;
+    this.bullets = [];
+
+    const geo = new THREE.CylinderGeometry(0.012, 0.012, 0.9, 5);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffaa33 });
+
+    for (let i = 0; i < CONFIG.MAX_ENEMY_TRACERS; i++) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.bullets.push({
+        mesh,
+        active: false,
+        pos: new THREE.Vector3(),
+        dir: new THREE.Vector3(),
+        life: 0,
+        whizzed: false
+      });
+    }
+  }
+
+  spawn(origin, dir) {
+    const b = this.bullets.find((x) => !x.active) || this.bullets[0];
+    b.active = true;
+    b.pos.copy(origin);
+    b.dir.copy(dir).normalize();
+    b.life = 1.2;
+    b.whizzed = false;
+    b.mesh.position.copy(origin);
+    b.mesh.lookAt(origin.clone().add(b.dir));
+    b.mesh.visible = true;
+  }
+
+  update(dt, playerHeadPos, onPlayerHit) {
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      b.life -= dt;
+      if (b.life <= 0) {
+        b.active = false;
+        b.mesh.visible = false;
+        continue;
+      }
+
+      const stepDist = CONFIG.ENEMY_BULLET_SPEED * dt;
+      const rc = new THREE.Raycaster(b.pos, b.dir, 0, stepDist);
+      const hits = rc.intersectObjects(this.worldData.colliders, false);
+      if (hits.length > 0) {
+        b.active = false;
+        b.mesh.visible = false;
+        continue;
+      }
+
+      // Check closest approach to player head along flight segment
+      const toHead = playerHeadPos.clone().sub(b.pos);
+      const proj = THREE.MathUtils.clamp(toHead.dot(b.dir), 0, stepDist);
+      const closest = b.pos.clone().addScaledVector(b.dir, proj);
+      const distToHead = closest.distanceTo(playerHeadPos);
+
+      if (distToHead < 0.28) {
+        b.active = false;
+        b.mesh.visible = false;
+        onPlayerHit();
+        continue;
+      } else if (!b.whizzed && distToHead < CONFIG.BOT_NEAR_MISS_RADIUS) {
+        b.whizzed = true;
+        this.audio.playBulletWhiz();
+        this.hud.triggerAdrenaline(0.9);
+      }
+
+      b.pos.addScaledVector(b.dir, stepDist);
+      b.mesh.position.copy(b.pos);
+    }
+  }
+}
+class TacticalBot {
+  constructor(scene, spawnPos, worldData, audio, hud, vr, tracerPool) {
+    this.scene = scene;
+    this.worldData = worldData;
+    this.audio = audio;
+    this.hud = hud;
+    this.vr = vr;
+    this.tracerPool = tracerPool;
+
+    this.pos = spawnPos.clone();
+    this.homePos = spawnPos.clone();
+    this.hp = 100;
+    this.dead = false;
+    this.wounded = false;
+    this.bandageTimer = 0;
+    this.stunTimer = 0;
+
+    this.state = 'AMBUSH'; // AMBUSH, SUPPRESS, FLANK, WOUNDED
+    this.targetNode = spawnPos.clone();
+    this.fireTimer = 0.8 + Math.random() * 0.8;
+    this.burstLeft = 0;
+    this.alertTimer = 0;
+    this.walkPhase = Math.random() * 6;
+    this.lastKnownPlayerPos = null;
+
+    this._buildDetailedSoldier();
+  }
+
+  _buildDetailedSoldier() {
+    this.group = new THREE.Group();
+    this.group.position.copy(this.pos);
+
+    const camoMat = new THREE.MeshStandardMaterial({ color: 0x2d322a, roughness: 0.9 });
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0x1b1e19, roughness: 0.8 });
+    const pouchMat = new THREE.MeshStandardMaterial({ color: 0x2a2720, roughness: 0.85 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x6b5648, roughness: 0.85 });
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x151617, metalness: 0.65, roughness: 0.45 });
+
+    // Articulated Legs
+    this.legL = new THREE.Group();
+    this.legL.position.set(-0.11, 0.82, 0);
+    const legLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.82, 0.17), camoMat);
+    legLMesh.position.y = -0.41;
+    this.legL.add(legLMesh);
+
+    this.legR = new THREE.Group();
+    this.legR.position.set(0.11, 0.82, 0);
+    const legRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.82, 0.17), camoMat);
+    legRMesh.position.y = -0.41;
+    // Holster on right thigh
+    const holster = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.1), vestMat);
+    holster.position.set(0.09, -0.22, 0);
+    this.legR.add(legRMesh, holster);
+
+    this.legsHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.82, 0.25),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    this.legsHitbox.position.set(0, 0.41, 0);
+
+    // Upper Body Group (crouches/leans when wounded or behind cover)
+    this.upperBody = new THREE.Group();
+    this.upperBody.position.set(0, 0.82, 0);
+
+    this.torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.56, 0.24), camoMat);
+    this.torsoMesh.position.set(0, 0.28, 0);
+    // Tactical Rig & Sling Strap
+    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.27), vestMat);
+    rig.position.set(0, 0.3, 0);
+    const pouch1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.05), pouchMat);
+    pouch1.position.set(-0.1, 0.24, -0.15);
+    const pouch2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.05), pouchMat);
+    pouch2.position.set(0.1, 0.24, -0.15);
+    const sling = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.46, 0.28), pouchMat);
+    sling.position.set(0, 0.32, 0);
+    sling.rotation.z = 0.45;
+
+    // Head + Helmet + Goggles
+    this.headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skinMat);
+    this.headMesh.position.set(0, 0.72, 0);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.136, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58), vestMat);
+    helmet.position.set(0, 0.74, 0);
+    const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.06), gunMat);
+    goggles.position.set(0, 0.75, -0.11);
+
+    // Arms + Rifle
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.42), camoMat);
+    armL.position.set(-0.22, 0.36, -0.18);
+    armL.rotation.y = -0.35;
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.36), camoMat);
+    armR.position.set(0.22, 0.36, -0.14);
+
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.075, 0.62), gunMat);
+    gun.position.set(0.12, 0.36, -0.34);
+    const gunMag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.05), pouchMat);
+    gunMag.position.set(0.12, 0.26, -0.32);
+
+    this.muzzleAnchor = new THREE.Object3D();
+    this.muzzleAnchor.position.set(0.12, 0.36, -0.66);
+
+    this.muzzleFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffb84d })
+    );
+    this.muzzleFlash.position.copy(this.muzzleAnchor.position);
+    this.muzzleFlash.visible = false;
+
+    this.upperBody.add(
+      this.torsoMesh, rig, pouch1, pouch2, sling,
+      this.headMesh, helmet, goggles,
+      armL, armR, gun, gunMag, this.muzzleAnchor, this.muzzleFlash
+    );
+    this.group.add(this.legL, this.legR, this.legsHitbox, this.upperBody);
+    this.scene.add(this.group);
+  }
+
+  hearSound(soundPos, radius) {
+    if (this.dead) return;
+    if (this.pos.distanceTo(soundPos) <= radius) {
+      this.lastKnownPlayerPos = soundPos.clone();
+      this.alertTimer = 10.0;
+    }
+  }
+
+  stun(duration) {
+    if (this.dead) return;
+    this.stunTimer = duration;
+  }
+
+  takeDamage(amount) {
+    if (this.dead) return;
+    this.hp -= amount;
+    this.alertTimer = 12.0;
+    this.lastKnownPlayerPos = this.vr.getHeadWorldPosition();
+
+    if (this.hp <= 0) {
+      this.dead = true;
+      this.muzzleFlash.visible = false;
+      this.group.rotation.x = -Math.PI / 2;
+      this.group.position.y = this.pos.y + 0.14;
+    } else if (!this.wounded) {
+      this.wounded = true;
+      this.state = 'WOUNDED';
+      this.bandageTimer = 3.2;
+      this._pickCoverNode(false);
+    }
+  }
+
+  _pickCoverNode(flank = false) {
+    let best = this.homePos;
+    let bestScore = -Infinity;
+    for (const n of this.worldData.coverNodes) {
+      if (Math.abs(n.y - this.pos.y) > 2.2) continue;
+      const d = n.distanceTo(this.pos);
+      if (d > 2 && d < 14) {
+        let s = Math.random() * 4 + d * 0.35;
+        if (flank && this.lastKnownPlayerPos) {
+          // Prefer nodes closer or perpendicular to player
+          s += Math.max(0, 14 - n.distanceTo(this.lastKnownPlayerPos)) * 0.6;
+        }
+        if (s > bestScore) {
+          bestScore = s;
+          best = n;
+        }
+      }
+    }
+    this.targetNode = best.clone();
+  }
+
+  assignRole(role) {
+    if (this.dead || this.wounded) return;
+    if (role === 'FLANK' && this.state !== 'FLANK') {
+      this.state = 'FLANK';
+      this._pickCoverNode(true);
+    } else if (role === 'SUPPRESS' && this.state === 'AMBUSH') {
+      this.state = 'SUPPRESS';
+    }
+  }
+
+  update(dt, playerHeadPos) {
+    if (this.dead) return;
+    this.muzzleFlash.visible = false;
+
+    if (this.stunTimer > 0) {
+      this.stunTimer -= dt;
+      return;
+    }
+
+    const eyePos = new THREE.Vector3(this.pos.x, this.pos.y + (this.wounded ? 1.05 : 1.52), this.pos.z);
+    const toPlayer = playerHeadPos.clone().sub(eyePos);
+    const dist = toPlayer.length();
+    const dir = toPlayer.clone().normalize();
+
+    let canSeePlayer = false;
+    if (dist < CONFIG.BOT_SIGHT_RANGE) {
+      const botFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.group.quaternion);
+      if (botFwd.dot(dir) > CONFIG.BOT_FOV_COS || this.alertTimer > 0) {
+        const rc = new THREE.Raycaster(eyePos, dir, 0.2, dist - 0.15);
+        const hits = rc.intersectObjects(this.worldData.colliders, false);
+        if (hits.length === 0) {
+          canSeePlayer = true;
+          this.lastKnownPlayerPos = playerHeadPos.clone();
+          this.alertTimer = 9.0;
+        }
+      }
+    }
+    if (this.alertTimer > 0) this.alertTimer -= dt;
+
+    const lookTarget = canSeePlayer
+      ? playerHeadPos
+      : this.lastKnownPlayerPos || this.targetNode;
+    const desiredYaw = Math.atan2(this.pos.x - lookTarget.x, this.pos.z - lookTarget.z);
+    this.group.rotation.y = desiredYaw;
+
+    // Movement & Leg Animation
+    let moving = false;
+    if (this.state === 'FLANK' || this.state === 'WOUNDED') {
+      const toNode = this.targetNode.clone().sub(this.pos);
+      toNode.y = 0;
+      if (toNode.length() > 0.5) {
+        moving = true;
+        toNode.normalize();
+        const spd = this.wounded ? 1.45 : 3.1; // Limps when wounded
+        this.pos.addScaledVector(toNode, spd * dt);
+        this.group.position.copy(this.pos);
+      } else if (this.state === 'FLANK') {
+        this.state = 'SUPPRESS';
+      }
+    }
+
+    if (moving) {
+      this.walkPhase += dt * (this.wounded ? 5.2 : 9.0);
+      this.legL.rotation.x = Math.sin(this.walkPhase) * 0.55;
+      this.legR.rotation.x = -Math.sin(this.walkPhase) * (this.wounded ? 0.22 : 0.55);
+    } else {
+      this.legL.rotation.x = THREE.MathUtils.lerp(this.legL.rotation.x, 0, dt * 10);
+      this.legR.rotation.x = THREE.MathUtils.lerp(this.legR.rotation.x, 0, dt * 10);
+    }
+
+    // Crouch / kneel when wounded or taking cover
+    const targetBodyY = this.wounded ? 0.44 : 0.82;
+    this.upperBody.position.y = THREE.MathUtils.lerp(this.upperBody.position.y, targetBodyY, dt * 8);
+    if (this.wounded && this.bandageTimer > 0) {
+      this.bandageTimer -= dt;
+      return; // Bandaging behind cover before returning fire
+    }
+
+    if (canSeePlayer) {
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this._fireTracer(playerHeadPos, dist, false);
+        if (this.burstLeft > 0) {
+          this.burstLeft--;
+          this.fireTimer = 0.14;
+        } else {
+          this.burstLeft = 2 + Math.floor(Math.random() * 2);
+          this.fireTimer = this.wounded ? 1.65 : 1.05 + Math.random() * 0.8;
+        }
+      }
+    } else if (this.state === 'SUPPRESS' && this.alertTimer > 0 && this.lastKnownPlayerPos) {
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = 1.45 + Math.random() * 1.0;
+        this._fireTracer(this.lastKnownPlayerPos, dist, true);
+      }
+    }
+  }
+
+  _fireTracer(targetPos, dist, blindSuppress) {
+    const muzzleWorld = new THREE.Vector3();
+    this.muzzleAnchor.getWorldPosition(muzzleWorld);
+    const indoor = this.worldData.isIndoors(this.pos);
+    this.audio.playGunshot(dist, indoor);
+    this.muzzleFlash.visible = true;
+
+    const spread = blindSuppress ? 0.16 : this.wounded ? 0.12 : 0.075;
+    const aimDir = targetPos.clone().sub(muzzleWorld).normalize();
+    aimDir.x += (Math.random() - 0.5) * spread;
+    aimDir.y += (Math.random() - 0.5) * spread;
+    aimDir.z += (Math.random() - 0.5) * spread;
+    aimDir.normalize();
+
+    this.tracerPool.spawn(muzzleWorld, aimDir);
+  }
+}
+
+// === src/main.js ===
+const enterBtn = document.getElementById('enter-vr-btn');
+const statusEl = document.getElementById('vr-status');
+const vrGate = document.getElementById('vr-gate');
+const canvas = document.getElementById('vr-canvas');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.MAX_PIXEL_RATIO));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = CONFIG.EXPOSURE_OUTDOOR;
+renderer.xr.enabled = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.06, 90);
+
+const textures = createProceduralTextures();
+const audio = new TacticalAudioEngine();
+const physics = new PhysicsSystem(scene, audio);
+const worldData = buildIndustrialSector(scene, physics, textures);
+const hud = new BodycamHUD(camera, renderer);
+const vr = new VRManager(renderer, scene, camera, audio, worldData);
+const bodyRig = new BodyRig(vr.playerRig, camera);
+const weapon = new AK74MSystem(scene, vr, physics, audio, worldData);
+const equipment = new EquipmentSystem(scene, renderer, vr, physics, audio, worldData, hud, bodyRig);
+const enemyTracers = new EnemyTracerPool(scene, worldData, audio, hud);
+
+let bots = [];
+let playerHits = 0;
+let gameEnded = false;
+let squadCoordTimer = 0;
+
+function spawnBots() {
+  for (const b of bots) {
+    scene.remove(b.group);
+  }
+  bots = worldData.botSpawns.map(
+    (s) => new TacticalBot(scene, s.pos, worldData, audio, hud, vr, enemyTracers)
+  );
+}
+
+function resetMission() {
+  playerHits = 0;
+  gameEnded = false;
+  vr.reset();
+  weapon.hasMag = true;
+  weapon.magAmmo = CONFIG.MAG_CAPACITY;
+  weapon.reserveMags = CONFIG.RESERVE_MAGS;
+  weapon.chambered = true;
+  weapon.insertedMagMesh.visible = true;
+  equipment.fragCount = 2;
+  equipment.flashCount = 2;
+  bodyRig.syncMagPouches(CONFIG.RESERVE_MAGS);
+  bodyRig.syncBeltGrenades(2, 2);
+  hud.reset();
+  audio.resetState();
+  spawnBots();
+}
+
+weapon.onShotFired = (pos) => {
+  for (const b of bots) {
+    b.hearSound(pos, CONFIG.BOT_HEARING_GUNSHOT);
+  }
+};
+
+function handlePlayerHit() {
+  if (gameEnded) return;
+  playerHits++;
+  vr.pulseHaptic('left', 1.0, 150);
+  vr.pulseHaptic('right', 1.0, 150);
+  vr.triggerImpactKick();
+  hud.triggerAdrenaline(1.0);
+  audio.playArmorImpact();
+
+  if (playerHits >= CONFIG.MAX_HEALTH_HITS) {
+    gameEnded = true;
+    vr.setDowned();
+    hud.triggerHit(true);
+    audio.setDamagedMuffle(true);
+    audio.triggerTinnitus(2.5);
+    // Repeated unanswered radio distress calls
+    setTimeout(() => audio.playRadioDistressCall(), 1600);
+    setTimeout(() => audio.playRadioDistressCall(), 4200);
+  } else {
+    vr.wounded = true;
+    hud.triggerHit(false);
+    audio.triggerTinnitus(1.3);
+  }
+}
+
+spawnBots();
+
+async function checkWebXR() {
+  if (!('xr' in navigator)) {
+    enterBtn.disabled = true;
+    statusEl.textContent = 'WebXR не обнаружен. Откройте эту страницу в Meta Quest Browser на гарнитуре Meta Quest 3S.';
+    return;
+  }
+  try {
+    const supported = await navigator.xr.isSessionSupported('immersive-vr');
+    if (!supported) {
+      enterBtn.disabled = true;
+      statusEl.textContent = 'Режим immersive-vr недоступен на этом устройстве. Требуется Meta Quest 3S.';
+    } else {
+      enterBtn.disabled = false;
+      statusEl.textContent = 'Meta Quest 3S WebXR готов к запуску (v0.2 beta).';
+    }
+  } catch (err) {
+    enterBtn.disabled = true;
+    statusEl.textContent = 'Ошибка проверки WebXR: ' + err.message;
+  }
+}
+checkWebXR();
+
+enterBtn.addEventListener('click', async () => {
+  try {
+    audio.init();
+    audio.resume();
+    const session = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+    });
+    if (renderer.xr.setFoveation) {
+      renderer.xr.setFoveation(CONFIG.FOVEATION_LEVEL);
+    }
+    renderer.xr.setSession(session);
+    vrGate.style.display = 'none';
+
+    session.addEventListener('end', () => {
+      vrGate.style.display = 'flex';
+    });
+  } catch (err) {
+    statusEl.textContent = 'Не удалось запустить VR-сессию: ' + err.message;
+  }
+});
+
+let lastTime = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  worldData.interiorFlicker.intensity = Math.random() > 0.92 ? 0.25 : 1.35;
+  worldData.flareLight.intensity = 1.8 + Math.sin(now * 0.015) * 0.6;
+  worldData.updateAsh(dt);
+
+  vr.pollInputs();
+
+  if (gameEnded) {
+    vr.updateLocomotion(dt, true, false);
+    if (vr.state.rightTriggerJustPressed) {
+      resetMission();
+    }
+  } else {
+    vr.updateLocomotion(dt, false, equipment.droneActive);
+
+    if (vr.state.moving && !vr.crouched) {
+      const hearDist = vr.state.sprinting && !vr.wounded ? CONFIG.BOT_HEARING_SPRINT : CONFIG.BOT_HEARING_WALK;
+      for (const b of bots) {
+        b.hearSound(vr.playerRig.position, hearDist);
+      }
+    }
+
+    const distToExtract = vr.playerRig.position.distanceTo(worldData.extractionPoint);
+    if (distToExtract < 2.2) {
+      gameEnded = true;
+      hud.setExtracted();
+      audio.playRadioChirp();
+      vr.pulseHaptic('left', 0.8, 120);
+      vr.pulseHaptic('right', 0.8, 120);
+    }
+  }
+
+  // Squad AI Coordination: pair alerted bots into SUPPRESS + FLANK
+  squadCoordTimer -= dt;
+  if (squadCoordTimer <= 0) {
+    squadCoordTimer = 2.5;
+    const alerted = bots.filter((b) => !b.dead && !b.wounded && b.alertTimer > 0);
+    if (alerted.length >= 2) {
+      alerted[0].assignRole('SUPPRESS');
+      alerted[1].assignRole('FLANK');
+    }
+  }
+
+  physics.step(dt);
+  bodyRig.update(dt, vr.downed);
+  weapon.update(dt, bots, bodyRig, gameEnded);
+  equipment.update(dt, bots, weapon, gameEnded);
+
+  const headPos = vr.getHeadWorldPosition();
+  for (const b of bots) {
+    b.update(dt, headPos);
+  }
+  enemyTracers.update(dt, headPos, handlePlayerHit);
+
+  const indoor = worldData.isIndoors(vr.playerRig.position);
+  hud.update(dt, indoor);
+  audio.updateAtmosphereAndPhysiology(dt, hud.adrenaline, vr.wounded, vr.downed);
+
+  equipment.renderDroneFeed();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

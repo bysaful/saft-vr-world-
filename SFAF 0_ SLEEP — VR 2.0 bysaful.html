@@ -1,0 +1,1740 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SFAF 0: SLEEP — VR 2.0 bysaful</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#050505;color:#fff;font-family:'Inter',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#vrGate{position:fixed;inset:0;background:#050505;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;padding:24px;text-align:center}
+#btnEnterVR{background:#050505;color:#fff;border:1.5px solid #fff;padding:20px 36px;font-size:clamp(16px,2.8vw,22px);letter-spacing:.12em;font-weight:600;cursor:pointer;border-radius:4px;transition:background .18s,color .18s}
+#btnEnterVR:hover{background:#fff;color:#050505}
+#brand{font-size:12px;letter-spacing:.26em;color:rgba(255,255,255,.55)}
+#vrMsg{font-size:12px;color:rgba(255,255,255,.6);min-height:18px;letter-spacing:.04em}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<div id="vrGate">
+  <button id="btnEnterVR">ВОЙТИ В VR (SFAF 0: SLEEP)</button>
+  <div id="brand">bysaful</div>
+  <div id="vrMsg"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+const STORE_KEY = 'sfaf0_sleep_vr_bysaful_v2';
+const NIGHT_DURATION = 420; // 7 real minutes = 420s (12:00 AM -> 06:00 AM)
+const NIGHT_CFG = {
+  1: { freddyRate: 0.022, doorHold: 3.0, puppetDrain: 1.5, freddySpeed: 1.0, aggro: 0.35 },
+  2: { freddyRate: 0.034, doorHold: 2.8, puppetDrain: 2.1, freddySpeed: 1.2, aggro: 0.50 },
+  3: { freddyRate: 0.048, doorHold: 2.5, puppetDrain: 2.8, freddySpeed: 1.4, aggro: 0.65 },
+  4: { freddyRate: 0.064, doorHold: 2.3, puppetDrain: 3.5, freddySpeed: 1.65, aggro: 0.80 },
+  5: { freddyRate: 0.082, doorHold: 2.1, puppetDrain: 4.3, freddySpeed: 1.9, aggro: 0.95 },
+  6: { freddyRate: 0.125, doorHold: 2.0, puppetDrain: 5.8, freddySpeed: 2.35, aggro: 1.25 }
+};
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return { unlockedNight6: !!p.unlockedNight6, maxNight: Math.max(1, Math.min(6, p.maxNight || 1)) };
+    }
+  } catch (e) {}
+  return { unlockedNight6: false, maxNight: 1 };
+}
+function saveProgress(p) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) {}
+}
+let progress = loadProgress();
+
+// ==================== DENSE MULTI-CHANNEL WEB AUDIO ====================
+class HorrorAudio {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.humGain = null;
+    this.fanGain = null;
+    this.heartTimer = 0;
+  }
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.88;
+    this.master.connect(this.ctx.destination);
+    this.startAmbient();
+  }
+  noiseBuffer(sec = 1.0) {
+    const sr = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, Math.floor(sr * sec), sr);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      last = (last + 0.04 * w) / 1.04;
+      d[i] = last * 3.2;
+    }
+    return buf;
+  }
+  startAmbient() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Dense 3-layer sub-bass horror drone
+    [34, 37.5, 51].forEach((freq, idx) => {
+      const o = this.ctx.createOscillator();
+      const f = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      o.type = idx === 2 ? 'triangle' : 'sawtooth';
+      o.frequency.value = freq;
+      f.type = 'lowpass'; f.frequency.value = 95 + idx * 25;
+      g.gain.value = 0.14;
+      o.connect(f); f.connect(g); g.connect(this.master);
+      o.start(t);
+    });
+
+    // Fluorescent lamp buzz
+    const hum = this.ctx.createOscillator();
+    this.humGain = this.ctx.createGain();
+    hum.type = 'sawtooth'; hum.frequency.value = 100;
+    this.humGain.gain.value = 0;
+    const hf = this.ctx.createBiquadFilter(); hf.type = 'bandpass'; hf.frequency.value = 240; hf.Q.value = 3;
+    hum.connect(hf); hf.connect(this.humGain); this.humGain.connect(this.master);
+    hum.start(t);
+
+    // Desk fan hum
+    const fanOsc = this.ctx.createOscillator();
+    this.fanGain = this.ctx.createGain();
+    fanOsc.type = 'triangle'; fanOsc.frequency.value = 64;
+    this.fanGain.gain.value = 0.05;
+    const ff = this.ctx.createBiquadFilter(); ff.type = 'lowpass'; ff.frequency.value = 160;
+    fanOsc.connect(ff); ff.connect(this.fanGain); this.fanGain.connect(this.master);
+    fanOsc.start(t);
+  }
+  setLampHum(v) {
+    if (this.humGain && this.ctx) this.humGain.gain.setTargetAtTime(v * 0.04, this.ctx.currentTime, 0.04);
+  }
+  setFanSound(on) {
+    if (this.fanGain && this.ctx) this.fanGain.gain.setTargetAtTime(on ? 0.055 : 0, this.ctx.currentTime, 0.15);
+  }
+  playClick(pitch = 780, vol = 0.16) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(pitch, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.045);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.055);
+  }
+  playPlushSqueak() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(1150, t);
+    o.frequency.exponentialRampToValueAtTime(1680, t + 0.07);
+    o.frequency.exponentialRampToValueAtTime(980, t + 0.14);
+    g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.17);
+  }
+  playBreakerSwitch(on) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(on ? 160 : 240, t);
+    o.frequency.exponentialRampToValueAtTime(on ? 420 : 60, t + 0.14);
+    g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.17);
+  }
+  playThunder() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(2.4);
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(320, t); f.frequency.exponentialRampToValueAtTime(55, t + 2.2);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.01, t); g.gain.linearRampToValueAtTime(0.55, t + 0.18); g.gain.exponentialRampToValueAtTime(0.001, t + 2.3);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+  }
+  playDictaphone() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.playClick(520, 0.2);
+    for (let i = 0; i < 6; i++) {
+      const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(0.28);
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 440 + Math.random() * 520; f.Q.value = 6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.11, t + 0.1 + i * 0.34);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.36 + i * 0.34);
+      src.connect(f); f.connect(g); g.connect(this.master);
+      src.start(t + 0.1 + i * 0.34);
+    }
+  }
+  playDynamoShake() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(0.14);
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 950 + Math.random() * 550; f.Q.value = 4;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+    const o = this.ctx.createOscillator(); const og = this.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(180, t); o.frequency.linearRampToValueAtTime(380, t + 0.11);
+    og.gain.setValueAtTime(0.08, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.13);
+  }
+  playFootstep(pan = -0.7, dist = 1.0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const vol = Math.max(0.06, Math.min(0.92, 1.15 / (0.6 + dist * 0.45)));
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(22, t + 0.25);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    o.connect(g);
+    if (p) { p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(this.master); }
+    else g.connect(this.master);
+    o.start(t); o.stop(t + 0.3);
+  }
+  playDoorCreak(close = true) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(close ? 140 : 95, t); o.frequency.linearRampToValueAtTime(close ? 80 : 155, t + 0.22);
+    g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.25);
+  }
+  playDoorBreak() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(0.9);
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1900, t); f.frequency.exponentialRampToValueAtTime(220, t + 0.75);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.95, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+    for (let i = 0; i < 4; i++) {
+      const o = this.ctx.createOscillator(); const og = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(200 + i * 75, t + i * 0.05); o.frequency.exponentialRampToValueAtTime(38, t + i * 0.05 + 0.16);
+      og.gain.setValueAtTime(0.45, t + i * 0.05); og.gain.exponentialRampToValueAtTime(0.001, t + i * 0.05 + 0.18);
+      o.connect(og); og.connect(this.master); o.start(t + i * 0.05); o.stop(t + i * 0.05 + 0.19);
+    }
+  }
+  playVentRip() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(0.55);
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1450; f.Q.value = 2.5;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.58, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+    const o = this.ctx.createOscillator(); const og = this.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(640, t); o.frequency.exponentialRampToValueAtTime(170, t + 0.36);
+    og.gain.setValueAtTime(0.26, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.37);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.38);
+  }
+  playClatter() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(480 - i * 110 + Math.random() * 90, t + i * 0.06);
+      o.frequency.exponentialRampToValueAtTime(110, t + i * 0.06 + 0.09);
+      g.gain.setValueAtTime(0.35 / (i + 1), t + i * 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.1);
+      o.connect(g); g.connect(this.master); o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.11);
+    }
+  }
+  playHeartbeat(bpm) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const vol = Math.min(0.58, 0.12 + ((bpm - 75) / 105) * 0.45);
+    [0, 0.16].forEach((off, idx) => {
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(idx === 0 ? 58 : 48, t + off);
+      o.frequency.exponentialRampToValueAtTime(24, t + off + 0.12);
+      g.gain.setValueAtTime(vol * (idx === 0 ? 1 : 0.72), t + off); g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.14);
+      o.connect(g); g.connect(this.master); o.start(t + off); o.stop(t + off + 0.15);
+    });
+  }
+  playMusicNote(freq, distorted = false) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = distorted ? 'sawtooth' : 'sine';
+    o.frequency.setValueAtTime(freq * (distorted ? (0.92 + Math.random() * 0.16) : 1), t);
+    g.gain.setValueAtTime(distorted ? 0.17 : 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.48);
+  }
+  playPhoneRing() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [0, 0.25].forEach(off => {
+      const o1 = this.ctx.createOscillator(); const o2 = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 440; o2.type = 'sine'; o2.frequency.value = 480;
+      g.gain.setValueAtTime(0.14, t + off); g.gain.setValueAtTime(0.14, t + off + 0.18); g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.21);
+      o1.connect(g); o2.connect(g); g.connect(this.master);
+      o1.start(t + off); o2.start(t + off); o1.stop(t + off + 0.22); o2.stop(t + off + 0.22);
+    });
+  }
+  playPhoneWhisperBurst() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(0.32);
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520 + Math.random() * 380; f.Q.value = 5;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+  }
+  playDialTone() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 425;
+    g.gain.setValueAtTime(0.12, t); g.gain.setValueAtTime(0.12, t + 1.1); g.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 1.28);
+  }
+  playJumpscare() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(1.4);
+    const nf = this.ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1100; nf.Q.value = 0.8;
+    const ng = this.ctx.createGain(); ng.gain.setValueAtTime(1.0, t); ng.gain.exponentialRampToValueAtTime(0.01, t + 1.35);
+    src.connect(nf); nf.connect(ng); ng.connect(this.master); src.start(t);
+    [130, 295, 580, 910].forEach((freq, i) => {
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = i % 2 === 0 ? 'sawtooth' : 'square';
+      o.frequency.setValueAtTime(freq, t); o.frequency.linearRampToValueAtTime(freq * (i % 2 === 0 ? 0.65 : 1.35), t + 0.9);
+      g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 1.3);
+    });
+  }
+}
+const audio = new HorrorAudio();
+
+// ==================== THREE.JS + WEBXR SETUP ====================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020203);
+scene.fog = new THREE.FogExp2(0x020203, 0.21);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.04, 45);
+const playerRig = new THREE.Group();
+playerRig.position.set(0, 0, 0.25);
+playerRig.add(camera);
+scene.add(playerRig);
+
+// 3D Subtitles & Strobe attached to VR HMD
+const subCanvas = document.createElement('canvas'); subCanvas.width = 1024; subCanvas.height = 128;
+const subCtx = subCanvas.getContext('2d');
+const subTex = new THREE.CanvasTexture(subCanvas);
+const subPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.92, 0.115),
+  new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0.78, depthTest: false })
+);
+subPlane.position.set(0, -0.30, -0.95);
+subPlane.visible = false;
+camera.add(subPlane);
+
+function set3DSubtitle(txt) {
+  if (!txt) { subPlane.visible = false; return; }
+  subCtx.clearRect(0, 0, 1024, 128);
+  subCtx.fillStyle = 'rgba(255,255,255,0.58)';
+  subCtx.textAlign = 'center'; subCtx.textBaseline = 'middle';
+  subCtx.font = '400 28px Inter, sans-serif';
+  subCtx.fillText(txt, 512, 64);
+  subTex.needsUpdate = true;
+  subPlane.visible = true;
+}
+
+const strobePlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(3, 3),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false })
+);
+strobePlane.position.z = -0.18; strobePlane.visible = false;
+camera.add(strobePlane);
+
+// ==================== PROCEDURAL TEXTURES ====================
+function makeNoiseTex(w, h, baseHex, speckHex, lines = false) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = baseHex; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1800; i++) {
+    x.fillStyle = speckHex; x.globalAlpha = Math.random() * 0.18;
+    x.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 6, 2 + Math.random() * 6);
+  }
+  if (lines) {
+    x.globalAlpha = 0.14; x.strokeStyle = '#000';
+    for (let y = 0; y < h; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeNoteTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 384;
+  const x = c.getContext('2d');
+  x.fillStyle = '#c8bfa6'; x.fillRect(0, 0, 512, 384);
+  for (let i = 0; i < 600; i++) {
+    x.fillStyle = 'rgba(40,30,20,0.08)';
+    x.fillRect(Math.random() * 512, Math.random() * 384, 6, 4);
+  }
+  x.fillStyle = '#181412'; x.font = 'bold 25px monospace';
+  ['Не свети в трубе,', 'когда он рядом...', 'Если дверь трещит —', 'лезь сюда и молчи!'].forEach((ln, i) => {
+    x.fillText(ln, 34, 90 + i * 58);
+  });
+  return new THREE.CanvasTexture(c);
+}
+
+function makeGlassTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(180,205,235,0.10)'; x.fillRect(0, 0, 512, 512);
+  // Dust & grime
+  for (let i = 0; i < 900; i++) {
+    x.fillStyle = 'rgba(20,22,26,' + (Math.random() * 0.14) + ')';
+    x.fillRect(Math.random() * 512, Math.random() * 512, 4 + Math.random() * 14, 4 + Math.random() * 14);
+  }
+  // Cracks
+  x.strokeStyle = 'rgba(235,245,255,0.55)'; x.lineWidth = 2;
+  const cx = 140, cy = 360;
+  for (let i = 0; i < 7; i++) {
+    x.beginPath(); x.moveTo(cx, cy);
+    let px = cx, py = cy;
+    for (let s = 0; s < 4; s++) {
+      px += (Math.random() - 0.35) * 65; py += (Math.random() - 0.55) * 65;
+      x.lineTo(px, py);
+    }
+    x.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makePosterTex(title, sub) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 360;
+  const x = c.getContext('2d');
+  x.fillStyle = '#101218'; x.fillRect(0, 0, 256, 360);
+  x.strokeStyle = '#ffffff'; x.lineWidth = 4; x.strokeRect(10, 10, 236, 340);
+  x.fillStyle = '#1a3668'; x.beginPath(); x.arc(128, 145, 64, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#020202'; x.beginPath(); x.arc(106, 135, 14, 0, Math.PI * 2); x.arc(150, 135, 14, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#ffffff'; x.textAlign = 'center';
+  x.font = 'bold 26px Inter, sans-serif'; x.fillText(title, 128, 260);
+  x.font = '16px Inter, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.65)'; x.fillText(sub, 128, 300);
+  return new THREE.CanvasTexture(c);
+}
+
+function makeSecretWallTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#1a1b1f'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#aa2222'; x.font = 'bold 24px monospace'; x.textAlign = 'center';
+  x.fillText('СОН = ЛОВУШКА', 128, 105);
+  x.fillText('06:00 AM', 128, 150);
+  return new THREE.CanvasTexture(c);
+}
+
+// ==================== 25-JOINT REALISTIC VR HANDS + SMARTWATCH ====================
+const XR_JOINT_NAMES = [
+  'wrist',
+  'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip',
+  'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip',
+  'middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip',
+  'ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip',
+  'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'
+];
+
+function createVRHand(isLeft) {
+  const root = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc89e84, roughness: 0.72, metalness: 0.04 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x111216, roughness: 0.9 });
+
+  const ctrlModel = new THREE.Group();
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.28, 12), sleeveMat);
+  arm.rotation.x = Math.PI / 2; arm.position.z = 0.18;
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.022, 0.082), skinMat);
+  palm.position.z = -0.02;
+  ctrlModel.add(arm, palm);
+
+  const fingers = [];
+  const side = isLeft ? 1 : -1;
+  for (let i = 0; i < 4; i++) {
+    const fGroup = new THREE.Group();
+    fGroup.position.set((i - 1.5) * 0.017 * side, 0, -0.06);
+    const len = [0.052, 0.058, 0.054, 0.043][i];
+    const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, len * 0.55, 8), skinMat);
+    seg1.rotation.x = Math.PI / 2; seg1.position.z = -len * 0.27;
+    const tipGroup = new THREE.Group(); tipGroup.position.set(0, 0, -len * 0.55);
+    const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.007, len * 0.48, 8), skinMat);
+    seg2.rotation.x = Math.PI / 2; seg2.position.z = -len * 0.24;
+    tipGroup.add(seg2); fGroup.add(seg1, tipGroup); ctrlModel.add(fGroup);
+    fingers.push({ base: fGroup, tip: tipGroup });
+  }
+  const thumb = new THREE.Group();
+  thumb.position.set(0.038 * side, -0.004, -0.015); thumb.rotation.y = -0.55 * side;
+  const tSeg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.048, 8), skinMat);
+  tSeg.rotation.x = Math.PI / 2; tSeg.position.z = -0.024; thumb.add(tSeg);
+  ctrlModel.add(thumb);
+  root.add(ctrlModel);
+
+  const jointGroup = new THREE.Group();
+  jointGroup.visible = false;
+  const jointMeshes = {};
+  XR_JOINT_NAMES.forEach(jName => {
+    const r = jName.includes('tip') ? 0.0065 : (jName === 'wrist' ? 0.022 : 0.0085);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), skinMat);
+    jointMeshes[jName] = m; jointGroup.add(m);
+  });
+  playerRig.add(jointGroup);
+
+  let watchCtx = null, watchTex = null, watchGroup = null;
+  if (isLeft) {
+    watchGroup = new THREE.Group();
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.005, 8, 20), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.6 }));
+    strap.position.y = -0.032;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.009, 0.048), new THREE.MeshStandardMaterial({ color: 0x0a0a0c, metalness: 0.7, roughness: 0.25 }));
+    const watchCanvas = document.createElement('canvas'); watchCanvas.width = 256; watchCanvas.height = 256;
+    watchCtx = watchCanvas.getContext('2d');
+    watchTex = new THREE.CanvasTexture(watchCanvas);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.040), new THREE.MeshBasicMaterial({ map: watchTex }));
+    screen.rotation.x = -Math.PI / 2; screen.position.y = 0.005;
+    watchGroup.add(strap, body, screen);
+    watchGroup.position.set(0, 0.032, 0.045);
+    root.add(watchGroup);
+  }
+
+  return {
+    root, ctrlModel, fingers, jointGroup, jointMeshes, watchGroup, watchCtx, watchTex,
+    worldPos: new THREE.Vector3(), prevWorldPos: new THREE.Vector3(), vel: new THREE.Vector3(),
+    indexTipPos: new THREE.Vector3(), pinching: false, prevPinching: false,
+    trigger: false, prevTrigger: false, grip: false, prevGrip: false,
+    heldType: null, heldObj: null
+  };
+}
+
+const leftHand = createVRHand(true);
+const rightHand = createVRHand(false);
+playerRig.add(leftHand.root, rightHand.root);
+
+const xrCtrl0 = renderer.xr.getController(0);
+const xrCtrl1 = renderer.xr.getController(1);
+const xrHand0 = renderer.xr.getHand ? renderer.xr.getHand(0) : null;
+const xrHand1 = renderer.xr.getHand ? renderer.xr.getHand(1) : null;
+playerRig.add(xrCtrl0, xrCtrl1);
+if (xrHand0) playerRig.add(xrHand0);
+if (xrHand1) playerRig.add(xrHand1);
+
+const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -4)]);
+const rayMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+const rayR = new THREE.Line(rayGeo, rayMat);
+const rayL = new THREE.Line(rayGeo, rayMat);
+xrCtrl1.add(rayR); xrCtrl0.add(rayL);
+
+// ==================== 3D CINEMATIC INTRO & SPATIAL MENU ====================
+const menuGroup = new THREE.Group();
+scene.add(menuGroup);
+
+function makeTextPlane(w, h, drawFn) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * (h / w));
+  const ctx = c.getContext('2d'); drawFn(ctx, c.width, c.height);
+  const tex = new THREE.CanvasTexture(c);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 1 }));
+  return { mesh, ctx, tex };
+}
+
+const introTitle = makeTextPlane(2.4, 0.7, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.font = '300 78px Inter, sans-serif'; ctx.fillText('SAFT PRESENTS', w / 2, h / 2 + 22);
+});
+introTitle.mesh.position.set(0, 1.55, -2.1); introTitle.mesh.material.opacity = 0;
+menuGroup.add(introTitle.mesh);
+
+const introGame = makeTextPlane(2.6, 0.9, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.font = '700 104px Inter, sans-serif'; ctx.fillText('SFAF 0: SLEEP', w / 2, h / 2 + 10);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '400 38px Inter, sans-serif';
+  ctx.fillText('bysaful', w / 2, h / 2 + 78);
+});
+introGame.mesh.position.set(0, 1.55, -2.1); introGame.mesh.material.opacity = 0;
+menuGroup.add(introGame.mesh);
+
+const ending3DPanel = makeTextPlane(2.8, 0.9, (ctx, w, h) => { ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, w, h); });
+ending3DPanel.mesh.position.set(0, 1.55, -1.8); ending3DPanel.mesh.visible = false;
+menuGroup.add(ending3DPanel.mesh);
+
+const menuButtonsGroup = new THREE.Group();
+menuButtonsGroup.visible = false;
+menuGroup.add(menuButtonsGroup);
+
+const menuBtnList = [];
+let selectedNight = progress.maxNight || 1;
+
+function create3DButton(label, x, y, z, w, h, colorBg, colorTxt, onClick) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * (h / w));
+  const ctx = c.getContext('2d'); const tex = new THREE.CanvasTexture(c);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  mesh.position.set(x, y, z);
+  const btn = { mesh, label, ctx, tex, w: c.width, h: c.height, colorBg, colorTxt, onClick, active: false, hovered: false, pokeCooldown: 0 };
+  btn.redraw = () => {
+    ctx.fillStyle = btn.hovered ? '#1a1a22' : btn.colorBg; ctx.fillRect(0, 0, btn.w, btn.h);
+    ctx.strokeStyle = btn.active ? '#ffffff' : (btn.hovered ? '#ffffff' : 'rgba(255,255,255,0.35)');
+    ctx.lineWidth = btn.active ? 10 : 5; ctx.strokeRect(4, 4, btn.w - 8, btn.h - 8);
+    ctx.fillStyle = btn.colorTxt; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '600 ' + Math.round(btn.h * 0.36) + 'px Inter, sans-serif';
+    ctx.fillText(btn.label, btn.w / 2, btn.h / 2); tex.needsUpdate = true;
+  };
+  btn.redraw(); menuButtonsGroup.add(mesh); menuBtnList.push(btn);
+  return btn;
+}
+
+create3DButton('ИГРАТЬ', 0, 1.78, -1.55, 0.95, 0.25, '#050505', '#ffffff', () => startNight(selectedNight));
+const nightBtns = [];
+for (let n = 1; n <= 5; n++) {
+  const nb = create3DButton('НОЧЬ ' + n, -0.84 + (n - 1) * 0.42, 1.38, -1.55, 0.38, 0.20, '#050505', '#ffffff', () => {
+    selectedNight = n; refreshMenuSelection();
+  });
+  nightBtns.push(nb);
+}
+const night6Btn = create3DButton('НОЧЬ 6: БЕЗУМИЕ', 0, 1.06, -1.55, 1.25, 0.22, '#240505', '#ff4d4d', () => {
+  selectedNight = 6; refreshMenuSelection(); startNight(6);
+});
+
+function refreshMenuSelection() {
+  nightBtns.forEach((b, idx) => { b.active = (selectedNight === idx + 1); b.redraw(); });
+  night6Btn.mesh.visible = !!progress.unlockedNight6;
+  night6Btn.active = (selectedNight === 6); night6Btn.redraw();
+}
+refreshMenuSelection();
+
+// ==================== DETAILED OFFICE, OBSERVATION WINDOW & PROPS ====================
+const officeGroup = new THREE.Group();
+officeGroup.visible = false;
+scene.add(officeGroup);
+
+const wallTex = makeNoiseTex(256, 256, '#1a1b1f', '#070709', true);
+const floorTex = makeNoiseTex(256, 256, '#131316', '#050505', false);
+const woodTex = makeNoiseTex(256, 256, '#2b1e16', '#120b07', true);
+const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.92 });
+const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95 });
+const deskMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.78 });
+const metalMat = new THREE.MeshStandardMaterial({ color: 0x22252b, metalness: 0.75, roughness: 0.45 });
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), floorMat);
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+officeGroup.add(floor);
+
+const ceiling = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 3.6), wallMat);
+ceiling.position.set(0, 2.75, 0);
+officeGroup.add(ceiling);
+
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 0.15), wallMat);
+backWall.position.set(0, 1.4, 1.55);
+officeGroup.add(backWall);
+
+// Front Wall with LARGE FNAF-1 STYLE OBSERVATION WINDOW looking into dark corridor!
+const frontWallBottom = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 0.15), wallMat); frontWallBottom.position.set(0, 0.475, -1.55);
+const frontWallTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.65, 0.15), wallMat); frontWallTop.position.set(0, 2.475, -1.55);
+const frontWallL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.15), wallMat); frontWallL.position.set(-1.425, 1.55, -1.55);
+const frontWallR = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.15), wallMat); frontWallR.position.set(1.425, 1.55, -1.55);
+officeGroup.add(frontWallBottom, frontWallTop, frontWallL, frontWallR);
+
+// Metal Window Frame + Cracked Dusty Glass + Slanted Blinds
+const winFrame = new THREE.Group();
+winFrame.position.set(0, 1.55, -1.55);
+const wfTop = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.06, 0.19), metalMat); wfTop.position.y = 0.61;
+const wfBot = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.06, 0.19), metalMat); wfBot.position.y = -0.61;
+const wfL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.26, 0.19), metalMat); wfL.position.x = -0.94;
+const wfR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.26, 0.19), metalMat); wfR.position.x = 0.94;
+const winGlass = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.84, 1.18),
+  new THREE.MeshStandardMaterial({
+    map: makeGlassTex(), transparent: true, opacity: 0.48, roughness: 0.18, metalness: 0.35, side: THREE.DoubleSide
+  })
+);
+winFrame.add(wfTop, wfBot, wfL, wfR, winGlass);
+for (let b = 0; b < 5; b++) {
+  const blind = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.028, 0.01), new THREE.MeshStandardMaterial({ color: 0x353840, roughness: 0.6 }));
+  blind.position.set(0, 0.48 - b * 0.11, 0.06);
+  blind.rotation.x = 0.45;
+  blind.rotation.z = (b === 3 ? -0.09 : (b === 4 ? 0.06 : 0));
+  winFrame.add(blind);
+}
+officeGroup.add(winFrame);
+
+// Corridor Storm / Lightning Light outside the window
+const stormLight = new THREE.PointLight(0x8aa8ff, 0, 12, 1.4);
+stormLight.position.set(-0.5, 2.2, -3.5);
+officeGroup.add(stormLight);
+
+// Left Wall & Wooden Door (NO armor!)
+const leftWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.8, 1.3), wallMat); leftWallBack.position.set(-1.85, 1.4, 0.95);
+const leftWallFront = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.8, 0.8), wallMat); leftWallFront.position.set(-1.85, 1.4, -1.2);
+const leftWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 1.15), wallMat); leftWallTop.position.set(-1.85, 2.45, -0.25);
+officeGroup.add(leftWallBack, leftWallFront, leftWallTop);
+
+const doorPivot = new THREE.Group();
+doorPivot.position.set(-1.82, 0, -0.80);
+const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.08, 1.06), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.7 }));
+doorMesh.position.set(0, 1.04, 0.53); doorMesh.castShadow = true;
+const doorHandle = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), new THREE.MeshStandardMaterial({ color: 0x998866, metalness: 0.8, roughness: 0.3 }));
+doorHandle.position.set(0.07, 0.98, 0.92);
+doorPivot.add(doorMesh, doorHandle);
+officeGroup.add(doorPivot);
+
+const splinters = [];
+for (let i = 0; i < 18; i++) {
+  const sp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 0.11), deskMat);
+  sp.visible = false; officeGroup.add(sp);
+  splinters.push({ mesh: sp, vel: new THREE.Vector3(), rot: new THREE.Vector3() });
+}
+
+// Right Wall + Short 2m Vent Shaft + Broken Old Flashlight Inside
+const rightWallFront = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.8, 1.5), wallMat); rightWallFront.position.set(1.85, 1.4, -0.85);
+const rightWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.8, 0.8), wallMat); rightWallBack.position.set(1.85, 1.4, 1.2);
+const rightWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.65, 1.0), wallMat); rightWallTop.position.set(1.85, 1.98, 0.35);
+officeGroup.add(rightWallFront, rightWallBack, rightWallTop);
+
+const ventMat = new THREE.MeshStandardMaterial({ color: 0x1c1e22, metalness: 0.55, roughness: 0.65 });
+const ventFloor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 1.0), ventMat); ventFloor.position.set(2.9, 0.02, 0.35);
+const ventCeil = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 1.0), ventMat); ventCeil.position.set(2.9, 1.15, 0.35);
+const ventSideL = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.15, 0.08), ventMat); ventSideL.position.set(2.9, 0.58, -0.15);
+const ventSideR = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.15, 0.08), ventMat); ventSideR.position.set(2.9, 0.58, 0.85);
+const ventEnd = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 1.0), ventMat); ventEnd.position.set(3.92, 0.58, 0.35);
+officeGroup.add(ventFloor, ventCeil, ventSideL, ventSideR, ventEnd);
+
+const noteMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.46, 0.34),
+  new THREE.MeshStandardMaterial({ map: makeNoteTex(), roughness: 0.9, side: THREE.DoubleSide })
+);
+noteMesh.position.set(3.05, 0.65, -0.10); noteMesh.rotation.z = -0.06;
+officeGroup.add(noteMesh);
+
+// Broken old flashlight lying inside the vent
+const brokenFlash = new THREE.Group();
+brokenFlash.position.set(2.75, 0.09, 0.55); brokenFlash.rotation.set(0.1, 0.7, 0.08);
+const bfBody = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.19, 10), new THREE.MeshStandardMaterial({ color: 0x261d19, roughness: 0.85 }));
+bfBody.rotation.x = Math.PI / 2;
+const bfGlass = new THREE.Mesh(new THREE.CircleGeometry(0.025, 10), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+bfGlass.position.z = -0.096; bfGlass.rotation.y = Math.PI;
+brokenFlash.add(bfBody, bfGlass);
+officeGroup.add(brokenFlash);
+
+const ventGrate = new THREE.Group();
+ventGrate.position.set(1.85, 0.58, 0.35);
+const rustMat = new THREE.MeshStandardMaterial({ color: 0x4b2a1b, metalness: 0.7, roughness: 0.75 });
+for (let i = -3; i <= 3; i++) {
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.02, 0.03), rustMat);
+  bar.position.z = i * 0.13; ventGrate.add(bar);
+}
+for (let j = -2; j <= 2; j++) {
+  const hbar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.92), rustMat);
+  hbar.position.y = j * 0.22; ventGrate.add(hbar);
+}
+officeGroup.add(ventGrate);
+
+// Flickering Overhead Lamp
+const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), new THREE.MeshBasicMaterial({ color: 0xdde5ff }));
+lampBulb.position.set(0, 2.58, -0.2);
+const officeLight = new THREE.PointLight(0xb8c6e8, 0.95, 6.8, 1.7);
+officeLight.position.set(0, 2.48, -0.2);
+officeLight.castShadow = true;
+const ambientLight = new THREE.AmbientLight(0x101218, 0.35);
+officeGroup.add(lampBulb, officeLight, ambientLight);
+
+// Desk
+const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.07, 0.82), deskMat);
+deskTop.position.set(0, 0.78, -0.58); deskTop.castShadow = true; deskTop.receiveShadow = true;
+const deskLegL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.72), deskMat); deskLegL.position.set(-0.84, 0.39, -0.58);
+const deskLegR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.72), deskMat); deskLegR.position.set(0.84, 0.39, -0.58);
+officeGroup.add(deskTop, deskLegL, deskLegR);
+
+// ==================== NEW INTERACTIVE OFFICE PROPS ====================
+// 1. Wall Fuse Box / Breaker Switch (Left-Back Wall)
+const breakerGroup = new THREE.Group();
+breakerGroup.position.set(-1.76, 1.35, 0.95);
+breakerGroup.rotation.y = Math.PI / 2;
+const breakerBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.08), metalMat);
+const breakerLed = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0x33ff55 }));
+breakerLed.position.set(0.08, 0.12, 0.045);
+const breakerLever = new THREE.Group();
+breakerLever.position.set(0, 0.02, 0.045);
+const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.14, 0.025), new THREE.MeshStandardMaterial({ color: 0xaa2222 }));
+leverArm.position.y = 0.06;
+breakerLever.add(leverArm);
+breakerGroup.add(breakerBox, breakerLed, breakerLever);
+officeGroup.add(breakerGroup);
+
+// 2. Desk Fan (Spinning + Blows Papers!)
+const fanGroup = new THREE.Group();
+fanGroup.position.set(-0.08, 0.82, -0.78);
+const fanBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.04, 12), metalMat);
+const fanNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), metalMat); fanNeck.position.y = 0.09;
+const fanBlades = new THREE.Group(); fanBlades.position.set(0, 0.19, 0.04);
+for (let i = 0; i < 4; i++) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.11, 0.008), new THREE.MeshStandardMaterial({ color: 0x333842 }));
+  b.position.y = 0.06; b.rotation.y = 0.35;
+  const piv = new THREE.Group(); piv.rotation.z = (i * Math.PI) / 2; piv.add(b);
+  fanBlades.add(piv);
+}
+const fanCage = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.008, 8, 20), metalMat);
+fanCage.position.set(0, 0.19, 0.04);
+fanGroup.add(fanBase, fanNeck, fanBlades, fanCage);
+officeGroup.add(fanGroup);
+
+// 3. Plush Blue Freddy on Desk (Squeaks!)
+const plushGroup = new THREE.Group();
+plushGroup.position.set(0.66, 0.82, -0.76); plushGroup.rotation.y = -0.35;
+const pFur = new THREE.MeshStandardMaterial({ color: 0x163875, roughness: 0.95 });
+const pBody = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), pFur); pBody.position.y = 0.07;
+const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), pFur); pHead.position.y = 0.17;
+const pHat = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.04, 8), new THREE.MeshStandardMaterial({ color: 0x050505 })); pHat.position.y = 0.24;
+[-0.024, 0.024].forEach(ex => {
+  const pe = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  pe.position.set(ex, 0.18, 0.058); plushGroup.add(pe);
+});
+plushGroup.add(pBody, pHead, pHat);
+officeGroup.add(plushGroup);
+
+// 4. Cassette Dictaphone on Desk
+const dictGroup = new THREE.Group();
+dictGroup.position.set(-0.42, 0.83, -0.75); dictGroup.rotation.y = 0.25;
+const dictBody = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.16), new THREE.MeshStandardMaterial({ color: 0x1f2128, roughness: 0.5 }));
+const dictBtn = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.012, 0.025), new THREE.MeshStandardMaterial({ color: 0xaa2222 }));
+dictBtn.position.set(0.03, 0.018, 0.05);
+dictGroup.add(dictBody, dictBtn);
+officeGroup.add(dictGroup);
+
+// 5. Interactive SAFT / bysaful Posters (one peels off to show secret!)
+const secretWall = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), new THREE.MeshStandardMaterial({ map: makeSecretWallTex(), roughness: 0.9 }));
+secretWall.position.set(1.77, 1.55, -0.65); secretWall.rotation.y = -Math.PI / 2;
+officeGroup.add(secretWall);
+
+const posterPeel = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.75), new THREE.MeshStandardMaterial({ map: makePosterTex('SAFT', 'bysaful // 0'), roughness: 0.85, side: THREE.DoubleSide }));
+posterPeel.position.set(1.76, 1.55, -0.65); posterPeel.rotation.y = -Math.PI / 2;
+officeGroup.add(posterPeel);
+
+const posterStatic = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshStandardMaterial({ map: makePosterTex('SLEEP', 'KEEP QUIET'), roughness: 0.85 }));
+posterStatic.position.set(-1.76, 1.65, -1.2); posterStatic.rotation.y = Math.PI / 2;
+officeGroup.add(posterStatic);
+
+// 6. Hot Coffee Mug with Rising 3D Steam + Crumpled Paper Balls + Stapler
+const steamParticles = [];
+for (let i = 0; i < 6; i++) {
+  const st = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 }));
+  st.position.set(0.05 + (Math.random() - 0.5) * 0.02, 0.93 + i * 0.04, -0.40);
+  officeGroup.add(st);
+  steamParticles.push({ mesh: st, phase: i * 0.6 });
+}
+
+const throwables = [];
+function makeThrowable(mesh, homePos, isPaper = false) {
+  mesh.position.copy(homePos); officeGroup.add(mesh);
+  const obj = { mesh, homePos: homePos.clone(), vel: new THREE.Vector3(), thrown: false, respawnTimer: 0, isPaper };
+  throwables.push(obj);
+  return obj;
+}
+const mugGroup = new THREE.Group();
+mugGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.095, 12), new THREE.MeshStandardMaterial({ color: 0xd9d9dc, roughness: 0.4 })));
+makeThrowable(mugGroup, new THREE.Vector3(0.05, 0.865, -0.40));
+
+const staplerGroup = new THREE.Group();
+staplerGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.036), new THREE.MeshStandardMaterial({ color: 0x6a1414, roughness: 0.45 })));
+makeThrowable(staplerGroup, new THREE.Vector3(0.58, 0.84, -0.62));
+
+// Crumpled papers blown by the fan!
+for (let p = 0; p < 3; p++) {
+  const pm = new THREE.Mesh(new THREE.DodecahedronGeometry(0.026, 0), new THREE.MeshStandardMaterial({ color: 0xd0ccc2, roughness: 0.9 }));
+  makeThrowable(pm, new THREE.Vector3(-0.18 + p * 0.16, 0.84, -0.52), true);
+}
+
+// 7. Dynamo Flashlight with Volumetric Cone Beam!
+const flashlightGroup = new THREE.Group();
+const flHome = new THREE.Vector3(-0.36, 0.85, -0.45);
+flashlightGroup.position.copy(flHome);
+const flBody = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x15171c, metalness: 0.6, roughness: 0.4 }));
+flBody.rotation.x = Math.PI / 2;
+const flHead = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.026, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0x2a2d35, metalness: 0.8, roughness: 0.3 }));
+flHead.rotation.x = Math.PI / 2; flHead.position.z = -0.13;
+const flLens = new THREE.Mesh(new THREE.CircleGeometry(0.032, 12), new THREE.MeshBasicMaterial({ color: 0xffffdd }));
+flLens.rotation.y = Math.PI; flLens.position.z = -0.161;
+flashlightGroup.add(flBody, flHead, flLens);
+
+const flashSpot = new THREE.SpotLight(0xf6f7ff, 0, 19, Math.PI / 7.2, 0.45, 1.25);
+flashSpot.position.set(0, 0, -0.16);
+const flashTarget = new THREE.Object3D(); flashTarget.position.set(0, 0, -5);
+const volBeam = new THREE.Mesh(
+  new THREE.ConeGeometry(1.15, 5.2, 18, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xdce6ff, transparent: true, opacity: 0.065, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+);
+volBeam.rotation.x = Math.PI / 2; volBeam.position.z = -2.76; volBeam.visible = false;
+flashlightGroup.add(flashSpot, flashTarget, volBeam);
+flashSpot.target = flashTarget;
+officeGroup.add(flashlightGroup);
+
+// 8. CCTV Tablet (bysaful)
+const tabletGroup = new THREE.Group();
+const tabHome = new THREE.Vector3(0.32, 0.86, -0.44);
+tabletGroup.position.copy(tabHome); tabletGroup.rotation.x = -0.35;
+const tabBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.018), new THREE.MeshStandardMaterial({ color: 0x09090b, metalness: 0.5, roughness: 0.4 }));
+const tabCanvas = document.createElement('canvas'); tabCanvas.width = 512; tabCanvas.height = 360;
+const tabCtx = tabCanvas.getContext('2d');
+const tabTex = new THREE.CanvasTexture(tabCanvas);
+const tabScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.20), new THREE.MeshBasicMaterial({ map: tabTex }));
+tabScreen.position.z = 0.011;
+tabletGroup.add(tabBody, tabScreen);
+officeGroup.add(tabletGroup);
+
+// 9. Old Phone
+const phoneGroup = new THREE.Group();
+phoneGroup.position.set(-0.66, 0.82, -0.68);
+const phoneBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.6 }));
+const phoneHandset = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.055), new THREE.MeshStandardMaterial({ color: 0x101014, roughness: 0.5 }));
+phoneHandset.position.set(0, 0.06, 0);
+phoneGroup.add(phoneBase, phoneHandset);
+officeGroup.add(phoneGroup);
+
+// ==================== ANIMATRONICS ====================
+function createBlueFreddy() {
+  const g = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color: 0x0e2347, roughness: 0.85 });
+  const belly = new THREE.MeshStandardMaterial({ color: 0x1b3768, roughness: 0.85 });
+  const blk = new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 0.9 });
+  const eyePupil = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.78, 12), fur); torso.position.y = 1.18;
+  const bellyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.62, 12), belly); bellyMesh.position.set(0, 1.18, 0.08);
+  g.add(torso, bellyMesh);
+  [-0.16, 0.16].forEach(x => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.8, 10), fur);
+    leg.position.set(x, 0.4, 0); g.add(leg);
+  });
+  [-0.36, 0.36].forEach(x => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.72, 10), fur);
+    arm.position.set(x, 1.2, 0.06); arm.rotation.z = x < 0 ? 0.15 : -0.15; g.add(arm);
+  });
+
+  const head = new THREE.Group(); head.position.set(0, 1.78, 0);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 14), fur);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.2), belly); snout.position.set(0, -0.04, 0.2);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.05), blk); nose.position.set(0, 0.03, 0.31);
+  [-0.22, 0.22].forEach(x => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), fur);
+    ear.position.set(x, 0.24, 0); head.add(ear);
+  });
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 12), blk); hatBrim.position.y = 0.28;
+  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 12), blk); hatTop.position.y = 0.37;
+  head.add(skull, snout, nose, hatBrim, hatTop);
+
+  [-0.09, 0.09].forEach(x => {
+    const sock = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), blk); sock.position.set(x, 0.06, 0.22);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), eyePupil); pupil.position.set(x, 0.06, 0.265);
+    head.add(sock, pupil);
+  });
+
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.12, 0.05);
+  const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), fur); jawMesh.position.set(0, -0.03, 0.12);
+  jaw.add(jawMesh);
+  for (let t = -3; t <= 3; t++) {
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.02), eyePupil);
+    tooth.position.set(t * 0.03, 0.02, 0.21); jaw.add(tooth);
+  }
+  head.add(jaw); g.add(head);
+  return { group: g, head, jaw };
+}
+const freddy = createBlueFreddy();
+freddy.group.visible = false;
+scene.add(freddy.group);
+
+function createBluePuppet() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x05070c, roughness: 0.9 });
+  const maskMat = new THREE.MeshStandardMaterial({ color: 0x9bb8e8, roughness: 0.35 });
+  const tearMat = new THREE.MeshBasicMaterial({ color: 0x050508 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 1.15, 10), bodyMat); torso.position.y = 1.25;
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.04, 0.9, 8), bodyMat); legs.position.y = 0.45;
+  g.add(torso, legs);
+  [-0.22, 0.22].forEach(x => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 1.05, 8), bodyMat);
+    arm.position.set(x, 1.35, 0.12); arm.rotation.z = x < 0 ? 0.22 : -0.22; arm.rotation.x = -0.35;
+    g.add(arm);
+  });
+
+  const head = new THREE.Group(); head.position.set(0, 2.02, 0.05);
+  const mask = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 14), maskMat); mask.scale.set(0.86, 1.2, 0.72);
+  head.add(mask);
+  [-0.06, 0.06].forEach(x => {
+    const hollow = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), tearMat); hollow.position.set(x, 0.04, 0.12);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 6), eyeMat); dot.position.set(x, 0.04, 0.152);
+    const tear = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.11, 0.015), tearMat); tear.position.set(x, -0.04, 0.13);
+    head.add(hollow, dot, tear);
+  });
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.02), tearMat); mouth.position.set(0, -0.1, 0.13);
+  head.add(mouth); g.add(head);
+  return { group: g, head, mouth };
+}
+const puppet = createBluePuppet();
+puppet.group.visible = false;
+scene.add(puppet.group);
+
+// ==================== GAME STATE ====================
+const state = {
+  phase: 'intro',
+  introTimer: 0,
+  endingTimer: 0,
+  night: 1,
+  timeSec: 0,
+  bpm: 75,
+  inVent: false,
+  fanOn: true,
+  powerOn: true,
+  breakerTimer: 45,
+  stormTimer: 16,
+  stormFlash: 0,
+  posterPeeled: false,
+  doorClosed: false,
+  doorHoldTimer: 0,
+  doorBroken: false,
+  ventGrateRipped: false,
+  ventRipProgress: 0,
+  flashlightOn: false,
+  flashlightCharge: 100,
+  flashlightDropTimer: 0,
+  tabletDropTimer: 0,
+  camIndex: 0,
+  musicBox: 100,
+  windingBox: false,
+  phoneState: 'idle',
+  phoneTimer: 0,
+  subtitleIndex: 0,
+  freddyState: 'far',
+  freddyTimer: 12,
+  freddyDistracted: 0,
+  puppetTimer: 0,
+  jumpscareWho: null,
+  jumpscareTimer: 0,
+  stepTimer: 0,
+  musicStepTimer: 0,
+  lampTimer: 0,
+  shakeCool: 0,
+  pokeCool: 0
+};
+
+const SUBS_N1 = [
+  '«...алло? Сайф, ты меня слышишь?..»',
+  '«Слева за окном коридор... свети туда фонарём, чтобы видеть его.»',
+  '«Если он у двери — вырывай решётку справа и прячься в трубе!»',
+  '«В трубе НЕ свети, когда он уже зашёл в офис. И заводи шкатулку на камере 2...»',
+  '«Если выбьет пробки — дёрни рубильник на левой стене.»'
+];
+const SUBS_N2 = [
+  '«...снова ты, Сайф... он сегодня быстрее...»',
+  '«Кинь кружку, степлер или бумажку в коридор, чтобы отвлечь его...»',
+  '«Не забывай заводить музыкальную шкатулку, иначе придёт Марионетка...»'
+];
+
+function startNight(n) {
+  audio.init();
+  state.phase = 'playing';
+  state.night = n;
+  state.timeSec = 0;
+  state.bpm = 75;
+  state.inVent = false;
+  state.fanOn = true; audio.setFanSound(true);
+  state.powerOn = true; breakerLed.material.color.setHex(0x33ff55); breakerLever.rotation.x = 0.5;
+  state.breakerTimer = 42 + Math.random() * 25;
+  state.stormTimer = 14; state.stormFlash = 0;
+  state.posterPeeled = false; posterPeel.rotation.set(0, -Math.PI / 2, 0); posterPeel.position.set(1.76, 1.55, -0.65);
+
+  state.doorClosed = false; state.doorHoldTimer = 0; state.doorBroken = false;
+  state.ventGrateRipped = false; state.ventRipProgress = 0;
+  state.flashlightOn = false; state.flashlightCharge = 100;
+  state.flashlightDropTimer = 0; state.tabletDropTimer = 0;
+  state.camIndex = 0; state.musicBox = 100; state.windingBox = false;
+  state.freddyState = 'far'; state.freddyTimer = 14 / NIGHT_CFG[n].aggro;
+  state.freddyDistracted = 0; state.puppetTimer = 0; state.jumpscareWho = null;
+
+  leftHand.heldType = null; leftHand.heldObj = null;
+  rightHand.heldType = null; rightHand.heldObj = null;
+
+  doorPivot.rotation.y = 1.4; doorMesh.visible = true; doorHandle.visible = true;
+  splinters.forEach(s => s.mesh.visible = false);
+  ventGrate.visible = true; ventGrate.position.set(1.85, 0.58, 0.35); ventGrate.rotation.set(0, 0, 0);
+
+  flashlightGroup.position.copy(flHome); flashlightGroup.rotation.set(0, 0, 0);
+  tabletGroup.position.copy(tabHome); tabletGroup.rotation.set(-0.35, 0, 0);
+  throwables.forEach(t => { t.mesh.position.copy(t.homePos); t.thrown = false; t.vel.set(0, 0, 0); });
+
+  freddy.group.position.set(-0.4, 0, -4.5); freddy.group.visible = true;
+  puppet.group.visible = false;
+
+  playerRig.position.set(0, 0, 0.25);
+  menuGroup.visible = false; ending3DPanel.mesh.visible = false; officeGroup.visible = true;
+  rayR.visible = false; rayL.visible = false;
+
+  state.subtitleIndex = 0;
+  if (n === 1 || n === 2) { state.phoneState = 'ringing'; state.phoneTimer = 0; }
+  else if (n === 3) { state.phoneState = 'dialtone'; state.phoneTimer = 0; }
+  else state.phoneState = 'dead';
+  set3DSubtitle('');
+}
+
+function show3DEnding(msg) {
+  state.phase = 'ending'; state.endingTimer = 4.5;
+  officeGroup.visible = false; freddy.group.visible = false; puppet.group.visible = false;
+  flashSpot.intensity = 0; volBeam.visible = false; audio.setLampHum(0); audio.setFanSound(false);
+  set3DSubtitle(''); playerRig.position.set(0, 0, 0.25);
+
+  const ctx = ending3DPanel.ctx;
+  ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, 1024, 330);
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '300 44px Inter, sans-serif'; ctx.fillText(msg, 512, 165);
+  ending3DPanel.tex.needsUpdate = true;
+  menuGroup.visible = true; menuButtonsGroup.visible = false; ending3DPanel.mesh.visible = true;
+}
+
+function returnToMenu() {
+  state.phase = 'menu'; menuGroup.visible = true; menuButtonsGroup.visible = true;
+  ending3DPanel.mesh.visible = false; introTitle.mesh.material.opacity = 0; introGame.mesh.material.opacity = 0;
+  officeGroup.visible = false; rayR.visible = true; rayL.visible = true;
+  refreshMenuSelection();
+}
+
+function triggerJumpscare(who) {
+  if (state.phase !== 'playing') return;
+  state.phase = 'jumpscare'; state.jumpscareWho = who; state.jumpscareTimer = 1.65;
+  set3DSubtitle(''); audio.playJumpscare();
+}
+
+function winNight() {
+  if (state.night >= progress.maxNight && state.night < 6) progress.maxNight = Math.min(6, state.night + 1);
+  if (state.night === 5) {
+    progress.unlockedNight6 = true; saveProgress(progress);
+    show3DEnding('Просыпайся, Сайф. Тебе пора на работу.');
+  } else if (state.night === 6) {
+    saveProgress(progress); show3DEnding('06:00 AM — БЕЗУМИЕ ПРОЙДЕНО. bysaful');
+  } else {
+    saveProgress(progress); show3DEnding('06:00 AM — НОЧЬ ' + state.night + ' ПРОЙДЕНА');
+  }
+}
+
+// ==================== WEBXR ENTRY ====================
+const vrGate = document.getElementById('vrGate');
+const vrMsg = document.getElementById('vrMsg');
+document.getElementById('btnEnterVR').addEventListener('click', async () => {
+  audio.init();
+  if (!navigator.xr) { vrMsg.textContent = 'WebXR не найден. Откройте в браузере Meta Quest.'; return; }
+  try {
+    const supported = await navigator.xr.isSessionSupported('immersive-vr');
+    if (!supported) { vrMsg.textContent = 'Режим immersive-vr недоступен на этом устройстве.'; return; }
+    const session = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['hand-tracking', 'local-floor', 'bounded-floor']
+    });
+    renderer.xr.setSession(session);
+    vrGate.style.display = 'none';
+    session.addEventListener('end', () => { vrGate.style.display = 'flex'; });
+  } catch (e) {
+    vrMsg.textContent = 'Не удалось запустить VR-сессию.';
+  }
+});
+
+// ==================== VR HAND & CONTROLLER PHYSICS ====================
+const raycaster = new THREE.Raycaster();
+const tmpMat = new THREE.Matrix4();
+
+function syncVRHandInput(handObj, ctrl, xrHand, inputSrcIdx, dt) {
+  const session = renderer.xr.getSession();
+  const inputSrc = session && session.inputSources ? session.inputSources[inputSrcIdx] : null;
+  handObj.prevPinching = handObj.pinching;
+  handObj.prevTrigger = handObj.trigger;
+  handObj.prevGrip = handObj.grip;
+  handObj.prevWorldPos.copy(handObj.worldPos);
+
+  if (xrHand && xrHand.joints && xrHand.joints['wrist'] && xrHand.joints['wrist'].visible) {
+    handObj.ctrlModel.visible = false; handObj.jointGroup.visible = true;
+    XR_JOINT_NAMES.forEach(jName => {
+      const j = xrHand.joints[jName]; const m = handObj.jointMeshes[jName];
+      if (j && j.visible) { m.visible = true; m.position.copy(j.position); }
+      else m.visible = false;
+    });
+    const wrist = xrHand.joints['wrist'];
+    handObj.root.position.copy(wrist.position); handObj.root.quaternion.copy(wrist.quaternion);
+    const tTip = xrHand.joints['thumb-tip']; const iTip = xrHand.joints['index-finger-tip'];
+    if (tTip && iTip) {
+      handObj.indexTipPos.copy(iTip.position).applyMatrix4(playerRig.matrixWorld);
+      const d = tTip.position.distanceTo(iTip.position);
+      handObj.pinching = d < 0.032; handObj.trigger = handObj.pinching; handObj.grip = d < 0.042;
+    }
+  } else {
+    handObj.ctrlModel.visible = true; handObj.jointGroup.visible = false;
+    handObj.root.position.copy(ctrl.position); handObj.root.quaternion.copy(ctrl.quaternion);
+    handObj.indexTipPos.copy(handObj.root.position).add(new THREE.Vector3(0, 0, -0.09).applyQuaternion(handObj.root.quaternion)).applyMatrix4(playerRig.matrixWorld);
+    if (inputSrc && inputSrc.gamepad) {
+      const gp = inputSrc.gamepad;
+      handObj.trigger = !!(gp.buttons[0] && gp.buttons[0].pressed);
+      handObj.grip = !!(gp.buttons[1] && gp.buttons[1].pressed);
+    } else { handObj.trigger = false; handObj.grip = false; }
+    const curl = handObj.grip ? 0.9 : (handObj.trigger ? 0.5 : 0.2);
+    handObj.fingers.forEach(f => { f.base.rotation.x = -curl; f.tip.rotation.x = -curl * 0.85; });
+  }
+  handObj.root.getWorldPosition(handObj.worldPos);
+  if (dt > 0.0001) handObj.vel.subVectors(handObj.worldPos, handObj.prevWorldPos).divideScalar(dt);
+}
+
+function checkMenuVRInteraction(handObj, ctrl) {
+  menuBtnList.forEach(b => {
+    if (!b.mesh.visible || b.pokeCooldown > 0) return;
+    const bPos = new THREE.Vector3(); b.mesh.getWorldPosition(bPos);
+    if (handObj.indexTipPos.distanceTo(bPos) < 0.16 && Math.abs(handObj.indexTipPos.z - bPos.z) < 0.08) {
+      b.pokeCooldown = 0.5; audio.playClick(760); b.onClick();
+    }
+  });
+  tmpMat.identity().extractRotation(ctrl.matrixWorld);
+  const dir = new THREE.Vector3(0, 0, -1).applyMatrix4(tmpMat);
+  const org = new THREE.Vector3().setFromMatrixPosition(ctrl.matrixWorld);
+  raycaster.set(org, dir);
+  const hits = raycaster.intersectObjects(menuBtnList.filter(b => b.mesh.visible).map(b => b.mesh));
+  if (hits.length > 0) {
+    const b = menuBtnList.find(x => x.mesh === hits[0].object);
+    if (b) {
+      b.hovered = true; b.redraw();
+      if (handObj.trigger && !handObj.prevTrigger) { audio.playClick(760); b.onClick(); }
+    }
+  }
+}
+
+function handleVRGrabAndPhysics(handObj, otherHand, dt) {
+  const justGripped = handObj.grip && !handObj.prevGrip;
+  const justReleased = !handObj.grip && handObj.prevGrip;
+  const justTriggered = handObj.trigger && !handObj.prevTrigger;
+  const hPos = handObj.worldPos;
+
+  if (justReleased && handObj.heldType) {
+    if (handObj.heldType === 'flashlight') {
+      if (flashlightGroup.position.distanceTo(flHome) > 1.1) state.flashlightDropTimer = 2.0;
+    } else if (handObj.heldType === 'tablet') {
+      if (tabletGroup.position.distanceTo(tabHome) > 1.1) state.tabletDropTimer = 2.0;
+      state.windingBox = false;
+    } else if (handObj.heldType === 'throwable' && handObj.heldObj) {
+      const obj = handObj.heldObj; obj.thrown = true; obj.respawnTimer = 4.5;
+      obj.vel.copy(handObj.vel).multiplyScalar(1.35);
+    }
+    handObj.heldType = null; handObj.heldObj = null;
+  }
+
+  // Trigger while holding Flashlight: toggle ON/OFF (NO instant death in vent unless Freddy is hunting inside!)
+  if (handObj.heldType === 'flashlight' && justTriggered) {
+    state.flashlightOn = !state.flashlightOn;
+    audio.playClick(920);
+    if (state.flashlightOn && state.inVent && state.freddyState === 'office_hunt') {
+      triggerJumpscare('freddy');
+    }
+  }
+  if (handObj.heldType === 'tablet') {
+    if (justTriggered) { state.camIndex = (state.camIndex + 1) % 3; audio.playClick(880); }
+    state.windingBox = (state.camIndex === 1 && handObj.trigger);
+  }
+
+  // Hand velocity shake for Dynamo Flashlight
+  if (handObj.heldType === 'flashlight' && handObj.vel.length() > 1.65 && state.shakeCool <= 0) {
+    state.flashlightCharge = Math.min(100, state.flashlightCharge + 16);
+    state.shakeCool = 0.16; audio.playDynamoShake();
+  }
+
+  // Direct Poke Interactions (Plushie, Fan, Breaker, Dictaphone, Poster)
+  if (state.pokeCool <= 0) {
+    const plushW = new THREE.Vector3(); plushGroup.getWorldPosition(plushW);
+    if (hPos.distanceTo(plushW) < 0.16) {
+      state.pokeCool = 0.35; audio.playPlushSqueak();
+      plushGroup.scale.set(1.15, 0.85, 1.15);
+    }
+    const fanW = new THREE.Vector3(); fanGroup.getWorldPosition(fanW);
+    if (hPos.distanceTo(fanW) < 0.18 && (justGripped || justTriggered)) {
+      state.pokeCool = 0.35; state.fanOn = !state.fanOn;
+      audio.setFanSound(state.fanOn); audio.playClick(600);
+    }
+    const dictW = new THREE.Vector3(); dictGroup.getWorldPosition(dictW);
+    if (hPos.distanceTo(dictW) < 0.16 && (justGripped || justTriggered)) {
+      state.pokeCool = 2.2; audio.playDictaphone();
+    }
+    const brkW = new THREE.Vector3(); breakerLever.getWorldPosition(brkW);
+    if (!state.powerOn && hPos.distanceTo(brkW) < 0.25 && (handObj.grip || handObj.vel.length() > 0.8)) {
+      state.pokeCool = 0.5; state.powerOn = true;
+      breakerLed.material.color.setHex(0x33ff55); breakerLever.rotation.x = 0.5;
+      audio.playBreakerSwitch(true);
+    }
+    if (!state.posterPeeled) {
+      const pW = new THREE.Vector3(); posterPeel.getWorldPosition(pW);
+      if (hPos.distanceTo(pW) < 0.28 && handObj.grip) {
+        state.pokeCool = 0.5; state.posterPeeled = true;
+        posterPeel.rotation.z = 0.45; posterPeel.position.set(1.73, 1.35, -0.55);
+        audio.playClick(350);
+      }
+    }
+  }
+
+  if (justGripped && !handObj.heldType) {
+    const flW = new THREE.Vector3(); flashlightGroup.getWorldPosition(flW);
+    if (hPos.distanceTo(flW) < 0.24) { handObj.heldType = 'flashlight'; audio.playClick(740); return; }
+
+    const tabW = new THREE.Vector3(); tabletGroup.getWorldPosition(tabW);
+    if (hPos.distanceTo(tabW) < 0.28) { handObj.heldType = 'tablet'; audio.playClick(620); return; }
+
+    for (const t of throwables) {
+      if (!t.thrown) {
+        const tw = new THREE.Vector3(); t.mesh.getWorldPosition(tw);
+        if (hPos.distanceTo(tw) < 0.22) { handObj.heldType = 'throwable'; handObj.heldObj = t; audio.playClick(680); return; }
+      }
+    }
+    const dhW = new THREE.Vector3(); doorHandle.getWorldPosition(dhW);
+    if (!state.doorBroken && hPos.distanceTo(dhW) < 0.36) {
+      state.doorClosed = !state.doorClosed; audio.playDoorCreak(state.doorClosed); return;
+    }
+    const phW = new THREE.Vector3(); phoneGroup.getWorldPosition(phW);
+    if (hPos.distanceTo(phW) < 0.28) {
+      if (state.phoneState === 'ringing') { state.phoneState = 'talking'; state.phoneTimer = 0; audio.playClick(400); }
+      else if (state.phoneState === 'talking' || state.phoneState === 'dialtone') {
+        state.phoneState = 'dead'; set3DSubtitle(''); audio.playDoorBreak(); phoneHandset.rotation.z = 0.4;
+      }
+      return;
+    }
+  }
+
+  const phW = new THREE.Vector3(); phoneGroup.getWorldPosition(phW);
+  if ((state.phoneState === 'ringing' || state.phoneState === 'talking' || state.phoneState === 'dialtone') &&
+      hPos.distanceTo(phW) < 0.22 && handObj.vel.length() > 1.8) {
+    state.phoneState = 'dead'; set3DSubtitle(''); audio.playDoorBreak(); phoneHandset.rotation.z = 0.4;
+  }
+
+  // Two-handed / strong yank on Vent Grate
+  if (!state.ventGrateRipped) {
+    const vgW = new THREE.Vector3(); ventGrate.getWorldPosition(vgW);
+    const otherNear = otherHand.grip && otherHand.worldPos.distanceTo(vgW) < 0.48;
+    const thisNear = handObj.grip && hPos.distanceTo(vgW) < 0.48;
+    if (thisNear && (otherNear || handObj.vel.length() > 1.4)) {
+      state.ventRipProgress += dt * (otherNear ? 1.8 : 1.1);
+      ventGrate.rotation.z = 0.22 * state.ventRipProgress;
+      if (state.ventRipProgress >= 1.0) {
+        state.ventGrateRipped = true;
+        ventGrate.position.set(1.5, 0.15, 0.85); ventGrate.rotation.set(0.4, 0.3, 1.35);
+        audio.playVentRip();
+      }
+    }
+  }
+
+  // Physical hand-pulling inside vent
+  if (handObj.grip && !handObj.heldType && handObj.vel.length() > 0.15) {
+    const camW = new THREE.Vector3(); camera.getWorldPosition(camW);
+    if (camW.y < 1.15 && state.ventGrateRipped) {
+      const pull = handObj.vel.clone().multiplyScalar(-0.45 * dt); pull.y = 0;
+      movePlayerVR(pull);
+    }
+  }
+
+  if (handObj.heldType === 'flashlight') {
+    flashlightGroup.position.copy(hPos);
+    flashlightGroup.quaternion.copy(handObj.root.getWorldQuaternion(new THREE.Quaternion()));
+  } else if (handObj.heldType === 'tablet') {
+    tabletGroup.position.copy(hPos);
+    tabletGroup.quaternion.copy(handObj.root.getWorldQuaternion(new THREE.Quaternion()));
+    tabletGroup.rotateX(-0.35);
+  } else if (handObj.heldType === 'throwable' && handObj.heldObj) {
+    handObj.heldObj.mesh.position.copy(hPos);
+    handObj.heldObj.mesh.quaternion.copy(handObj.root.getWorldQuaternion(new THREE.Quaternion()));
+  }
+}
+
+function movePlayerVR(delta) {
+  const camW = new THREE.Vector3(); camera.getWorldPosition(camW);
+  const nx = playerRig.position.x + delta.x;
+  const nz = playerRig.position.z + delta.z;
+  const canEnterVent = state.ventGrateRipped && camW.y < 1.15 && (camW.z + delta.z) > -0.05 && (camW.z + delta.z) < 0.75;
+  const maxX = canEnterVent ? 3.45 : 1.52;
+  playerRig.position.x = Math.max(-1.52, Math.min(maxX, nx));
+  playerRig.position.z = Math.max(-0.2, Math.min(1.25, nz));
+}
+
+// ==================== WATCH & CCTV RENDERERS ====================
+function updateSmartwatch() {
+  if (!leftHand.watchCtx) return;
+  const ctx = leftHand.watchCtx;
+  ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, 240, 240);
+
+  const hr = Math.min(6, Math.floor((state.timeSec / NIGHT_DURATION) * 6));
+  const displayHr = hr === 0 ? '12' : '0' + hr;
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+  ctx.font = '700 44px Inter, sans-serif'; ctx.fillText(displayHr + ':00 AM', 128, 92);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '400 20px Inter, sans-serif';
+  ctx.fillText('НОЧЬ ' + state.night + (state.night === 6 ? ' [БЕЗУМИЕ]' : ''), 128, 128);
+
+  ctx.fillStyle = state.bpm > 125 ? '#ff4444' : '#ffffff';
+  ctx.font = '600 34px Inter, sans-serif'; ctx.fillText('♥ ' + Math.round(state.bpm) + ' BPM', 128, 185);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '400 18px Inter, sans-serif';
+  ctx.fillText('bysaful', 128, 226);
+  leftHand.watchTex.needsUpdate = true;
+}
+
+function updateCCTVScreen(tNow) {
+  const ctx = tabCtx;
+  ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, 512, 360);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
+  ctx.strokeRect(110, 70, 292, 200);
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(110, 70); ctx.moveTo(512, 0); ctx.lineTo(402, 70);
+  ctx.moveTo(0, 360); ctx.lineTo(110, 270); ctx.moveTo(512, 360); ctx.lineTo(402, 270);
+  ctx.stroke();
+
+  const camNames = ['CAM 01 — ТЁМНЫЙ КОРИДОР', 'CAM 02 — ЗАЛ МАРИОНЕТКИ', 'CAM 03 — ПОРОГ ОФИСА'];
+  if (state.camIndex === 0 && state.freddyState === 'hall') {
+    ctx.fillStyle = '#0c1f42'; ctx.fillRect(210, 105, 92, 165);
+    ctx.beginPath(); ctx.arc(256, 95, 36, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(240, 88, 5, 5); ctx.fillRect(267, 88, 5, 5);
+  } else if (state.camIndex === 2 && state.freddyState === 'door') {
+    ctx.fillStyle = '#0d224a'; ctx.beginPath(); ctx.arc(256, 155, 72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(228, 140, 7, 7); ctx.fillRect(277, 140, 7, 7);
+  } else if (state.camIndex === 1) {
+    ctx.fillStyle = '#151822'; ctx.fillRect(196, 210, 120, 60);
+    const emerge = Math.max(0, (100 - state.musicBox) / 100);
+    if (emerge > 0.15) {
+      const yTop = 210 - emerge * 130;
+      ctx.fillStyle = '#090c14'; ctx.fillRect(238, yTop + 32, 36, 210 - yTop);
+      ctx.fillStyle = '#9bb8e8'; ctx.beginPath(); ctx.ellipse(256, yTop + 20, 20, 28, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#050508'; ctx.fillRect(245, yTop + 12, 6, 8); ctx.fillRect(261, yTop + 12, 6, 8);
+    }
+    ctx.fillStyle = state.musicBox < 25 ? '#ff3333' : '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('ШКАТУЛКА: ' + Math.round(state.musicBox) + '% [КУРОК]', 26, 326);
+    ctx.strokeStyle = '#ffffff'; ctx.strokeRect(26, 334, 460, 12);
+    ctx.fillRect(28, 336, 4.56 * state.musicBox, 8);
+  }
+
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  for (let i = 0; i < 120; i++) ctx.fillRect(Math.random() * 512, Math.random() * 360, 18 + Math.random() * 40, 2);
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px monospace'; ctx.fillText(camNames[state.camIndex], 20, 32);
+  ctx.fillStyle = (Math.floor(tNow * 2) % 2 === 0) ? '#ff3333' : 'rgba(255,255,255,0.3)';
+  ctx.fillText('● REC', 430, 32);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '14px sans-serif'; ctx.fillText('bysaful CCTV', 404, 350);
+  tabTex.needsUpdate = true;
+}
+
+// ==================== MAIN VR LOOP ====================
+const clock = new THREE.Clock();
+
+function update(dt, tNow) {
+  if (state.shakeCool > 0) state.shakeCool -= dt;
+  if (state.pokeCool > 0) state.pokeCool -= dt;
+  menuBtnList.forEach(b => { if (b.pokeCooldown > 0) b.pokeCooldown -= dt; });
+
+  syncVRHandInput(leftHand, xrCtrl0, xrHand0, 0, dt);
+  syncVRHandInput(rightHand, xrCtrl1, xrHand1, 1, dt);
+
+  if (state.phase === 'intro') {
+    state.introTimer += dt;
+    if (state.introTimer < 2.8) introTitle.mesh.material.opacity = Math.min(1, state.introTimer * 0.9);
+    else if (state.introTimer < 4.0) introTitle.mesh.material.opacity = Math.max(0, 1 - (state.introTimer - 2.8) * 1.1);
+    else if (state.introTimer < 7.2) { introTitle.mesh.material.opacity = 0; introGame.mesh.material.opacity = Math.min(1, (state.introTimer - 4.0) * 0.9); }
+    else if (state.introTimer < 8.5) introGame.mesh.material.opacity = Math.max(0, 1 - (state.introTimer - 7.2) * 1.1);
+    else { introTitle.mesh.material.opacity = 0; introGame.mesh.material.opacity = 0; state.phase = 'menu'; menuButtonsGroup.visible = true; }
+  }
+
+  if (state.phase === 'menu') {
+    menuBtnList.forEach(b => { if (b.hovered) { b.hovered = false; b.redraw(); } });
+    checkMenuVRInteraction(leftHand, xrCtrl0);
+    checkMenuVRInteraction(rightHand, xrCtrl1);
+  }
+
+  if (state.phase === 'ending') {
+    state.endingTimer -= dt;
+    if (state.endingTimer <= 0) returnToMenu();
+  }
+
+  if (state.phase === 'playing') {
+    const cfg = NIGHT_CFG[state.night];
+    state.timeSec += dt;
+    if (state.timeSec >= NIGHT_DURATION) { winNight(); return; }
+
+    // Left Thumbstick VR Locomotion
+    const session = renderer.xr.getSession();
+    if (session && session.inputSources && session.inputSources[0] && session.inputSources[0].gamepad) {
+      const axes = session.inputSources[0].gamepad.axes;
+      if (axes.length >= 4) {
+        const sx = Math.abs(axes[2]) > 0.18 ? axes[2] : 0;
+        const sy = Math.abs(axes[3]) > 0.18 ? axes[3] : 0;
+        if (sx !== 0 || sy !== 0) {
+          const camDir = new THREE.Vector3(); camera.getWorldDirection(camDir); camDir.y = 0; camDir.normalize();
+          const camRight = new THREE.Vector3(-camDir.z, 0, camDir.x);
+          const move = new THREE.Vector3().addScaledVector(camDir, -sy).addScaledVector(camRight, sx).multiplyScalar(1.8 * dt);
+          movePlayerVR(move);
+        }
+      }
+    }
+
+    handleVRGrabAndPhysics(leftHand, rightHand, dt);
+    handleVRGrabAndPhysics(rightHand, leftHand, dt);
+
+    // Check HMD inside short 2m vent
+    const camWorld = new THREE.Vector3(); camera.getWorldPosition(camWorld);
+    state.inVent = (camWorld.x > 1.88 && camWorld.y < 1.25);
+
+    // FIXED VENT BUG: Jumpscare ONLY if Freddy is actively in office_hunt AND flashlight is ON!
+    if (state.inVent && state.freddyState === 'office_hunt' && state.flashlightOn && state.flashlightCharge > 0) {
+      triggerJumpscare('freddy');
+      return;
+    }
+
+    // Plushie scale recovery & Fan spin + blowing crumpled papers
+    plushGroup.scale.lerp(new THREE.Vector3(1, 1, 1), dt * 10);
+    if (state.fanOn) {
+      fanBlades.rotation.z -= dt * 22;
+      throwables.forEach(t => {
+        if (t.isPaper && !t.thrown && t.mesh.position.z < -0.3) {
+          t.mesh.position.z += dt * 0.18;
+          if (t.mesh.position.z > -0.22) {
+            t.thrown = true; t.vel.set((Math.random() - 0.5) * 0.8, 0.2, 1.2); t.respawnTimer = 6;
+          }
+        }
+      });
+    }
+
+    // Coffee Steam animation
+    steamParticles.forEach(s => {
+      s.phase += dt * 0.9;
+      const p = s.phase % 1;
+      s.mesh.position.y = 0.92 + p * 0.28;
+      s.mesh.material.opacity = Math.sin(p * Math.PI) * 0.22;
+    });
+
+    // Corridor Thunder / Lightning + Breaker Trip
+    state.stormTimer -= dt;
+    if (state.stormTimer <= 0) {
+      state.stormTimer = 18 + Math.random() * 20;
+      state.stormFlash = 0.45;
+      audio.playThunder();
+    }
+    if (state.stormFlash > 0) {
+      state.stormFlash -= dt;
+      stormLight.intensity = state.stormFlash > 0.2 ? 4.5 : (Math.random() < 0.4 ? 3.0 : 0);
+    } else stormLight.intensity = 0;
+
+    if (state.powerOn) {
+      state.breakerTimer -= dt;
+      if (state.breakerTimer <= 0) {
+        state.powerOn = false;
+        state.breakerTimer = 45 + Math.random() * 25;
+        breakerLed.material.color.setHex(0xff2222);
+        breakerLever.rotation.x = -0.5;
+        audio.playBreakerSwitch(false);
+      }
+    }
+
+    // Flickering Office Lamp (off if breaker tripped!)
+    if (state.powerOn) {
+      state.lampTimer -= dt;
+      if (state.lampTimer <= 0) {
+        state.lampTimer = 0.05 + Math.random() * 0.25;
+        const flick = Math.random() < 0.14 ? 0.15 : (0.75 + Math.random() * 0.35);
+        officeLight.intensity = flick;
+        lampBulb.material.color.setScalar(0.5 + flick * 0.5);
+        audio.setLampHum(flick);
+      }
+    } else {
+      officeLight.intensity = 0;
+      lampBulb.material.color.setScalar(0.08);
+      audio.setLampHum(0);
+    }
+
+    if (!state.doorBroken) doorPivot.rotation.y += ((state.doorClosed ? 0 : 1.38) - doorPivot.rotation.y) * Math.min(1, dt * 10);
+
+    // Volumetric Flashlight Beam
+    if (state.flashlightOn && state.flashlightCharge > 0) {
+      state.flashlightCharge = Math.max(0, state.flashlightCharge - dt * 4.5);
+      const lowFlicker = state.flashlightCharge < 22 ? (Math.random() < 0.35 ? 0 : 1.8) : 3.4;
+      flashSpot.intensity = lowFlicker;
+      volBeam.visible = lowFlicker > 0;
+    } else {
+      flashSpot.intensity = 0; volBeam.visible = false;
+    }
+
+    if (state.flashlightDropTimer > 0) {
+      state.flashlightDropTimer -= dt;
+      if (state.flashlightDropTimer <= 0) { flashlightGroup.position.copy(flHome); flashlightGroup.rotation.set(0, 0, 0); }
+    }
+    if (state.tabletDropTimer > 0) {
+      state.tabletDropTimer -= dt;
+      if (state.tabletDropTimer <= 0) { tabletGroup.position.copy(tabHome); tabletGroup.rotation.set(-0.35, 0, 0); }
+    }
+
+    throwables.forEach(t => {
+      if (t.thrown) {
+        t.vel.y -= 9.8 * dt; t.mesh.position.addScaledVector(t.vel, dt); t.mesh.rotation.x += 5 * dt;
+        if (t.mesh.position.y <= 0.05) {
+          t.mesh.position.y = 0.05;
+          if (t.vel.length() > 1.0) {
+            audio.playClatter();
+            if (t.mesh.position.z < -0.8 || t.mesh.position.x < -1.0) state.freddyDistracted = 3.8;
+          }
+          t.vel.set(0, 0, 0);
+        }
+        t.respawnTimer -= dt;
+        if (t.respawnTimer <= 0) { t.thrown = false; t.mesh.position.copy(t.homePos); t.mesh.rotation.set(0, 0, 0); }
+      }
+    });
+
+    if (state.phoneState === 'ringing') {
+      state.phoneTimer += dt;
+      if (Math.floor(state.phoneTimer / 2.2) > Math.floor((state.phoneTimer - dt) / 2.2)) audio.playPhoneRing();
+      if (state.phoneTimer > 16) state.phoneState = 'dead';
+    } else if (state.phoneState === 'talking') {
+      state.phoneTimer += dt;
+      const list = state.night === 1 ? SUBS_N1 : SUBS_N2;
+      const idx = Math.floor(state.phoneTimer / 4.2);
+      if (idx < list.length) {
+        if (idx !== state.subtitleIndex || state.phoneTimer < 0.2) {
+          state.subtitleIndex = idx; set3DSubtitle(list[idx]); audio.playPhoneWhisperBurst();
+        }
+      } else { state.phoneState = 'dead'; set3DSubtitle(''); }
+    } else if (state.phoneState === 'dialtone') {
+      state.phoneTimer += dt;
+      if (state.phoneTimer < 7 && Math.floor(state.phoneTimer / 1.5) > Math.floor((state.phoneTimer - dt) / 1.5)) audio.playDialTone();
+      else if (state.phoneTimer >= 7) state.phoneState = 'dead';
+    }
+
+    if (state.windingBox) {
+      state.musicBox = Math.min(100, state.musicBox + dt * 26);
+      state.musicStepTimer -= dt;
+      if (state.musicStepTimer <= 0) { state.musicStepTimer = 0.25; audio.playMusicNote(523.25, false); }
+    } else {
+      state.musicBox = Math.max(0, state.musicBox - dt * cfg.puppetDrain);
+      if (state.musicBox > 0 && state.musicBox < 40) {
+        state.musicStepTimer -= dt;
+        if (state.musicStepTimer <= 0) { state.musicStepTimer = 0.55; audio.playMusicNote([392, 349, 330, 293][Math.floor(Math.random() * 4)], false); }
+      }
+    }
+    if (state.musicBox <= 0) {
+      state.puppetTimer += dt; state.musicStepTimer -= dt;
+      if (state.musicStepTimer <= 0) { state.musicStepTimer = 0.28; audio.playMusicNote([392, 311, 277][Math.floor(Math.random() * 3)], true); }
+      if (state.puppetTimer > 5.5) { triggerJumpscare('puppet'); return; }
+    } else state.puppetTimer = 0;
+
+    // Blue Freddy AI (visible in dark corridor behind observation window when in 'hall'!)
+    if (state.freddyDistracted > 0) state.freddyDistracted -= dt;
+    else {
+      state.freddyTimer -= dt;
+      if (state.freddyState === 'far' && state.freddyTimer <= 0) {
+        state.freddyState = 'hall'; state.freddyTimer = 8 / cfg.aggro;
+        freddy.group.position.set(-0.25, 0, -2.85); freddy.group.lookAt(0, 1.5, 0);
+        audio.playFootstep(-0.2, 2.5);
+      } else if (state.freddyState === 'hall') {
+        state.stepTimer -= dt;
+        if (state.stepTimer <= 0) { state.stepTimer = 1.1 / cfg.freddySpeed; audio.playFootstep(-0.7, 1.6); }
+        if (state.freddyTimer <= 0) {
+          state.freddyState = 'door'; state.doorHoldTimer = cfg.doorHold; state.freddyTimer = 4.0;
+          freddy.group.position.set(-2.35, 0, -0.35); freddy.group.lookAt(0, 0, 0);
+          audio.playFootstep(-1.0, 0.8);
+        }
+      } else if (state.freddyState === 'door') {
+        if (state.doorClosed && !state.doorBroken) {
+          state.doorHoldTimer -= dt;
+          doorPivot.rotation.y = (Math.random() - 0.5) * 0.08;
+          if (state.doorHoldTimer <= 0) {
+            state.doorBroken = true; state.doorClosed = false; doorMesh.visible = false; doorHandle.visible = false;
+            audio.playDoorBreak();
+            splinters.forEach(s => {
+              s.mesh.visible = true;
+              s.mesh.position.set(-1.7, 0.5 + Math.random() * 1.4, -0.6 + Math.random() * 0.8);
+              s.vel.set(2.5 + Math.random() * 3, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3);
+              s.rot.set(Math.random() * 8, Math.random() * 8, Math.random() * 8);
+            });
+            state.freddyState = 'office_hunt'; state.freddyTimer = 5.5;
+          }
+        } else if (state.freddyTimer <= 0) {
+          state.freddyState = 'office_hunt'; state.freddyTimer = 5.5;
+        }
+      } else if (state.freddyState === 'office_hunt') {
+        freddy.group.position.lerp(new THREE.Vector3(-0.3, 0, 0.2), dt * 1.4);
+        freddy.group.lookAt(state.inVent ? new THREE.Vector3(2.2, 0.6, 0.35) : camWorld);
+        if (!state.inVent && state.freddyTimer < 3.6) { triggerJumpscare('freddy'); return; }
+        if (state.freddyTimer <= 0 && state.inVent) {
+          state.freddyState = 'far'; state.freddyTimer = 15 / cfg.aggro;
+          freddy.group.position.set(-0.4, 0, -5.5);
+        }
+      }
+    }
+
+    splinters.forEach(s => {
+      if (s.mesh.visible && s.mesh.position.y > 0.04) {
+        s.vel.y -= 9.8 * dt; s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.rotation.x += s.rot.x * dt; s.mesh.rotation.y += s.rot.y * dt;
+        if (s.mesh.position.y < 0.04) s.mesh.position.y = 0.04;
+      }
+    });
+
+    let targetBpm = 75;
+    if (state.freddyState === 'hall') targetBpm = 115;
+    if (state.freddyState === 'door' || state.freddyState === 'office_hunt') targetBpm = 168;
+    if (state.musicBox < 18) targetBpm = Math.max(targetBpm, 155);
+    if (state.night === 6) targetBpm = Math.min(180, targetBpm + 12);
+    state.bpm += (targetBpm - state.bpm) * Math.min(1, dt * 2.5);
+    audio.heartTimer -= dt;
+    if (audio.heartTimer <= 0) {
+      audio.heartTimer = 60 / state.bpm;
+      if (state.bpm > 90) audio.playHeartbeat(state.bpm);
+    }
+
+    updateSmartwatch();
+    updateCCTVScreen(tNow);
+  }
+
+  if (state.phase === 'jumpscare') {
+    state.jumpscareTimer -= dt;
+    const camPos = new THREE.Vector3(); const camDir = new THREE.Vector3();
+    camera.getWorldPosition(camPos); camera.getWorldDirection(camDir);
+    const targetPos = camPos.clone().addScaledVector(camDir, 0.58);
+    targetPos.y -= 1.55;
+
+    const who = state.jumpscareWho === 'puppet' ? puppet : freddy;
+    who.group.visible = true; who.group.position.copy(targetPos);
+    who.group.lookAt(camPos.x, targetPos.y, camPos.z);
+    if (state.jumpscareWho === 'freddy') who.jaw.rotation.x = 0.55 + Math.sin(tNow * 40) * 0.2;
+    else who.mouth.scale.y = 2.4;
+
+    strobePlane.visible = (Math.floor(tNow * 28) % 2 === 0);
+    strobePlane.material.opacity = strobePlane.visible ? 0.25 : 0;
+
+    if (state.jumpscareTimer <= 0) {
+      strobePlane.visible = false;
+      show3DEnding('ТЫ НЕ ПРОСНУЛСЯ... (НОЧЬ ' + state.night + ')');
+    }
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(0.05, clock.getDelta());
+  update(dt, clock.elapsedTime);
+  renderer.render(scene, camera);
+});
+})();
+</script>
+</body>
+</html>

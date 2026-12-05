@@ -1,0 +1,2363 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>FIVE NIGHTS // НОЧНАЯ СМЕНА VR — by bysaful</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #040406;
+      color: #e6e8ec;
+      font-family: 'Courier New', Courier, monospace;
+    }
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #hud-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+      z-index: 10;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-box {
+      background: rgba(8, 10, 14, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 10px 14px;
+      border-radius: 6px;
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+    }
+    .title-badge {
+      font-size: 13px;
+      letter-spacing: 1.5px;
+      color: #ff4d4d;
+      font-weight: bold;
+    }
+    .sub-badge {
+      font-size: 11px;
+      color: #9aa3b2;
+      margin-top: 2px;
+    }
+    .stats-box {
+      text-align: right;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .stats-time { font-size: 18px; font-weight: bold; color: #fff; }
+    .stats-power { color: #6ee7b7; font-weight: bold; }
+    .stats-power.low { color: #f87171; animation: blink 0.7s infinite; }
+    @keyframes blink { 50% { opacity: 0.35; } }
+
+    #menu-screen, #end-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: radial-gradient(circle at 50% 35%, rgba(30, 12, 16, 0.92), rgba(4, 4, 6, 0.98));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .menu-card {
+      width: 100%;
+      max-width: 560px;
+      background: rgba(12, 14, 18, 0.94);
+      border: 1px solid rgba(255, 77, 77, 0.35);
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 0 40px rgba(255, 0, 0, 0.14);
+    }
+    .menu-card h1 {
+      font-size: 24px;
+      letter-spacing: 2px;
+      color: #ff4d4d;
+      margin-bottom: 4px;
+    }
+    .menu-card .author {
+      font-size: 12px;
+      color: #9aa3b2;
+      margin-bottom: 18px;
+    }
+    .night-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .btn {
+      background: #181c24;
+      color: #e6e8ec;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .btn:hover { background: #242a36; border-color: #ff4d4d; }
+    .btn.active {
+      background: rgba(255, 77, 77, 0.22);
+      border-color: #ff4d4d;
+      color: #fff;
+      font-weight: bold;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+      border: 1px solid #ef4444;
+      color: #fff;
+      margin-top: 8px;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #dc2626, #991b1b); }
+    .btn-vr {
+      width: 100%;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: bold;
+      letter-spacing: 0.8px;
+      background: linear-gradient(135deg, #0f766e, #115e59);
+      border: 1px solid #2dd4bf;
+      color: #fff;
+      margin-top: 10px;
+    }
+    .btn-vr:hover { background: linear-gradient(135deg, #0d9488, #0f766e); }
+    .btn-vr:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    #custom-night-panel {
+      display: none;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 6px 0;
+      font-size: 12px;
+    }
+    .slider-row label { width: 110px; }
+    .slider-row input[type="range"] { flex: 1; accent-color: #ef4444; }
+    .slider-row span { width: 28px; text-align: right; font-weight: bold; }
+
+    .controls-hint {
+      font-size: 11px;
+      color: #9aa3b2;
+      line-height: 1.5;
+      margin-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-top: 10px;
+    }
+    .bottom-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .vr-status {
+      font-size: 11px;
+      color: #9aa3b2;
+    }
+    .hidden { display: none !important; }
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+      z-index: 15;
+    }
+    #toast-msg {
+      position: fixed;
+      bottom: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(12, 16, 22, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #fef08a;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    #toast-msg.show { opacity: 1; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="webgl-container"></div>
+  <div id="crosshair"></div>
+  <div id="toast-msg"></div>
+
+  <div id="hud-overlay">
+    <div class="top-bar">
+      <div class="panel-box">
+        <div class="title-badge">FIVE NIGHTS // НОЧНАЯ СМЕНА VR</div>
+        <div class="sub-badge" id="hud-night-label">НОЧЬ 1 — by bysaful</div>
+      </div>
+      <div class="panel-box stats-box">
+        <div class="stats-time" id="hud-time">12:00 AM</div>
+        <div class="stats-power" id="hud-power">Энергия: 99%</div>
+        <div id="hud-usage">Нагрузка: 1/4 | Пульс: 72 BPM</div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="panel-box vr-status" id="vr-support-label">Проверка WebXR...</div>
+      <div style="display:flex; gap:8px; pointer-events:auto;">
+        <button class="btn" id="btn-mute-hud">Звук: ВКЛ</button>
+        <button class="btn" id="btn-enter-vr-hud">Войти в VR на Meta Quest 3S</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="menu-screen">
+    <div class="menu-card">
+      <h1>FIVE NIGHTS // НОЧНАЯ СМЕНА VR</h1>
+      <div class="author">Каноничный WebXR-хоррор для Meta Quest 3S • by bysaful</div>
+
+      <div class="night-grid" id="night-selector">
+        <button class="btn active" data-night="1">Ночь 1</button>
+        <button class="btn" data-night="2">Ночь 2</button>
+        <button class="btn" data-night="3">Ночь 3</button>
+        <button class="btn" data-night="4">Ночь 4</button>
+        <button class="btn" data-night="5">Ночь 5</button>
+        <button class="btn" data-night="6">Своя ночь</button>
+      </div>
+
+      <div id="custom-night-panel">
+        <div class="slider-row">
+          <label style="color:#a78bfa;">Бонни (AI)</label>
+          <input type="range" id="ai-bonnie" min="0" max="20" value="5" />
+          <span id="val-bonnie">5</span>
+        </div>
+        <div class="slider-row">
+          <label style="color:#fde047;">Чика (AI)</label>
+          <input type="range" id="ai-chica" min="0" max="20" value="5" />
+          <span id="val-chica">5</span>
+        </div>
+        <div class="slider-row">
+          <label style="color:#f87171;">Фокси (AI)</label>
+          <input type="range" id="ai-foxy" min="0" max="20" value="5" />
+          <span id="val-foxy">5</span>
+        </div>
+        <div class="slider-row">
+          <label style="color:#d97706;">Фредди (AI)</label>
+          <input type="range" id="ai-freddy" min="0" max="20" value="3" />
+          <span id="val-freddy">3</span>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="btn-start-shift">НАЧАТЬ СМЕНУ (12:00 AM)</button>
+      <button class="btn btn-vr" id="btn-enter-vr-menu">Войти в VR на Meta Quest 3S</button>
+
+      <div class="controls-hint">
+        <strong>Meta Quest 3S (VR):</strong> Контроллеры Quest Touch Plus или Hand Tracking. Вытяните указательный палец для нажатия кнопок <b>DOOR / LIGHT</b>, экрана монитора камер, <b>MUTE CALL</b> и носа медведя на постере. Возьмите энергетик справа на столе, чтобы успокоить пульс.<br/>
+        <strong>Просмотр без шлема:</strong> Зажмите мышь / касание для обзора из кресла (1.25 м), кликайте по кнопкам и камерам на экране.
+      </div>
+    </div>
+  </div>
+
+  <div id="end-screen" class="hidden">
+    <div class="menu-card" style="text-align:center;">
+      <h1 id="end-title">6:00 AM</h1>
+      <div class="author" id="end-subtitle">Смена успешно завершена!</div>
+      <p id="end-details" style="font-size:13px; color:#cbd5e1; margin-bottom:18px; line-height:1.5;"></p>
+      <button class="btn btn-primary" id="btn-restart-menu">ВЕРНУТЬСЯ В МЕНЮ</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+
+    // =========================================================================
+    // 1. AUDIO ENGINE (100% Procedural Web Audio API + Spatial 3D)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.fanGain = null;
+        this.fanOsc = null;
+        this.muted = false;
+        this.initialized = false;
+        this.callActive = false;
+        this.callTimer = null;
+        this.toreadorTimer = null;
+      }
+
+      init() {
+        if (this.initialized) {
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.8;
+        this.masterGain.connect(this.ctx.destination);
+        this.initialized = true;
+        this.startFanAmbience();
+      }
+
+      setMuted(m) {
+        this.muted = m;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
+        }
+      }
+
+      startFanAmbience() {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * 2;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * 0.25;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 175;
+
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = 58;
+        const oscGain = this.ctx.createGain();
+        oscGain.gain.value = 0.035;
+
+        this.fanGain = this.ctx.createGain();
+        this.fanGain.gain.value = 0.22;
+
+        noise.connect(filter);
+        filter.connect(this.fanGain);
+        osc.connect(oscGain);
+        oscGain.connect(this.fanGain);
+        this.fanGain.connect(this.masterGain);
+
+        noise.start();
+        osc.start();
+        this.fanOsc = osc;
+      }
+
+      setPowerState(hasPower) {
+        if (!this.fanGain || !this.ctx) return;
+        this.fanGain.gain.setTargetAtTime(hasPower ? 0.22 : 0.0, this.ctx.currentTime, 0.25);
+      }
+
+      playStereoTone(freq, duration, type = 'sine', vol = 0.2, pan = 0, slideTo = null) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(panner);
+        panner.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      playNoiseBurst(duration, lowFreq, highFreq, vol = 0.3, pan = 0) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = (lowFreq + highFreq) * 0.5;
+        filter.Q.value = 1.2;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(panner);
+        panner.connect(this.masterGain);
+        src.start(now);
+      }
+
+      playDoorSlam(pan = 0) {
+        this.playStereoTone(110, 0.28, 'sawtooth', 0.45, pan, 32);
+        this.playNoiseBurst(0.24, 90, 420, 0.55, pan);
+      }
+
+      playLightBuzz(pan = 0) {
+        this.playStereoTone(120, 0.12, 'square', 0.09, pan, 118);
+        this.playNoiseBurst(0.08, 1200, 3200, 0.08, pan);
+      }
+
+      playScareSting(pan = 0) {
+        this.playStereoTone(420, 0.45, 'sawtooth', 0.32, pan, 160);
+        this.playStereoTone(445, 0.45, 'square', 0.22, pan, 175);
+        this.playNoiseBurst(0.3, 600, 2600, 0.25, pan);
+      }
+
+      playButtonClick() {
+        this.playStereoTone(780, 0.045, 'triangle', 0.16, 0, 420);
+      }
+
+      playCamSwitch() {
+        this.playNoiseBurst(0.09, 1200, 4800, 0.2, 0);
+        this.playStereoTone(980, 0.04, 'square', 0.08, 0, 620);
+      }
+
+      playNoseHonk() {
+        this.playStereoTone(520, 0.14, 'triangle', 0.28, 0, 740);
+        setTimeout(() => this.playStereoTone(680, 0.11, 'sine', 0.2, 0, 490), 55);
+      }
+
+      playFootstep(pan = 0) {
+        this.playStereoTone(72, 0.14, 'sine', 0.26, pan, 36);
+        this.playNoiseBurst(0.11, 80, 320, 0.18, pan);
+      }
+
+      playKitchenClank() {
+        this.playStereoTone(920, 0.16, 'triangle', 0.14, 0.65, 510);
+        setTimeout(() => this.playStereoTone(1340, 0.12, 'square', 0.09, 0.7, 780), 90);
+        this.playNoiseBurst(0.18, 900, 3500, 0.14, 0.65);
+      }
+
+      playFreddyLaugh() {
+        const notes = [175, 145, 162, 132];
+        notes.forEach((f, idx) => {
+          setTimeout(() => {
+            this.playStereoTone(f, 0.22, 'sawtooth', 0.22, 0.35, f * 0.85);
+          }, idx * 210);
+        });
+      }
+
+      playFoxyBang() {
+        for (let i = 0; i < 4; i++) {
+          setTimeout(() => {
+            this.playStereoTone(95, 0.18, 'triangle', 0.45, -0.9, 38);
+            this.playNoiseBurst(0.15, 100, 500, 0.48, -0.9);
+          }, i * 170);
+        }
+      }
+
+      playDrinkSip() {
+        this.playNoiseBurst(0.25, 1400, 4000, 0.14, 0.25);
+        this.playStereoTone(440, 0.18, 'sine', 0.12, 0.25, 680);
+      }
+
+      playJumpscare() {
+        if (!this.ctx || this.muted) return;
+        this.playNoiseBurst(1.15, 400, 4200, 0.85, 0);
+        this.playStereoTone(280, 1.1, 'sawtooth', 0.65, -0.3, 620);
+        this.playStereoTone(297, 1.1, 'sawtooth', 0.65, 0.3, 660);
+        this.playStereoTone(140, 1.1, 'square', 0.45, 0, 95);
+      }
+
+      play6AMChime() {
+        const chime = [523.25, 659.25, 587.33, 392.0, 523.25, 587.33, 659.25, 523.25];
+        chime.forEach((f, i) => {
+          setTimeout(() => {
+            this.playStereoTone(f, 0.75, 'sine', 0.25, 0, f * 0.99);
+          }, i * 520);
+        });
+      }
+
+      startPhoneCall(night) {
+        this.stopPhoneCall();
+        this.callActive = true;
+        // Ring twice then speak briefing via Web Speech API + phone beep
+        this.playStereoTone(440, 0.35, 'sine', 0.16, 0.3);
+        setTimeout(() => {
+          if (this.callActive) this.playStereoTone(440, 0.35, 'sine', 0.16, 0.3);
+        }, 550);
+
+        this.callTimer = setTimeout(() => {
+          if (!this.callActive) return;
+          if ('speechSynthesis' in window && !this.muted) {
+            try {
+              window.speechSynthesis.cancel();
+              const msg = new SpeechSynthesisUtterance(
+                night === 1
+                  ? 'Алло, алло! Добро пожаловать на ночную смену в пиццерии Фредди Фазбера. Следи за энергией на часах, проверяй камеры и закрывай двери, если увидишь Бонни слева или Чику справа. Удачи!'
+                  : `Алло! Ночь ${night}. Сегодня аниматроники активнее. Не забывай проверять Пиратскую бухту Фокси и следи за Фредди на камере 4B!`
+              );
+              msg.lang = 'ru-RU';
+              msg.rate = 1.02;
+              msg.pitch = 0.9;
+              msg.volume = 0.75;
+              window.speechSynthesis.speak(msg);
+            } catch (e) {}
+          }
+        }, 1200);
+      }
+
+      stopPhoneCall() {
+        this.callActive = false;
+        if (this.callTimer) clearTimeout(this.callTimer);
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      }
+
+      startToreadorMarch(onDone) {
+        this.stopToreadorMarch();
+        const melody = [
+          [392, 0.3], [440, 0.15], [392, 0.3], [329.6, 0.3],
+          [329.6, 0.3], [329.6, 0.3], [329.6, 0.15], [349.2, 0.15], [392, 0.15], [349.2, 0.15],
+          [329.6, 0.3], [293.6, 0.3], [329.6, 0.3], [261.6, 0.45]
+        ];
+        let delay = 0;
+        melody.forEach(([freq, dur]) => {
+          setTimeout(() => {
+            if (!gameState.running || gameState.gameOver) return;
+            this.playStereoTone(freq, dur * 0.9, 'triangle', 0.24, -0.5);
+          }, delay * 1000);
+          delay += dur * 1.15;
+        });
+        this.toreadorTimer = setTimeout(() => {
+          if (onDone) onDone();
+        }, (delay + 1.1) * 1000);
+      }
+
+      stopToreadorMarch() {
+        if (this.toreadorTimer) clearTimeout(this.toreadorTimer);
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // =========================================================================
+    // 2. GAME STATE & FNAF 1 CANONICAL CONFIGURATION
+    // =========================================================================
+    const HOUR_SECONDS = 45; // 1 in-game hour = 45s real time (6 hours = 270s)
+    const NIGHT_PRESETS = {
+      1: { bonnie: 1, chica: 1, foxy: 0, freddy: 0 },
+      2: { bonnie: 3, chica: 2, foxy: 2, freddy: 0 },
+      3: { bonnie: 4, chica: 5, foxy: 3, freddy: 2 },
+      4: { bonnie: 6, chica: 6, foxy: 6, freddy: 4 },
+      5: { bonnie: 8, chica: 9, foxy: 7, freddy: 5 },
+      6: { bonnie: 5, chica: 5, foxy: 5, freddy: 3 }
+    };
+
+    const CAMERAS = [
+      { id: '1A', name: 'CAM 1A Сцена', pos: [0, 3.1, -13.5], look: [0, 1.5, -17.5], mapX: 0.48, mapY: 0.14 },
+      { id: '1B', name: 'CAM 1B Зал', pos: [3.8, 3.3, -9.2], look: [-1.5, 1.2, -13.2], mapX: 0.48, mapY: 0.34 },
+      { id: '1C', name: 'CAM 1C Пиратская бухта', pos: [-5.6, 2.8, -9.5], look: [-8.5, 1.4, -10.8], mapX: 0.20, mapY: 0.42 },
+      { id: '2A', name: 'CAM 2A Левый коридор', pos: [-2.6, 2.7, -5.8], look: [-2.6, 1.3, -1.5], mapX: 0.28, mapY: 0.65 },
+      { id: '2B', name: 'CAM 2B Угол лев. коридора', pos: [-2.7, 2.5, -2.5], look: [-2.2, 1.2, 0.2], mapX: 0.28, mapY: 0.84 },
+      { id: '4A', name: 'CAM 4A Правый коридор', pos: [2.6, 2.7, -5.8], look: [2.6, 1.3, -1.5], mapX: 0.70, mapY: 0.65 },
+      { id: '4B', name: 'CAM 4B Угол прав. коридора', pos: [2.7, 2.5, -2.5], look: [2.2, 1.2, 0.2], mapX: 0.70, mapY: 0.84 },
+      { id: '6',  name: 'CAM 6 Кухня (АУДИО)', pos: [6.8, 2.8, -8.5], look: [8.0, 1.2, -10.0], mapX: 0.82, mapY: 0.42, audioOnly: true }
+    ];
+
+    const gameState = {
+      running: false,
+      gameOver: false,
+      victory: false,
+      night: 1,
+      elapsed: 0,
+      hour: 0, // 0 = 12 AM .. 6 = 6 AM
+      power: 99,
+      powerOut: false,
+      usage: 1,
+      pulse: 72,
+      pulseCalmBonus: 0,
+      leftDoorClosed: false,
+      rightDoorClosed: false,
+      leftLightOn: false,
+      rightLightOn: false,
+      monitorActive: true,
+      activeCamId: '1A',
+      callMuted: false,
+      energyDrinkCharges: 2,
+      aiLevels: { bonnie: 1, chica: 1, foxy: 0, freddy: 0 },
+      // Animatronic states
+      bonnie: { loc: '1A', timer: 0, atDoorTimer: 0, scaredSting: false },
+      chica:  { loc: '1A', timer: 0, atDoorTimer: 0, scaredSting: false, kitchenTimer: 0 },
+      foxy:   { stage: 0, timer: 0, running: false, runProgress: 0 }, // stage 0..3
+      freddy: { loc: '1A', timer: 0, stallProgress: 0 },
+      jumpscare: { active: false, who: null, timer: 0 }
+    };
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, RENDERER & QUEST 3S WEBXR SETUP
+    // =========================================================================
+    const container = document.getElementById('webgl-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x030305);
+    scene.fog = new THREE.FogExp2(0x030305, 0.045);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 45);
+    // Seated guard eye height ~1.25m even without VR headset
+    const playerRig = new THREE.Group();
+    playerRig.position.set(0, 1.25, 0.35);
+    camera.position.set(0, 0, 0);
+    playerRig.add(camera);
+    scene.add(playerRig);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    // Offscreen CCTV RenderTarget (Quest 3S safe: 384x256, throttled)
+    const cctvRenderTarget = new THREE.WebGLRenderTarget(384, 256, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat
+    });
+    const cctvCamera = new THREE.PerspectiveCamera(68, 384 / 256, 0.1, 30);
+
+    // =========================================================================
+    // 4. PROCEDURAL TEXTURES (Checkered Floor, Brick Wall, Poster, Cupcake)
+    // =========================================================================
+    function createCheckerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const size = 64;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#18181d' : '#c4c4cc';
+          ctx.fillRect(x * size, y * size, size, size);
+        }
+      }
+      // Grime overlay
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 12);
+      return tex;
+    }
+
+    function createBrickWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1b1a1f';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let row = 0; row < 8; row++) {
+        const y = row * 32;
+        const offset = (row % 2) * 32;
+        for (let col = -1; col < 5; col++) {
+          const shade = 24 + Math.floor(Math.random() * 16);
+          ctx.fillStyle = `rgb(${shade}, ${shade - 2}, ${shade + 2})`;
+          ctx.fillRect(col * 64 + offset + 2, y + 2, 60, 28);
+        }
+      }
+      // Red/black checkered stripe across mid-wall (FNAF 1 iconic)
+      ctx.fillStyle = '#0e0e11';
+      ctx.fillRect(0, 112, 256, 24);
+      for (let i = 0; i < 16; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#991b1b' : '#d4d4d8';
+        ctx.fillRect(i * 16, 118, 16, 12);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1);
+      return tex;
+    }
+
+    function createPosterTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 340;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#14131a';
+      ctx.fillRect(0, 0, 256, 340);
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 244, 328);
+
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 26px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText('CELEBRATE!', 128, 44);
+
+      // Freddy face on poster
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(128, 170, 68, 0, Math.PI * 2);
+      ctx.fill();
+      // Ears
+      ctx.beginPath(); ctx.arc(72, 114, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(184, 114, 24, 0, Math.PI * 2); ctx.fill();
+      // Top hat
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(92, 68, 72, 42);
+      ctx.fillRect(76, 106, 104, 12);
+      // Eyes
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath(); ctx.arc(104, 152, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(152, 152, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath(); ctx.arc(104, 152, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(152, 152, 6, 0, Math.PI * 2); ctx.fill();
+      // Snout & Nose (boop target!)
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath(); ctx.ellipse(128, 192, 34, 24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath(); ctx.ellipse(128, 180, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 14px Courier New';
+      ctx.fillText("FREDDY FAZBEAR'S PIZZA", 128, 305);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // =========================================================================
+    // 5. BUILD CANONICAL FNAF 1 OFFICE & PIZZERIA ENVIRONMENT
+    // =========================================================================
+    const interactiveObjects = []; // for raycasting (both VR finger/ray & mouse)
+    const grabbableObjects = [];
+
+    const checkerTex = createCheckerTexture();
+    const wallTex = createBrickWallTexture();
+
+    const floorMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.75, metalness: 0.1 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.45, metalness: 0.7 });
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x2c241d, roughness: 0.7 });
+
+    // Main floor covering office + pizzeria
+    const mainFloor = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), floorMat);
+    mainFloor.rotation.x = -Math.PI / 2;
+    mainFloor.position.set(0, 0, -8);
+    scene.add(mainFloor);
+
+    // Ceiling
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 28),
+      new THREE.MeshStandardMaterial({ color: 0x090a0d, roughness: 0.95 })
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 3.4, -8);
+    scene.add(ceiling);
+
+    // Office Lighting
+    const ambientLight = new THREE.AmbientLight(0x283044, 0.55);
+    scene.add(ambientLight);
+
+    const officeBulb = new THREE.PointLight(0xffdca8, 1.35, 6.5);
+    officeBulb.position.set(0, 2.75, -0.1);
+    scene.add(officeBulb);
+
+    // Office Front Wall (behind desk)
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.4, 0.2), wallMat);
+    frontWall.position.set(0, 1.7, -1.25);
+    scene.add(frontWall);
+
+    // Office Back Wall
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.4, 0.2), wallMat);
+    backWall.position.set(0, 1.7, 1.55);
+    scene.add(backWall);
+
+    // Left Wall with Doorway + Window
+    // Doorway at z: -0.95 to -0.05 (width 0.9), Window at z: 0.05 to 1.05
+    const leftWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 2.9), wallMat);
+    leftWallTop.position.set(-1.85, 2.85, 0.15);
+    scene.add(leftWallTop);
+
+    const leftWallMid = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.3, 0.25), wallMat);
+    leftWallMid.position.set(-1.85, 1.15, 0.02);
+    scene.add(leftWallMid);
+
+    const leftWindowSill = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 1.1), wallMat);
+    leftWindowSill.position.set(-1.85, 0.475, 0.7);
+    scene.add(leftWindowSill);
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x88bbee,
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.1,
+      metalness: 0.1
+    });
+    const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.35, 1.05), glassMat);
+    leftGlass.position.set(-1.85, 1.62, 0.7);
+    scene.add(leftGlass);
+
+    // Right Wall with Doorway + Window
+    const rightWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 2.9), wallMat);
+    rightWallTop.position.set(1.85, 2.85, 0.15);
+    scene.add(rightWallTop);
+
+    const rightWallMid = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.3, 0.25), wallMat);
+    rightWallMid.position.set(1.85, 1.15, 0.02);
+    scene.add(rightWallMid);
+
+    const rightWindowSill = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 1.1), wallMat);
+    rightWindowSill.position.set(1.85, 0.475, 0.7);
+    scene.add(rightWindowSill);
+
+    const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.35, 1.05), glassMat);
+    rightGlass.position.set(1.85, 1.62, 0.7);
+    scene.add(rightGlass);
+
+    // Hanging Ceiling Cables
+    for (let i = 0; i < 6; i++) {
+      const cable = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.8 + (i % 3) * 0.25, 6),
+        new THREE.MeshStandardMaterial({ color: 0x0a0a0c })
+      );
+      cable.position.set(-1.4 + i * 0.55, 2.95, -0.8 + (i % 2) * 0.6);
+      cable.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.18;
+      scene.add(cable);
+    }
+
+    // Blast Doors (Left & Right)
+    const blastDoorMat = new THREE.MeshStandardMaterial({
+      color: 0x3b424d,
+      roughness: 0.35,
+      metalness: 0.8
+    });
+    const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.3, 0.95), blastDoorMat);
+    leftDoor.position.set(-1.82, 3.45, -0.58); // open y=3.45, closed y=1.15
+    scene.add(leftDoor);
+
+    const rightDoor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.3, 0.95), blastDoorMat);
+    rightDoor.position.set(1.82, 3.45, -0.58);
+    scene.add(rightDoor);
+
+    // Hallway Lights (Left & Right Blind Spots)
+    const leftHallLight = new THREE.SpotLight(0xfff4d6, 0, 7, Math.PI / 3.2, 0.4);
+    leftHallLight.position.set(-1.6, 2.2, -0.3);
+    leftHallLight.target.position.set(-2.5, 1.1, -0.35);
+    scene.add(leftHallLight);
+    scene.add(leftHallLight.target);
+
+    const rightHallLight = new THREE.SpotLight(0xfff4d6, 0, 7, Math.PI / 3.2, 0.4);
+    rightHallLight.position.set(1.6, 2.2, 0.15);
+    rightHallLight.target.position.set(2.5, 1.1, 0.4);
+    scene.add(rightHallLight);
+    scene.add(rightHallLight.target);
+
+    // =========================================================================
+    // 6. WALL BUTTON PANELS (DOOR & LIGHT)
+    // =========================================================================
+    const buttonRefs = {};
+    function createWallPanel(side) {
+      const isLeft = side === 'left';
+      const panel = new THREE.Group();
+      panel.position.set(isLeft ? -1.72 : 1.72, 1.25, -0.02);
+      panel.rotation.y = isLeft ? Math.PI / 2 : -Math.PI / 2;
+
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.46, 0.08), darkMetalMat);
+      panel.add(box);
+
+      const doorBtnMat = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        emissive: 0x991b1b,
+        emissiveIntensity: 0.7
+      });
+      const doorBtn = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), doorBtnMat);
+      doorBtn.position.set(0, 0.1, 0.045);
+      doorBtn.userData = { action: isLeft ? 'toggleLeftDoor' : 'toggleRightDoor', label: 'DOOR' };
+      panel.add(doorBtn);
+      interactiveObjects.push(doorBtn);
+
+      const lightBtnMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        emissive: 0x64748b,
+        emissiveIntensity: 0.35
+      });
+      const lightBtn = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), lightBtnMat);
+      lightBtn.position.set(0, -0.1, 0.045);
+      lightBtn.userData = { action: isLeft ? 'toggleLeftLight' : 'toggleRightLight', label: 'LIGHT' };
+      panel.add(lightBtn);
+      interactiveObjects.push(lightBtn);
+
+      buttonRefs[side] = { doorBtn, doorBtnMat, lightBtn, lightBtnMat };
+      scene.add(panel);
+    }
+    createWallPanel('left');
+    createWallPanel('right');
+
+    // =========================================================================
+    // 7. GUARD DESK & INTERACTIVE PROPS (Monitor, Fan, Phone, Poster, Cupcake, Drink)
+    // =========================================================================
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 0.9), deskMat);
+    desk.position.set(0, 0.74, -0.58);
+    scene.add(desk);
+
+    const deskLegL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.8), darkMetalMat);
+    deskLegL.position.set(-1.05, 0.37, -0.58);
+    scene.add(deskLegL);
+
+    const deskLegR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.8), darkMetalMat);
+    deskLegR.position.set(1.05, 0.37, -0.58);
+    scene.add(deskLegR);
+
+    // Poster on Front Wall ("CELEBRATE!") + Boopable Nose!
+    const posterMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.9),
+      new THREE.MeshStandardMaterial({ map: createPosterTexture(), roughness: 0.6 })
+    );
+    posterMesh.position.set(-0.75, 1.68, -1.14);
+    scene.add(posterMesh);
+
+    const posterNoseTarget = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 12, 12),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    posterNoseTarget.position.set(-0.75, 1.65, -1.12);
+    posterNoseTarget.userData = { action: 'boopNose' };
+    scene.add(posterNoseTarget);
+    interactiveObjects.push(posterNoseTarget);
+
+    // Spinning Desk Fan
+    const fanGroup = new THREE.Group();
+    fanGroup.position.set(-0.62, 0.78, -0.68);
+    const fanBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.05, 12), darkMetalMat);
+    const fanStand = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 8), darkMetalMat);
+    fanStand.position.y = 0.12;
+    const fanMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 10), darkMetalMat);
+    fanMotor.rotation.x = Math.PI / 2;
+    fanMotor.position.y = 0.25;
+    const fanBlades = new THREE.Group();
+    fanBlades.position.set(0, 0.25, 0.06);
+    for (let i = 0; i < 4; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.15, 0.008), darkMetalMat);
+      blade.rotation.z = (i * Math.PI) / 2;
+      blade.position.set(Math.cos((i * Math.PI) / 2) * 0.07, Math.sin((i * Math.PI) / 2) * 0.07, 0);
+      fanBlades.add(blade);
+    }
+    const fanCage = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.008, 6, 20),
+      darkMetalMat
+    );
+    fanCage.position.set(0, 0.25, 0.06);
+    fanGroup.add(fanBase, fanStand, fanMotor, fanBlades, fanCage);
+    scene.add(fanGroup);
+
+    // Pink Cupcake with Glowing Eyes (Carl)
+    const cupcakeGroup = new THREE.Group();
+    cupcakeGroup.position.set(0.58, 0.78, -0.75);
+    const wrapper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.05, 0.09, 12),
+      new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 })
+    );
+    wrapper.position.y = 0.045;
+    const frosting = new THREE.Mesh(
+      new THREE.SphereGeometry(0.078, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.45 })
+    );
+    frosting.scale.set(1, 0.8, 1);
+    frosting.position.y = 0.1;
+    const candle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.01, 0.06, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a })
+    );
+    candle.position.y = 0.17;
+    const eyeMatCup = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const cEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), eyeMatCup);
+    cEyeL.position.set(-0.026, 0.11, 0.072);
+    const cEyeR = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), eyeMatCup);
+    cEyeR.position.set(0.026, 0.11, 0.072);
+    cupcakeGroup.add(wrapper, frosting, candle, cEyeL, cEyeR);
+    scene.add(cupcakeGroup);
+
+    // Desk Phone + MUTE CALL Button
+    const phoneGroup = new THREE.Group();
+    phoneGroup.position.set(-0.88, 0.78, -0.45);
+    phoneGroup.rotation.y = 0.35;
+    const phoneBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.07, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.4 })
+    );
+    phoneBody.position.y = 0.035;
+    const handset = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.045, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.4 })
+    );
+    handset.position.set(0, 0.085, -0.02);
+    const muteBtnMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.8
+    });
+    const muteBtn = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.045), muteBtnMat);
+    muteBtn.position.set(0, 0.075, 0.045);
+    muteBtn.userData = { action: 'muteCall' };
+    phoneGroup.add(phoneBody, handset, muteBtn);
+    scene.add(phoneGroup);
+    interactiveObjects.push(muteBtn);
+
+    // Mug & Energy Drink Can on Right Side of Desk
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.045, 0.11, 14),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 })
+    );
+    mug.position.set(0.78, 0.835, -0.42);
+    scene.add(mug);
+
+    const energyCanGroup = new THREE.Group();
+    energyCanGroup.position.set(0.92, 0.85, -0.38);
+    const canMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.14, 14),
+      new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.35,
+        metalness: 0.7,
+        roughness: 0.25
+      })
+    );
+    canMesh.userData = { action: 'drinkEnergy', parentGroup: energyCanGroup, origPos: energyCanGroup.position.clone() };
+    energyCanGroup.add(canMesh);
+    scene.add(energyCanGroup);
+    interactiveObjects.push(canMesh);
+    grabbableObjects.push(canMesh);
+
+    // =========================================================================
+    // 8. TOUCHSCREEN CCTV MONITOR (Live 3D Feed + Interactive Map + Finger Dot)
+    // =========================================================================
+    const monitorGroup = new THREE.Group();
+    monitorGroup.position.set(0, 1.06, -0.62);
+    monitorGroup.rotation.x = -0.18;
+    scene.add(monitorGroup);
+
+    const monitorFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.52, 0.06),
+      darkMetalMat
+    );
+    monitorGroup.add(monitorFrame);
+
+    // Composite Canvas for Monitor (blends live 3D RenderTarget + night vision + static + map)
+    const monitorCanvas = document.createElement('canvas');
+    monitorCanvas.width = 512;
+    monitorCanvas.height = 340;
+    const mCtx = monitorCanvas.getContext('2d');
+    const monitorTexture = new THREE.CanvasTexture(monitorCanvas);
+    monitorTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.70, 0.46),
+      new THREE.MeshBasicMaterial({ map: monitorTexture })
+    );
+    screenMesh.position.z = 0.032;
+    screenMesh.userData = { action: 'monitorTouch' };
+    monitorGroup.add(screenMesh);
+    interactiveObjects.push(screenMesh);
+
+    // Pixel buffer to copy CCTV RenderTarget into monitorCanvas
+    const cctvPixels = new Uint8Array(384 * 256 * 4);
+    const cctvOffscreenCanvas = document.createElement('canvas');
+    cctvOffscreenCanvas.width = 384;
+    cctvOffscreenCanvas.height = 256;
+    const cctvOffCtx = cctvOffscreenCanvas.getContext('2d');
+    const cctvImageData = cctvOffCtx.createImageData(384, 256);
+
+    // Finger cursor dot on monitor
+    let monitorCursor = { active: false, u: 0.5, v: 0.5 };
+
+    // =========================================================================
+    // 9. PIZZERIA ROOMS & 4 CANONICAL ANIMATRONICS (Bonnie, Chica, Foxy, Freddy)
+    // =========================================================================
+    const pizzeriaGroup = new THREE.Group();
+    scene.add(pizzeriaGroup);
+
+    // Corridor Walls (Left & Right)
+    const hallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9 });
+    const leftHallWallOut = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.4, 9.5), hallMat);
+    leftHallWallOut.position.set(-3.5, 1.7, -4.5);
+    pizzeriaGroup.add(leftHallWallOut);
+
+    const rightHallWallOut = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.4, 9.5), hallMat);
+    rightHallWallOut.position.set(3.5, 1.7, -4.5);
+    pizzeriaGroup.add(rightHallWallOut);
+
+    // Dining Area & Show Stage
+    const stagePlatform = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 0.65, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0x3b1d2a, roughness: 0.8 })
+    );
+    stagePlatform.position.set(0, 0.325, -17.2);
+    pizzeriaGroup.add(stagePlatform);
+
+    const backStageWall = new THREE.Mesh(new THREE.BoxGeometry(14, 3.6, 0.3), hallMat);
+    backStageWall.position.set(0, 1.8, -19.0);
+    pizzeriaGroup.add(backStageWall);
+
+    // Pirate Cove (CAM 1C) with animated curtains
+    const pirateStage = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.45, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0x2a1438, roughness: 0.8 })
+    );
+    pirateStage.position.set(-8.5, 0.225, -10.8);
+    pizzeriaGroup.add(pirateStage);
+
+    const curtainMat = new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.85 });
+    const pirateCurtainL = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.4, 0.1), curtainMat);
+    pirateCurtainL.position.set(-8.5, 1.65, -9.65);
+    pizzeriaGroup.add(pirateCurtainL);
+
+    const pirateCurtainR = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.4, 0.1), curtainMat);
+    pirateCurtainR.position.set(-7.35, 1.65, -9.65);
+    pizzeriaGroup.add(pirateCurtainR);
+
+    // CCTV Ambient Light so cameras aren't pitch black
+    const cctvAmbient = new THREE.PointLight(0x4ade80, 0.9, 18);
+    cctvAmbient.position.set(0, 3.0, -14.5);
+    pizzeriaGroup.add(cctvAmbient);
+
+    const pirateLight = new THREE.PointLight(0xa855f7, 0.8, 8);
+    pirateLight.position.set(-7.0, 2.5, -9.2);
+    pizzeriaGroup.add(pirateLight);
+
+    // Helper: Build detailed 3D Animatronic
+    function createAnimatronic(type) {
+      const root = new THREE.Group();
+      const colors = {
+        bonnie: { body: 0x4c1d95, belly: 0x7c3aed, eye: 0xf87171 },
+        chica:  { body: 0xca8a04, belly: 0xfef08a, eye: 0xe879f9 },
+        foxy:   { body: 0x991b1b, belly: 0xd97706, eye: 0xfacc15 },
+        freddy: { body: 0x78350f, belly: 0xb45309, eye: 0x38bdf8 }
+      }[type];
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: colors.body, roughness: 0.65 });
+      const bellyMat = new THREE.MeshStandardMaterial({ color: colors.belly, roughness: 0.7 });
+      const endoMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.35 });
+      const eyeGlowMat = new THREE.MeshBasicMaterial({ color: colors.eye });
+
+      // Legs
+      const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.85, 10), bodyMat);
+      legL.position.set(-0.2, 0.425, 0);
+      const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.85, 10), bodyMat);
+      legR.position.set(0.2, 0.425, 0);
+
+      // Torso
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.85, 12), bodyMat);
+      torso.position.y = 1.28;
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 10), bellyMat);
+      belly.scale.set(1, 1.3, 0.55);
+      belly.position.set(0, 1.26, 0.16);
+
+      // Arms
+      const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.75, 8), bodyMat);
+      armL.position.set(-0.42, 1.25, 0);
+      armL.rotation.z = 0.14;
+      const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.75, 8), bodyMat);
+      armR.position.set(0.42, 1.25, 0);
+      armR.rotation.z = -0.14;
+
+      // Head
+      const head = new THREE.Group();
+      head.position.set(0, 1.92, 0);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), bodyMat);
+      head.add(skull);
+
+      // Jaw
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.22), bodyMat);
+      jaw.position.set(0, -0.16, 0.09);
+      head.add(jaw);
+
+      // Glowing Eyes in the dark
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), eyeGlowMat);
+      eyeL.position.set(-0.095, 0.05, 0.23);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), eyeGlowMat);
+      eyeR.position.set(0.095, 0.05, 0.23);
+      head.add(eyeL, eyeR);
+
+      // Character-specific accessories
+      if (type === 'bonnie') {
+        const earL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.38, 0.07), bodyMat);
+        earL.position.set(-0.12, 0.38, 0); earL.rotation.z = 0.15;
+        const earR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.38, 0.07), bodyMat);
+        earR.position.set(0.12, 0.38, 0); earR.rotation.z = -0.15;
+        const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+        bowtie.position.set(0, 1.62, 0.28);
+        head.add(earL, earR);
+        root.add(bowtie);
+      } else if (type === 'chica') {
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 8), new THREE.MeshStandardMaterial({ color: 0xf97316 }));
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, -0.02, 0.29);
+        const bib = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.04), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        bib.position.set(0, 1.52, 0.29);
+        head.add(beak);
+        root.add(bib);
+      } else if (type === 'foxy') {
+        const earL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), bodyMat);
+        earL.position.set(-0.16, 0.28, 0);
+        const earR = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), bodyMat);
+        earR.position.set(0.16, 0.28, 0);
+        const patch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.03), endoMat);
+        patch.position.set(0.095, 0.05, 0.255);
+        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 12, Math.PI * 1.3), endoMat);
+        hook.position.set(0.42, 0.82, 0.05);
+        head.add(earL, earR, patch);
+        root.add(hook);
+      } else if (type === 'freddy') {
+        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), bodyMat);
+        earL.position.set(-0.22, 0.22, 0);
+        const earR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), bodyMat);
+        earR.position.set(0.22, 0.22, 0);
+        const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.03, 12), endoMat);
+        hatBrim.position.set(0, 0.26, 0);
+        const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.18, 12), endoMat);
+        hatTop.position.set(0, 0.36, 0);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), endoMat);
+        nose.position.set(0, -0.01, 0.27);
+        head.add(earL, earR, hatBrim, hatTop, nose);
+      }
+
+      root.add(legL, legR, torso, belly, armL, armR, head);
+      root.userData = { head, eyeL, eyeR };
+      return root;
+    }
+
+    const animatronics = {
+      bonnie: createAnimatronic('bonnie'),
+      chica: createAnimatronic('chica'),
+      foxy: createAnimatronic('foxy'),
+      freddy: createAnimatronic('freddy')
+    };
+    Object.values(animatronics).forEach(m => scene.add(m));
+
+    function updateAnimatronicTransforms() {
+      // Bonnie positions
+      const bonnieMap = {
+        '1A': [-1.4, 0.65, -16.8, 0],
+        '1B': [-1.8, 0, -12.5, 0.3],
+        '2A': [-2.6, 0, -4.5, 0.1],
+        '2B': [-2.6, 0, -1.5, 0.4],
+        'DOOR': [-2.35, 0, -0.5, Math.PI / 2]
+      };
+      const bp = bonnieMap[gameState.bonnie.loc] || bonnieMap['1A'];
+      animatronics.bonnie.position.set(bp[0], bp[1], bp[2]);
+      animatronics.bonnie.rotation.y = bp[3];
+
+      // Chica positions
+      const chicaMap = {
+        '1A': [1.4, 0.65, -16.8, 0],
+        '1B': [1.8, 0, -12.5, -0.3],
+        '6':  [8.0, 0, -10.5, -0.5],
+        '4A': [2.6, 0, -4.5, -0.1],
+        '4B': [2.6, 0, -1.5, -0.4],
+        'DOOR': [2.38, 0, 0.55, -Math.PI / 2]
+      };
+      const cp = chicaMap[gameState.chica.loc] || chicaMap['1A'];
+      animatronics.chica.position.set(cp[0], cp[1], cp[2]);
+      animatronics.chica.rotation.y = cp[3];
+
+      // Foxy stages & curtains
+      if (gameState.foxy.running) {
+        const z = -6.0 + gameState.foxy.runProgress * 5.2;
+        animatronics.foxy.position.set(-2.5, 0, z);
+        animatronics.foxy.rotation.y = 0;
+      } else {
+        const zOffset = gameState.foxy.stage * 0.45;
+        animatronics.foxy.position.set(-8.5, 0.45, -10.9 + zOffset);
+        animatronics.foxy.rotation.y = 0.45;
+      }
+      const openAmt = Math.min(1, gameState.foxy.stage / 3) * 0.65;
+      pirateCurtainL.position.x = -8.65 - openAmt;
+      pirateCurtainR.position.x = -7.35 + openAmt;
+
+      // Freddy positions (or 0% power doorway!)
+      if (gameState.powerOut) {
+        animatronics.freddy.position.set(-2.25, 0, -0.55);
+        animatronics.freddy.rotation.y = Math.PI / 2;
+      } else {
+        const freddyMap = {
+          '1A': [0, 0.65, -17.2, 0],
+          '1B': [0.4, 0, -13.0, -0.2],
+          '4A': [2.3, 0, -5.0, -0.1],
+          '4B': [2.3, 0, -1.8, -0.3]
+        };
+        const fp = freddyMap[gameState.freddy.loc] || freddyMap['1A'];
+        animatronics.freddy.position.set(fp[0], fp[1], fp[2]);
+        animatronics.freddy.rotation.y = fp[3];
+      }
+    }
+
+    // =========================================================================
+    // 10. 5-FINGER ARTICULATED HANDS + 512x512 OLED SMARTWATCH
+    // =========================================================================
+    const watchCanvas = document.createElement('canvas');
+    watchCanvas.width = 512;
+    watchCanvas.height = 512;
+    const wCtx = watchCanvas.getContext('2d');
+    const watchTexture = new THREE.CanvasTexture(watchCanvas);
+    watchTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const watchGroup = new THREE.Group();
+    const watchStrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.045, 16),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 })
+    );
+    watchStrap.rotation.x = Math.PI / 2;
+    const watchBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.056, 0.016, 0.064),
+      new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.6, roughness: 0.3 })
+    );
+    watchBody.position.y = 0.034;
+    const watchScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.048, 0.056),
+      new THREE.MeshBasicMaterial({ map: watchTexture })
+    );
+    watchScreen.rotation.x = -Math.PI / 2;
+    watchScreen.position.y = 0.043;
+    watchGroup.add(watchStrap, watchBody, watchScreen);
+
+    function drawSmartwatchOLED(timeSec) {
+      wCtx.fillStyle = '#030712';
+      wCtx.fillRect(0, 0, 512, 512);
+
+      // Border
+      wCtx.strokeStyle = gameState.powerOut ? '#ef4444' : '#0ea5e9';
+      wCtx.lineWidth = 8;
+      wCtx.strokeRect(10, 10, 492, 492);
+
+      const hrStr = gameState.hour === 0 ? '12:00 AM' : `${gameState.hour}:00 AM`;
+      wCtx.fillStyle = '#f8fafc';
+      wCtx.font = 'bold 68px Courier New';
+      wCtx.textAlign = 'center';
+      wCtx.fillText(hrStr, 256, 98);
+
+      wCtx.fillStyle = '#94a3b8';
+      wCtx.font = 'bold 28px Courier New';
+      wCtx.fillText(`НОЧЬ ${gameState.night === 6 ? 'CUSTOM' : gameState.night}`, 256, 140);
+
+      // Power %
+      const pwr = Math.max(0, Math.ceil(gameState.power));
+      wCtx.fillStyle = pwr > 25 ? '#34d399' : '#f87171';
+      wCtx.font = 'bold 54px Courier New';
+      wCtx.fillText(`PWR: ${pwr}%`, 256, 220);
+
+      // Usage 1-4 bars
+      wCtx.fillStyle = '#cbd5e1';
+      wCtx.font = 'bold 28px Courier New';
+      wCtx.textAlign = 'left';
+      wCtx.fillText('USAGE:', 44, 290);
+      const barColors = ['#22c55e', '#eab308', '#f97316', '#ef4444'];
+      for (let i = 0; i < 4; i++) {
+        wCtx.fillStyle = i < gameState.usage ? barColors[i] : '#1e293b';
+        wCtx.fillRect(175 + i * 74, 255, 62, 42);
+      }
+
+      // Guard Pulse + ECG wave
+      const bpm = Math.round(gameState.pulse);
+      wCtx.fillStyle = bpm > 110 ? '#ef4444' : '#38bdf8';
+      wCtx.font = 'bold 38px Courier New';
+      wCtx.textAlign = 'left';
+      wCtx.fillText(`♥ ${bpm} BPM`, 44, 370);
+
+      wCtx.strokeStyle = bpm > 110 ? '#ef4444' : '#22d3ee';
+      wCtx.lineWidth = 5;
+      wCtx.beginPath();
+      const speed = (bpm / 60) * 4;
+      for (let x = 44; x <= 468; x += 6) {
+        const phase = ((x * 0.05) + timeSec * speed) % (Math.PI * 2);
+        let yOff = 0;
+        if (phase > 2.6 && phase < 3.4) {
+          yOff = Math.sin((phase - 2.6) * 8) * (bpm > 110 ? 38 : 24);
+        }
+        const y = 440 - yOff;
+        if (x === 44) wCtx.moveTo(x, y);
+        else wCtx.lineTo(x, y);
+      }
+      wCtx.stroke();
+
+      watchTexture.needsUpdate = true;
+    }
+
+    // Build 5-finger articulated 3D hand for controllers
+    function createFiveFingerHand(handedness) {
+      const hand = new THREE.Group();
+      const gloveMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.65 });
+      const tipMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 });
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.025, 0.09), gloveMat);
+      palm.position.set(0, 0, -0.02);
+      hand.add(palm);
+
+      const sign = handedness === 'left' ? 1 : -1;
+      const fingers = [];
+      const fingerSpecs = [
+        { name: 'thumb',  x: 0.042 * sign, z: -0.01, len: 0.045, isThumb: true },
+        { name: 'index',  x: 0.026 * sign, z: -0.065, len: 0.068 },
+        { name: 'middle', x: 0.008 * sign, z: -0.068, len: 0.074 },
+        { name: 'ring',   x: -0.01 * sign, z: -0.065, len: 0.068 },
+        { name: 'pinky',  x: -0.028 * sign, z: -0.06, len: 0.055 }
+      ];
+
+      let indexTipMesh = null;
+      fingerSpecs.forEach((spec) => {
+        const baseJoint = new THREE.Group();
+        baseJoint.position.set(spec.x, 0, spec.z);
+        if (spec.isThumb) baseJoint.rotation.y = -0.6 * sign;
+
+        const seg1 = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.009, spec.len * 0.55, 6),
+          gloveMat
+        );
+        seg1.rotation.x = Math.PI / 2;
+        seg1.position.z = -spec.len * 0.27;
+        baseJoint.add(seg1);
+
+        const midJoint = new THREE.Group();
+        midJoint.position.z = -spec.len * 0.54;
+        const seg2 = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.007, 0.008, spec.len * 0.48, 6),
+          tipMat
+        );
+        seg2.rotation.x = Math.PI / 2;
+        seg2.position.z = -spec.len * 0.24;
+        midJoint.add(seg2);
+
+        if (spec.name === 'index') {
+          indexTipMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.008, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+          );
+          indexTipMesh.position.z = -spec.len * 0.48;
+          midJoint.add(indexTipMesh);
+        }
+
+        baseJoint.add(midJoint);
+        hand.add(baseJoint);
+        fingers.push({ name: spec.name, baseJoint, midJoint, isThumb: !!spec.isThumb });
+      });
+
+      hand.userData = { fingers, indexTipMesh, handedness };
+      return hand;
+    }
+
+    // XR Controllers + Hand Tracking
+    const handModelFactory = new XRHandModelFactory();
+    const controllers = [];
+    const xrHands = [];
+    const controllerHands = [];
+
+    for (let i = 0; i < 2; i++) {
+      const ctrl = renderer.xr.getController(i);
+      const handedness = i === 0 ? 'left' : 'right';
+      const customHand = createFiveFingerHand(handedness);
+      ctrl.add(customHand);
+      if (i === 0) {
+        watchGroup.position.set(0, 0.01, 0.055);
+        customHand.add(watchGroup);
+      }
+      playerRig.add(ctrl);
+      controllers.push(ctrl);
+      controllerHands.push(customHand);
+
+      const xrHand = renderer.xr.getHand(i);
+      xrHand.add(handModelFactory.createHandModel(xrHand, 'mesh'));
+      playerRig.add(xrHand);
+      xrHands.push(xrHand);
+    }
+
+    // =========================================================================
+    // 11. INTERACTION LOGIC (Tap-and-Release Debounce + Haptics + Grabbing)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const tempMatrix = new THREE.Matrix4();
+    const prevPressState = { left: false, right: false, mouse: false };
+    let grabbedCan = null;
+    let activeGrabController = null;
+
+    function triggerHaptic(controllerIndex, intensity = 0.6, durationMs = 60) {
+      const session = renderer.xr.getSession();
+      if (!session || !session.inputSources) return;
+      const src = session.inputSources[controllerIndex];
+      if (src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
+        try {
+          src.gamepad.hapticActuators[0].pulse(intensity, durationMs);
+        } catch (e) {}
+      }
+    }
+
+    function showToast(text) {
+      const el = document.getElementById('toast-msg');
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function handleInteractionHit(hit, ctrlIdx = -1) {
+      if (!hit || !hit.object || !hit.object.userData) return;
+      const data = hit.object.userData;
+      if (gameState.powerOut || !gameState.running || gameState.gameOver) return;
+
+      sound.init();
+
+      switch (data.action) {
+        case 'toggleLeftDoor':
+          gameState.leftDoorClosed = !gameState.leftDoorClosed;
+          sound.playDoorSlam(-0.85);
+          if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.85, 90);
+          break;
+
+        case 'toggleRightDoor':
+          gameState.rightDoorClosed = !gameState.rightDoorClosed;
+          sound.playDoorSlam(0.85);
+          if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.85, 90);
+          break;
+
+        case 'toggleLeftLight':
+          gameState.leftLightOn = !gameState.leftLightOn;
+          if (gameState.leftLightOn) {
+            gameState.rightLightOn = false;
+            sound.playLightBuzz(-0.85);
+            if (gameState.bonnie.loc === 'DOOR' && !gameState.bonnie.scaredSting) {
+              sound.playScareSting(-0.85);
+              gameState.bonnie.scaredSting = true;
+            }
+          }
+          if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.45, 45);
+          break;
+
+        case 'toggleRightLight':
+          gameState.rightLightOn = !gameState.rightLightOn;
+          if (gameState.rightLightOn) {
+            gameState.leftLightOn = false;
+            sound.playLightBuzz(0.85);
+            if (gameState.chica.loc === 'DOOR' && !gameState.chica.scaredSting) {
+              sound.playScareSting(0.85);
+              gameState.chica.scaredSting = true;
+            }
+          }
+          if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.45, 45);
+          break;
+
+        case 'boopNose':
+          sound.playNoseHonk();
+          if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.35, 35);
+          showToast('Писк! *Boop*');
+          break;
+
+        case 'muteCall':
+          gameState.callMuted = true;
+          sound.stopPhoneCall();
+          sound.playButtonClick();
+          muteBtnMat.emissiveIntensity = 0.08;
+          if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.4, 40);
+          showToast('Звонок отключён (MUTE CALL)');
+          break;
+
+        case 'drinkEnergy':
+          if (gameState.energyDrinkCharges > 0) {
+            gameState.energyDrinkCharges--;
+            gameState.pulseCalmBonus = 28;
+            sound.playDrinkSip();
+            if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.5, 80);
+            showToast(`Энергетик выпит! Пульс снижается (осталось: ${gameState.energyDrinkCharges})`);
+          } else {
+            showToast('Банка энергетика пуста');
+          }
+          break;
+
+        case 'monitorTouch':
+          if (!hit.uv) break;
+          const u = hit.uv.x;
+          const v = 1 - hit.uv.y;
+          // Check camera buttons on minimap (right 42% of monitor)
+          let switched = false;
+          for (const cam of CAMERAS) {
+            const btnX = 0.56 + cam.mapX * 0.40;
+            const btnY = 0.14 + cam.mapY * 0.74;
+            if (Math.abs(u - btnX) < 0.065 && Math.abs(v - btnY) < 0.075) {
+              gameState.activeCamId = cam.id;
+              gameState.monitorActive = true;
+              sound.playCamSwitch();
+              if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.4, 35);
+              switched = true;
+              break;
+            }
+          }
+          // Toggle Monitor ON/OFF bar at bottom-left
+          if (!switched && u < 0.52 && v > 0.82) {
+            gameState.monitorActive = !gameState.monitorActive;
+            sound.playCamSwitch();
+            if (ctrlIdx >= 0) triggerHaptic(ctrlIdx, 0.4, 35);
+          }
+          break;
+      }
+    }
+
+    // =========================================================================
+    // 12. MONITOR 2D CANVAS RENDERER (Live 3D + Night Vision + Static + Map)
+    // =========================================================================
+    function renderMonitorUI(timeSec) {
+      const w = monitorCanvas.width;
+      const h = monitorCanvas.height;
+      mCtx.fillStyle = '#030508';
+      mCtx.fillRect(0, 0, w, h);
+
+      if (gameState.powerOut) {
+        monitorTexture.needsUpdate = true;
+        return;
+      }
+
+      const activeCam = CAMERAS.find(c => c.id === gameState.activeCamId) || CAMERAS[0];
+
+      if (!gameState.monitorActive) {
+        mCtx.fillStyle = '#0f172a';
+        mCtx.fillRect(10, 10, w - 20, h - 20);
+        mCtx.fillStyle = '#38bdf8';
+        mCtx.font = 'bold 26px Courier New';
+        mCtx.textAlign = 'center';
+        mCtx.fillText('МОНИТОР В РЕЖИМЕ ОЖИДАНИЯ', w / 2, h / 2 - 10);
+        mCtx.fillStyle = '#94a3b8';
+        mCtx.font = '18px Courier New';
+        mCtx.fillText('Нажмите на карту или кнопку внизу', w / 2, h / 2 + 24);
+      } else {
+        if (activeCam.audioOnly) {
+          mCtx.fillStyle = '#05080b';
+          mCtx.fillRect(0, 0, w * 0.55, h);
+          mCtx.fillStyle = '#f87171';
+          mCtx.font = 'bold 20px Courier New';
+          mCtx.textAlign = 'center';
+          mCtx.fillText('- ТОЛЬКО АУДИО -', w * 0.275, h / 2 - 10);
+          mCtx.fillStyle = '#94a3b8';
+          mCtx.font = '14px Courier New';
+          mCtx.fillText('КАМЕРА ОТКЛЮЧЕНА', w * 0.275, h / 2 + 18);
+        } else {
+          // Copy RenderTarget pixels with night-vision green tint
+          renderer.readRenderTargetPixels(cctvRenderTarget, 0, 0, 384, 256, cctvPixels);
+          const dst = cctvImageData.data;
+          for (let y = 0; y < 256; y++) {
+            const srcY = 255 - y; // flip Y
+            for (let x = 0; x < 384; x++) {
+              const sIdx = (srcY * 384 + x) * 4;
+              const dIdx = (y * 384 + x) * 4;
+              const lum = (cctvPixels[sIdx] * 0.3 + cctvPixels[sIdx + 1] * 0.59 + cctvPixels[sIdx + 2] * 0.11);
+              const scan = (y % 4 === 0) ? 0.72 : 1.0;
+              dst[dIdx] = Math.min(255, lum * 0.45 * scan);
+              dst[dIdx + 1] = Math.min(255, lum * 1.35 * scan);
+              dst[dIdx + 2] = Math.min(255, lum * 0.55 * scan);
+              dst[dIdx + 3] = 255;
+            }
+          }
+          cctvOffCtx.putImageData(cctvImageData, 0, 0);
+          mCtx.drawImage(cctvOffscreenCanvas, 8, 8, w * 0.54, h - 56);
+        }
+
+        // Static noise bars
+        for (let i = 0; i < 16; i++) {
+          mCtx.fillStyle = `rgba(255,255,255,${Math.random() * 0.14})`;
+          mCtx.fillRect(8, Math.random() * (h - 56), w * 0.54, 2);
+        }
+
+        // REC dot & Cam Name
+        if (Math.floor(timeSec * 2) % 2 === 0) {
+          mCtx.fillStyle = '#ef4444';
+          mCtx.beginPath();
+          mCtx.arc(26, 26, 7, 0, Math.PI * 2);
+          mCtx.fill();
+        }
+        mCtx.fillStyle = '#dcfce7';
+        mCtx.font = 'bold 16px Courier New';
+        mCtx.textAlign = 'left';
+        mCtx.fillText(activeCam.name, 42, 31);
+      }
+
+      // Toggle Monitor Button (bottom-left)
+      mCtx.fillStyle = gameState.monitorActive ? '#1e293b' : '#065f46';
+      mCtx.fillRect(8, h - 42, w * 0.52, 34);
+      mCtx.strokeStyle = '#64748b';
+      mCtx.strokeRect(8, h - 42, w * 0.52, 34);
+      mCtx.fillStyle = '#f8fafc';
+      mCtx.font = 'bold 15px Courier New';
+      mCtx.textAlign = 'center';
+      mCtx.fillText(gameState.monitorActive ? 'СВЕРНУТЬ МОНИТОР' : 'ВКЛЮЧИТЬ КАМЕРЫ', 8 + w * 0.26, h - 20);
+
+      // Pizzeria Minimap (Right Side)
+      const mapX0 = w * 0.56;
+      const mapY0 = h * 0.14;
+      const mapW = w * 0.40;
+      const mapH = h * 0.74;
+      mCtx.strokeStyle = 'rgba(148,163,184,0.45)';
+      mCtx.lineWidth = 2;
+      mCtx.strokeRect(mapX0, mapY0, mapW, mapH);
+
+      mCtx.fillStyle = '#94a3b8';
+      mCtx.font = 'bold 14px Courier New';
+      mCtx.textAlign = 'center';
+      mCtx.fillText('КАРТА ПИЦЦЕРИИ', mapX0 + mapW / 2, 28);
+
+      // Draw You (Office)
+      mCtx.fillStyle = '#334155';
+      mCtx.fillRect(mapX0 + mapW * 0.41, mapY0 + mapH * 0.85, mapW * 0.18, 22);
+      mCtx.fillStyle = '#fff';
+      mCtx.font = '10px Courier New';
+      mCtx.fillText('ВЫ', mapX0 + mapW * 0.50, mapY0 + mapH * 0.85 + 15);
+
+      // Camera Buttons on Map
+      for (const cam of CAMERAS) {
+        const bx = mapX0 + cam.mapX * mapW;
+        const by = mapY0 + cam.mapY * mapH;
+        const isSel = gameState.monitorActive && gameState.activeCamId === cam.id;
+        mCtx.fillStyle = isSel ? '#65a30d' : '#1e293b';
+        mCtx.fillRect(bx - 21, by - 13, 42, 26);
+        mCtx.strokeStyle = isSel ? '#bef264' : '#94a3b8';
+        mCtx.strokeRect(bx - 21, by - 13, 42, 26);
+        mCtx.fillStyle = '#fff';
+        mCtx.font = 'bold 13px Courier New';
+        mCtx.fillText(cam.id, bx, by + 4);
+      }
+
+      // Finger cursor dot on monitor
+      if (monitorCursor.active) {
+        mCtx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+        mCtx.beginPath();
+        mCtx.arc(monitorCursor.u * w, monitorCursor.v * h, 7, 0, Math.PI * 2);
+        mCtx.fill();
+      }
+
+      monitorTexture.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 13. DESKTOP FALLBACK LOOK & CLICK (Seated 1.25m Eye Height)
+    // =========================================================================
+    let isDragging = false;
+    let dragDist = 0;
+    let prevPointer = { x: 0, y: 0 };
+    let yaw = 0, pitch = -0.05;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      sound.init();
+      isDragging = true;
+      dragDist = 0;
+      prevPointer = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!renderer.xr.isPresenting && isDragging) {
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        dragDist += Math.abs(dx) + Math.abs(dy);
+        yaw = Math.max(-1.35, Math.min(1.35, yaw - dx * 0.0035));
+        pitch = Math.max(-0.85, Math.min(0.65, pitch - dy * 0.0035));
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      }
+
+      // Hover cursor on monitor
+      if (!renderer.xr.isPresenting) {
+        const ndc = new THREE.Vector2(
+          (e.clientX / window.innerWidth) * 2 - 1,
+          -(e.clientY / window.innerHeight) * 2 + 1
+        );
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObject(screenMesh);
+        if (hits.length > 0 && hits[0].uv) {
+          monitorCursor.active = true;
+          monitorCursor.u = hits[0].uv.x;
+          monitorCursor.v = 1 - hits[0].uv.y;
+        } else {
+          monitorCursor.active = false;
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!renderer.xr.isPresenting && isDragging && dragDist < 10) {
+        const ndc = new THREE.Vector2(
+          (e.clientX / window.innerWidth) * 2 - 1,
+          -(e.clientY / window.innerHeight) * 2 + 1
+        );
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObjects(interactiveObjects, false);
+        if (hits.length > 0) handleInteractionHit(hits[0], -1);
+      }
+      isDragging = false;
+    });
+
+    // =========================================================================
+    // 14. ANIMATRONIC AI & POWER DRAIN ENGINE
+    // =========================================================================
+    function rollAI(level) {
+      return Math.floor(Math.random() * 20) + 1 <= level;
+    }
+
+    function triggerJumpscare(who) {
+      if (gameState.gameOver || gameState.victory) return;
+      gameState.gameOver = true;
+      gameState.jumpscare = { active: true, who, timer: 1.6 };
+      sound.stopPhoneCall();
+      sound.stopToreadorMarch();
+      sound.playJumpscare();
+    }
+
+    function updateAI(dt) {
+      if (gameState.powerOut || gameState.gameOver || gameState.victory) return;
+
+      // Bonnie (Left Route: 1A -> 1B -> 2A -> 2B -> DOOR)
+      gameState.bonnie.timer += dt;
+      if (gameState.bonnie.timer >= 4.97) {
+        gameState.bonnie.timer = 0;
+        const lvl = gameState.aiLevels.bonnie + (gameState.hour >= 2 ? 1 : 0) + (gameState.hour >= 3 ? 1 : 0);
+        if (rollAI(lvl)) {
+          const route = ['1A', '1B', '2A', '2B', 'DOOR'];
+          const idx = route.indexOf(gameState.bonnie.loc);
+          if (idx < route.length - 1) {
+            gameState.bonnie.loc = route[idx + 1];
+            gameState.bonnie.scaredSting = false;
+            sound.playFootstep(-0.75);
+          } else if (gameState.bonnie.loc === 'DOOR') {
+            if (gameState.leftDoorClosed) {
+              gameState.bonnie.loc = '1B';
+              sound.playFootstep(-0.6);
+            } else {
+              triggerJumpscare('bonnie');
+            }
+          }
+        }
+      }
+
+      // Chica (Right Route: 1A -> 1B -> 6 -> 4A -> 4B -> DOOR)
+      gameState.chica.timer += dt;
+      if (gameState.chica.timer >= 4.98) {
+        gameState.chica.timer = 0;
+        const lvl = gameState.aiLevels.chica + (gameState.hour >= 3 ? 1 : 0) + (gameState.hour >= 4 ? 1 : 0);
+        if (rollAI(lvl)) {
+          const route = ['1A', '1B', '6', '4A', '4B', 'DOOR'];
+          const idx = route.indexOf(gameState.chica.loc);
+          if (idx < route.length - 1) {
+            gameState.chica.loc = route[idx + 1];
+            gameState.chica.scaredSting = false;
+            sound.playFootstep(0.75);
+          } else if (gameState.chica.loc === 'DOOR') {
+            if (gameState.rightDoorClosed) {
+              gameState.chica.loc = '1B';
+              sound.playFootstep(0.6);
+            } else {
+              triggerJumpscare('chica');
+            }
+          }
+        }
+      }
+      if (gameState.chica.loc === '6') {
+        gameState.chica.kitchenTimer += dt;
+        if (gameState.chica.kitchenTimer >= 3.2) {
+          gameState.chica.kitchenTimer = 0;
+          sound.playKitchenClank();
+        }
+      }
+
+      // Foxy (Pirate Cove 1C: stalls when cameras are active!)
+      if (!gameState.foxy.running) {
+        gameState.foxy.timer += dt;
+        if (gameState.foxy.timer >= 5.01) {
+          gameState.foxy.timer = 0;
+          const lvl = gameState.aiLevels.foxy + (gameState.hour >= 3 ? 1 : 0);
+          if (!gameState.monitorActive && rollAI(lvl)) {
+            gameState.foxy.stage++;
+            if (gameState.foxy.stage >= 4) {
+              gameState.foxy.running = true;
+              gameState.foxy.runProgress = 0;
+              sound.playFootstep(-0.85);
+            }
+          }
+        }
+      } else {
+        gameState.foxy.runProgress += dt * 0.55;
+        if (gameState.foxy.runProgress >= 1) {
+          gameState.foxy.running = false;
+          if (gameState.leftDoorClosed) {
+            sound.playFoxyBang();
+            gameState.power = Math.max(0, gameState.power - 5);
+            gameState.foxy.stage = 0;
+            showToast('Фокси стучит в левую дверь! (-5% энергии)');
+          } else {
+            triggerJumpscare('foxy');
+          }
+        }
+      }
+
+      // Freddy (Active from 3:00 AM or if AI > 0 on custom/later nights; stalled on CAM 4B)
+      const freddyActive = gameState.hour >= 3 || gameState.aiLevels.freddy >= 3;
+      if (freddyActive) {
+        if (gameState.monitorActive && gameState.activeCamId === '4B') {
+          gameState.freddy.stallProgress = 0;
+        } else {
+          gameState.freddy.timer += dt;
+          if (gameState.freddy.timer >= 3.8) {
+            gameState.freddy.timer = 0;
+            if (rollAI(gameState.aiLevels.freddy)) {
+              const route = ['1A', '1B', '4A', '4B'];
+              const idx = route.indexOf(gameState.freddy.loc);
+              if (idx < route.length - 1) {
+                gameState.freddy.loc = route[idx + 1];
+                sound.playFreddyLaugh();
+              } else if (gameState.freddy.loc === '4B') {
+                if (gameState.rightDoorClosed) {
+                  gameState.freddy.loc = '4A';
+                  sound.playFreddyLaugh();
+                } else if (!gameState.monitorActive || gameState.activeCamId !== '4B') {
+                  triggerJumpscare('freddy');
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function updatePowerAndPulse(dt) {
+      if (!gameState.running || gameState.gameOver || gameState.victory) return;
+
+      // Time progression
+      gameState.elapsed += dt;
+      const newHour = Math.floor(gameState.elapsed / HOUR_SECONDS);
+      if (newHour !== gameState.hour) {
+        gameState.hour = newHour;
+        if (gameState.hour >= 6) {
+          gameState.victory = true;
+          sound.stopPhoneCall();
+          sound.stopToreadorMarch();
+          sound.play6AMChime();
+          showEndScreen(true, '6:00 AM', 'Смена успешно завершена!');
+          return;
+        }
+      }
+
+      // Usage 1..4
+      let usage = 1;
+      if (gameState.leftDoorClosed) usage++;
+      if (gameState.rightDoorClosed) usage++;
+      if (gameState.leftLightOn || gameState.rightLightOn) usage++;
+      if (gameState.monitorActive) usage++;
+      gameState.usage = Math.min(4, usage);
+
+      if (!gameState.powerOut) {
+        const drainPerSec = [0, 0.141, 0.235, 0.341, 0.447][gameState.usage];
+        gameState.power = Math.max(0, gameState.power - drainPerSec * dt);
+        if (gameState.power <= 0) {
+          gameState.powerOut = true;
+          gameState.leftDoorClosed = false;
+          gameState.rightDoorClosed = false;
+          gameState.leftLightOn = false;
+          gameState.rightLightOn = false;
+          gameState.monitorActive = false;
+          officeBulb.intensity = 0;
+          ambientLight.intensity = 0.08;
+          sound.setPowerState(false);
+          sound.stopPhoneCall();
+          sound.startToreadorMarch(() => {
+            if (gameState.running && !gameState.victory) triggerJumpscare('freddy');
+          });
+        }
+      }
+
+      // Guard Heartbeat / Pulse
+      const threatNear =
+        gameState.bonnie.loc === 'DOOR' ||
+        gameState.chica.loc === 'DOOR' ||
+        gameState.foxy.running ||
+        gameState.powerOut;
+      const targetPulse = Math.max(64, (threatNear ? 142 : 72) - gameState.pulseCalmBonus);
+      gameState.pulse += (targetPulse - gameState.pulse) * dt * 1.8;
+      if (gameState.pulseCalmBonus > 0) {
+        gameState.pulseCalmBonus = Math.max(0, gameState.pulseCalmBonus - dt * 1.4);
+      }
+    }
+
+    // =========================================================================
+    // 15. WEBXR HAND TRACKING & CONTROLLER FINGER POSE UPDATE
+    // =========================================================================
+    function updateXRHandsAndPointers() {
+      const session = renderer.xr.getSession();
+      const timeNow = performance.now() * 0.001;
+      let usingHandTracking = false;
+
+      if (session && session.inputSources) {
+        session.inputSources.forEach((src, idx) => {
+          if (src.hand) usingHandTracking = true;
+          const handMesh = controllerHands[idx];
+          if (!handMesh) return;
+
+          handMesh.visible = !src.hand;
+          if (src.gamepad && !src.hand) {
+            const trigger = src.gamepad.buttons[0] ? src.gamepad.buttons[0].value : 0;
+            const grip = src.gamepad.buttons[1] ? src.gamepad.buttons[1].value : 0;
+            // Extend index finger for pressing buttons; curl others on grip
+            handMesh.userData.fingers.forEach((f) => {
+              if (f.name === 'index') {
+                const pressCurl = trigger * 0.35;
+                f.baseJoint.rotation.x = -pressCurl;
+                f.midJoint.rotation.x = -pressCurl * 0.6;
+              } else {
+                const curl = grip * 1.15;
+                f.baseJoint.rotation.x = -curl;
+                f.midJoint.rotation.x = -curl * 0.85;
+              }
+            });
+
+            // Tap-and-release raycast from index tip / controller
+            const sideKey = idx === 0 ? 'left' : 'right';
+            const pressed = trigger > 0.72;
+            const ctrl = controllers[idx];
+            tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+            raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+            raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+            const hits = raycaster.intersectObjects(interactiveObjects, false);
+            if (hits.length > 0 && hits[0].object === screenMesh && hits[0].uv) {
+              monitorCursor.active = true;
+              monitorCursor.u = hits[0].uv.x;
+              monitorCursor.v = 1 - hits[0].uv.y;
+            }
+            if (pressed && !prevPressState[sideKey] && hits.length > 0 && hits[0].distance < 2.2) {
+              handleInteractionHit(hits[0], idx);
+            }
+            prevPressState[sideKey] = pressed;
+          }
+        });
+      }
+
+      // Transfer Smartwatch to XRHand wrist when Hand Tracking is active!
+      if (usingHandTracking && xrHands[0] && xrHands[0].joints && xrHands[0].joints['wrist']) {
+        const wrist = xrHands[0].joints['wrist'];
+        if (watchGroup.parent !== wrist) {
+          wrist.add(watchGroup);
+          watchGroup.position.set(0, 0.02, 0.04);
+        }
+      } else if (controllerHands[0] && watchGroup.parent !== controllerHands[0]) {
+        controllerHands[0].add(watchGroup);
+        watchGroup.position.set(0, 0.01, 0.055);
+      }
+
+      // Direct finger-tip proximity touch for XRHand
+      if (usingHandTracking) {
+        xrHands.forEach((xrHand, idx) => {
+          const tip = xrHand.joints && xrHand.joints['index-finger-tip'];
+          if (!tip) return;
+          const tipPos = new THREE.Vector3();
+          tip.getWorldPosition(tipPos);
+
+          const sideKey = `hand${idx}`;
+          let touched = false;
+          for (const obj of interactiveObjects) {
+            const objPos = new THREE.Vector3();
+            obj.getWorldPosition(objPos);
+            if (tipPos.distanceTo(objPos) < 0.095) {
+              touched = true;
+              if (!prevPressState[sideKey]) {
+                handleInteractionHit({ object: obj, uv: new THREE.Vector2(0.5, 0.5) }, idx);
+              }
+              break;
+            }
+          }
+          prevPressState[sideKey] = touched;
+        });
+      }
+
+      drawSmartwatchOLED(timeNow);
+    }
+
+    // =========================================================================
+    // 16. MAIN RENDER LOOP (QUEST 3S SAFE RENDER TARGET RESTORE)
+    // =========================================================================
+    let lastTime = performance.now();
+    let frameCount = 0;
+
+    renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      frameCount++;
+
+      const timeSec = now * 0.001;
+
+      if (gameState.running && !gameState.gameOver && !gameState.victory) {
+        updatePowerAndPulse(dt);
+        updateAI(dt);
+        updateAnimatronicTransforms();
+
+        // Animate desk fan
+        if (!gameState.powerOut) fanBlades.rotation.z -= dt * 22;
+
+        // Animate Doors smoothly
+        const targetL = gameState.leftDoorClosed ? 1.15 : 3.45;
+        const targetR = gameState.rightDoorClosed ? 1.15 : 3.45;
+        leftDoor.position.y += (targetL - leftDoor.position.y) * Math.min(1, dt * 16);
+        rightDoor.position.y += (targetR - rightDoor.position.y) * Math.min(1, dt * 16);
+
+        // Update Door & Light Button Colors
+        buttonRefs.left.doorBtnMat.color.setHex(gameState.leftDoorClosed ? 0x22c55e : 0xdc2626);
+        buttonRefs.left.doorBtnMat.emissive.setHex(gameState.leftDoorClosed ? 0x15803d : 0x991b1b);
+        buttonRefs.right.doorBtnMat.color.setHex(gameState.rightDoorClosed ? 0x22c55e : 0xdc2626);
+        buttonRefs.right.doorBtnMat.emissive.setHex(gameState.rightDoorClosed ? 0x15803d : 0x991b1b);
+
+        leftHallLight.intensity = gameState.leftLightOn ? (Math.random() > 0.08 ? 4.2 : 1.5) : 0;
+        rightHallLight.intensity = gameState.rightLightOn ? (Math.random() > 0.08 ? 4.2 : 1.5) : 0;
+      }
+
+      // Jumpscare animation + camera shake
+      if (gameState.jumpscare.active) {
+        gameState.jumpscare.timer -= dt;
+        const scareModel = animatronics[gameState.jumpscare.who] || animatronics.freddy;
+        const headWorld = new THREE.Vector3();
+        camera.getWorldPosition(headWorld);
+        const dir = new THREE.Vector3(0, 0, -0.75).applyQuaternion(camera.quaternion);
+        scareModel.position.set(headWorld.x + dir.x, headWorld.y - 1.78 + dir.y, headWorld.z + dir.z);
+        scareModel.lookAt(headWorld.x, scareModel.position.y, headWorld.z);
+        playerRig.position.x = (Math.random() - 0.5) * 0.08;
+        playerRig.position.y = 1.25 + (Math.random() - 0.5) * 0.08;
+
+        if (gameState.jumpscare.timer <= 0) {
+          gameState.jumpscare.active = false;
+          playerRig.position.set(0, 1.25, 0.35);
+          showEndScreen(false, 'GAME OVER', `Вас поймал: ${gameState.jumpscare.who.toUpperCase()}`);
+        }
+      }
+
+      // Render CCTV Feed to Offscreen RenderTarget every 3rd frame (Quest 3S 90 FPS safe)
+      if (gameState.running && gameState.monitorActive && !gameState.powerOut && frameCount % 3 === 0) {
+        const camCfg = CAMERAS.find(c => c.id === gameState.activeCamId) || CAMERAS[0];
+        if (!camCfg.audioOnly) {
+          cctvCamera.position.set(...camCfg.pos);
+          cctvCamera.lookAt(...camCfg.look);
+
+          // MANDATORY Quest 3S VR RenderTarget preservation
+          const prevTarget = renderer.getRenderTarget();
+          const prevXrEnabled = renderer.xr.enabled;
+          renderer.xr.enabled = false;
+          renderer.setRenderTarget(cctvRenderTarget);
+          renderer.render(scene, cctvCamera);
+          renderer.xr.enabled = prevXrEnabled;
+          renderer.setRenderTarget(prevTarget);
+        }
+        renderMonitorUI(timeSec);
+      } else if (frameCount % 6 === 0) {
+        renderMonitorUI(timeSec);
+      }
+
+      updateXRHandsAndPointers();
+      updateHUD();
+
+      renderer.render(scene, camera);
+    });
+
+    // =========================================================================
+    // 17. UI, HUD, NIGHT SELECTOR & WEBXR SESSION LAUNCHER
+    // =========================================================================
+    function updateHUD() {
+      const hr = gameState.hour === 0 ? '12:00 AM' : `${gameState.hour}:00 AM`;
+      document.getElementById('hud-time').textContent = hr;
+      const pwr = Math.max(0, Math.ceil(gameState.power));
+      const pwrEl = document.getElementById('hud-power');
+      pwrEl.textContent = `Энергия: ${pwr}%`;
+      pwrEl.classList.toggle('low', pwr <= 20);
+      document.getElementById('hud-usage').textContent =
+        `Нагрузка: ${gameState.usage}/4 | Пульс: ${Math.round(gameState.pulse)} BPM`;
+    }
+
+    function showEndScreen(win, title, subtitle) {
+      gameState.running = false;
+      document.getElementById('end-title').textContent = title;
+      document.getElementById('end-title').style.color = win ? '#4ade80' : '#ef4444';
+      document.getElementById('end-subtitle').textContent = subtitle;
+      document.getElementById('end-details').textContent = win
+        ? `Вы продержались до 6:00 AM! Остаток энергии: ${Math.ceil(gameState.power)}%.`
+        : `Вы продержались до ${gameState.hour === 0 ? 12 : gameState.hour}:00 AM. Попробуйте снова!`;
+      document.getElementById('end-screen').classList.remove('hidden');
+    }
+
+    function startShift() {
+      sound.init();
+      const preset = NIGHT_PRESETS[gameState.night] || NIGHT_PRESETS[1];
+      if (gameState.night === 6) {
+        gameState.aiLevels = {
+          bonnie: Number(document.getElementById('ai-bonnie').value),
+          chica:  Number(document.getElementById('ai-chica').value),
+          foxy:   Number(document.getElementById('ai-foxy').value),
+          freddy: Number(document.getElementById('ai-freddy').value)
+        };
+      } else {
+        gameState.aiLevels = { ...preset };
+      }
+
+      gameState.running = true;
+      gameState.gameOver = false;
+      gameState.victory = false;
+      gameState.elapsed = 0;
+      gameState.hour = 0;
+      gameState.power = 99;
+      gameState.powerOut = false;
+      gameState.usage = 1;
+      gameState.pulse = 72;
+      gameState.pulseCalmBonus = 0;
+      gameState.leftDoorClosed = false;
+      gameState.rightDoorClosed = false;
+      gameState.leftLightOn = false;
+      gameState.rightLightOn = false;
+      gameState.monitorActive = true;
+      gameState.activeCamId = '1A';
+      gameState.callMuted = false;
+      gameState.energyDrinkCharges = 2;
+      gameState.bonnie = { loc: '1A', timer: 0, atDoorTimer: 0, scaredSting: false };
+      gameState.chica = { loc: '1A', timer: 0, atDoorTimer: 0, scaredSting: false, kitchenTimer: 0 };
+      gameState.foxy = { stage: 0, timer: 0, running: false, runProgress: 0 };
+      gameState.freddy = { loc: '1A', timer: 0, stallProgress: 0 };
+      gameState.jumpscare = { active: false, who: null, timer: 0 };
+
+      officeBulb.intensity = 1.35;
+      ambientLight.intensity = 0.55;
+      muteBtnMat.emissiveIntensity = 0.8;
+      sound.setPowerState(true);
+      updateAnimatronicTransforms();
+
+      document.getElementById('hud-night-label').textContent =
+        `НОЧЬ ${gameState.night === 6 ? 'CUSTOM' : gameState.night} — by bysaful`;
+      document.getElementById('menu-screen').classList.add('hidden');
+      document.getElementById('end-screen').classList.add('hidden');
+
+      sound.startPhoneCall(gameState.night);
+    }
+
+    // Night selector events
+    document.querySelectorAll('#night-selector .btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#night-selector .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        gameState.night = Number(btn.dataset.night);
+        document.getElementById('custom-night-panel').style.display =
+          gameState.night === 6 ? 'block' : 'none';
+      });
+    });
+
+    ['bonnie', 'chica', 'foxy', 'freddy'].forEach((name) => {
+      const inp = document.getElementById(`ai-${name}`);
+      const val = document.getElementById(`val-${name}`);
+      inp.addEventListener('input', () => { val.textContent = inp.value; });
+    });
+
+    document.getElementById('btn-start-shift').addEventListener('click', startShift);
+    document.getElementById('btn-restart-menu').addEventListener('click', () => {
+      document.getElementById('end-screen').classList.add('hidden');
+      document.getElementById('menu-screen').classList.remove('hidden');
+    });
+
+    const muteHudBtn = document.getElementById('btn-mute-hud');
+    muteHudBtn.addEventListener('click', () => {
+      sound.init();
+      sound.setMuted(!sound.muted);
+      muteHudBtn.textContent = sound.muted ? 'Звук: ВЫКЛ' : 'Звук: ВКЛ';
+    });
+
+    // Pure WebXR Session Launcher for Meta Quest 3S
+    async function enterVR() {
+      sound.init();
+      if (!navigator.xr) {
+        showToast('WebXR не поддерживается этим браузером');
+        return;
+      }
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        await renderer.xr.setSession(session);
+        if (!gameState.running) startShift();
+      } catch (err) {
+        showToast('Не удалось запустить VR-сессию');
+      }
+    }
+
+    document.getElementById('btn-enter-vr-menu').addEventListener('click', enterVR);
+    document.getElementById('btn-enter-vr-hud').addEventListener('click', enterVR);
+
+    if (navigator.xr && navigator.xr.isSessionSupported) {
+      navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+        const lbl = document.getElementById('vr-support-label');
+        const btnMenu = document.getElementById('btn-enter-vr-menu');
+        const btnHud = document.getElementById('btn-enter-vr-hud');
+        if (supported) {
+          lbl.textContent = 'WebXR готов: Meta Quest 3S / Hand Tracking';
+          lbl.style.color = '#34d399';
+        } else {
+          lbl.textContent = 'WebXR шлем не обнаружен — активен режим 1.25м сидя';
+          btnMenu.disabled = true;
+          btnHud.disabled = true;
+        }
+      });
+    } else {
+      document.getElementById('vr-support-label').textContent = 'Режим просмотра 1.25м (WebXR не активен)';
+      document.getElementById('btn-enter-vr-menu').disabled = true;
+      document.getElementById('btn-enter-vr-hud').disabled = true;
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

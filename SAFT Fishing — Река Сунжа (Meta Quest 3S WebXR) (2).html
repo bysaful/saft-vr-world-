@@ -1,0 +1,3116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>SAFT Fishing — Река Сунжа (Meta Quest 3S WebXR)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #050505; color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #entry-screen {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #0a1426 0%, #050505 78%);
+      padding: 24px; text-align: center;
+    }
+    .saft-logo {
+      display: inline-flex; align-items: center; gap: 12px;
+      padding: 10px 22px; border: 1px solid #1E6BFF; border-radius: 999px;
+      background: rgba(30, 107, 255, 0.08); margin-bottom: 20px;
+      letter-spacing: 0.22em; font-weight: 800; font-size: 14px; color: #1E6BFF;
+    }
+    .saft-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #FF6B00; box-shadow: 0 0 10px #FF6B00;
+    }
+    h1 {
+      font-size: clamp(28px, 5vw, 48px); font-weight: 800;
+      letter-spacing: -0.02em; margin-bottom: 10px;
+    }
+    h1 span { color: #1E6BFF; }
+    .coords {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; color: #94a3b8; margin-bottom: 22px;
+    }
+    .desc {
+      max-width: 540px; font-size: 15px; line-height: 1.55; color: #cbd5e1;
+      margin-bottom: 30px;
+    }
+    #vr-btn {
+      appearance: none; border: none; cursor: pointer;
+      padding: 16px 40px; border-radius: 12px;
+      background: linear-gradient(135deg, #1E6BFF 0%, #0f4cd1 100%);
+      color: #ffffff; font-size: 16px; font-weight: 700; letter-spacing: 0.05em;
+      box-shadow: 0 10px 30px rgba(30, 107, 255, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+    #vr-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 36px rgba(30, 107, 255, 0.5);
+    }
+    #vr-btn:disabled {
+      opacity: 0.5; cursor: not-allowed; background: #1e293b; box-shadow: none;
+    }
+    #vr-status {
+      margin-top: 16px; font-size: 13px; color: #FF6B00; min-height: 20px;
+    }
+    .controls-hint {
+      margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 10px; max-width: 660px; width: 100%; text-align: left;
+    }
+    .hint-card {
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: #94a3b8;
+    }
+    .hint-card strong { display: block; color: #e2e8f0; margin-bottom: 4px; font-size: 13px; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="entry-screen">
+    <div class="saft-logo"><span class="saft-dot"></span>SAFT OUTDOOR LABS</div>
+    <h1>SAFT <span>Fishing</span></h1>
+    <div class="coords">Река Сунжа · Грозный · 43.3186° N, 45.6981° E</div>
+    <p class="desc">
+      Автономный WebXR-симулятор донной и фидерной рыбалки для Meta Quest 3S и Touch Plus.
+      Строгий No-HUD: ледяная река, честная физика бланка, 3D-звук, ночной озноб и выход Белуги в 00:00.
+    </p>
+    <button id="vr-btn" type="button">ВОЙТИ В VR (META QUEST 3S)</button>
+    <div id="vr-status">Проверка поддержки WebXR...</div>
+    <div class="controls-hint">
+      <div class="hint-card"><strong>Движение и хват</strong>Левый стик — ходьба, правый — поворот. Grip — удилище, садок, рыба и предметы.</div>
+      <div class="hint-card"><strong>Заброс и подсечка</strong>Курок — замах и заброс. При поклёвке — резкий рывок удилищем вверх за 3 сек!</div>
+      <div class="hint-card"><strong>Рюкзак SAFT</strong>Кнопка X / Y на левом контроллере — 3D-рюкзак и спавн снаряжения прямо в руку.</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================================
+    // 1. PERSISTENT STATE & SAFT CATALOG (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'saft_fishing_sunzha_v4';
+
+    const ROD_CATALOG = {
+      base: {
+        id: 'base',
+        name: 'SAFT Base',
+        subtitle: 'Жёсткая донка 3.6м',
+        price: 0,
+        length: 3.6,
+        colorMain: 0x0a0d14,
+        colorAccent: 0x1E6BFF,
+        stiffness: 1.0,
+        sensitivity: 0.55,
+        maxLineLoad: 14.0,
+        sinkerWeight: 0.16,
+        quiverTip: false,
+        reelType: 'spinning'
+      },
+      pro: {
+        id: 'pro',
+        name: 'SAFT Pro',
+        subtitle: 'Фидер + квивертип 3.9м',
+        price: 1800,
+        length: 3.9,
+        colorMain: 0x080a0f,
+        colorAccent: 0x1E6BFF,
+        stiffness: 0.78,
+        sensitivity: 1.3,
+        maxLineLoad: 20.0,
+        sinkerWeight: 0.11,
+        quiverTip: true,
+        reelType: 'spinning'
+      },
+      multiplier: {
+        id: 'multiplier',
+        name: 'SAFT Multiplier X',
+        subtitle: 'Карбон-кастинг 3.3м (90кг)',
+        price: 4500,
+        length: 3.3,
+        colorMain: 0x050505,
+        colorAccent: 0xFF6B00,
+        stiffness: 0.94,
+        sensitivity: 1.1,
+        maxLineLoad: 90.0,
+        sinkerWeight: 0.18,
+        quiverTip: false,
+        reelType: 'multiplier'
+      }
+    };
+
+    const BAIT_CATALOG = {
+      worm:    { id: 'worm',    name: 'Червь',    price: 60,  color: 0xb84a48, attract: ['roach', 'perch', 'chub', 'barbel'] },
+      crawler: { id: 'crawler', name: 'Выползок', price: 140, color: 0x7c2d2b, attract: ['barbel', 'catfish', 'carp', 'beluga'] },
+      boilies: { id: 'boilies', name: 'Бойлы',    price: 220, color: 0xe68a2e, attract: ['carp', 'barbel', 'chub'] },
+      corn:    { id: 'corn',    name: 'Кукуруза', price: 80,  color: 0xf4c430, attract: ['carp', 'roach', 'chub'] },
+      live:    { id: 'live',    name: 'Живец',    price: 180, color: 0x9fb3c8, attract: ['pike', 'catfish', 'perch', 'beluga'] }
+    };
+
+    const FISH_SPECIES = {
+      roach:   { id: 'roach',   name: 'Плотва',          minW: 0.15, maxW: 0.8,  valuePerKg: 180, fight: 0.65, bodyCol: 0x9aa8b8, finCol: 0xc9543a, lenScale: 0.32 },
+      perch:   { id: 'perch',   name: 'Окунь',           minW: 0.2,  maxW: 1.4,  valuePerKg: 240, fight: 0.95, bodyCol: 0x566e38, finCol: 0xd94826, lenScale: 0.35 },
+      chub:    { id: 'chub',    name: 'Голавль',         minW: 0.5,  maxW: 2.8,  valuePerKg: 320, fight: 1.35, bodyCol: 0x677266, finCol: 0xc84b31, lenScale: 0.44 },
+      pike:    { id: 'pike',    name: 'Щука',            minW: 1.0,  maxW: 6.5,  valuePerKg: 420, fight: 1.9,  bodyCol: 0x3b4d33, finCol: 0x875436, lenScale: 0.68 },
+      carp:    { id: 'carp',    name: 'Сазан',           minW: 1.5,  maxW: 12.0, valuePerKg: 480, fight: 2.35, bodyCol: 0x7c5a2c, finCol: 0xb34c28, lenScale: 0.62 },
+      barbel:  { id: 'barbel',  name: 'Усач (мурзак)',   minW: 0.8,  maxW: 5.5,  valuePerKg: 580, fight: 2.55, bodyCol: 0x6f684e, finCol: 0xa64e2e, lenScale: 0.55 },
+      catfish: { id: 'catfish', name: 'Сом Сунженский',  minW: 1.2,  maxW: 42.0, valuePerKg: 650, fight: 3.1,  bodyCol: 0x262925, finCol: 0x353832, lenScale: 1.15 },
+      beluga:  { id: 'beluga',  name: 'Каспийская Белуга', minW: 45.0, maxW: 85.0, valuePerKg: 1100, fight: 4.5, bodyCol: 0x3f474c, finCol: 0x272c30, lenScale: 1.75 }
+    };
+
+    const TRASH_TYPES = [
+      { id: 'bucket', name: 'Ржавое ведро',      weight: 2.4, reward: 0 },
+      { id: 'tire',   name: 'Старая покрышка',   weight: 7.5, reward: 0 },
+      { id: 'shoe',   name: 'Мокрый кроссовок',  weight: 1.1, reward: 0 },
+      { id: 'skull',  name: 'Череп зверя в сети', weight: 9.2, reward: 2500 }
+    ];
+
+    const defaultSave = {
+      balance: 1200,
+      ownedRods: ['base'],
+      equippedRod: 'base',
+      baits: { worm: 10, crawler: 4, boilies: 2, corn: 6, live: 2 },
+      equippedBait: 'worm',
+      groundbaitCount: 4,
+      hasHeadlamp: true,
+      headlampBattery: 100,
+      sodas: 2,
+      waters: 2,
+      keepnet: [],
+      skullsFound: 0
+    };
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultSave);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(defaultSave),
+          ...parsed,
+          baits: { ...defaultSave.baits, ...(parsed.baits || {}) },
+          keepnet: Array.isArray(parsed.keepnet) ? parsed.keepnet : []
+        };
+      } catch {
+        return structuredClone(defaultSave);
+      }
+    }
+
+    function persistSave() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(playerState));
+      } catch { /* ignore */ }
+    }
+
+    const playerState = loadSave();
+
+    // =========================================================================
+    // 2. RENDERER, SCENE, CAMERA & RIG (STRICT QUEST 3S BUDGET: 3 LIGHTS MAX)
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8899aa);
+    scene.fog = new THREE.FogExp2(0x8899aa, 0.009);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 220);
+
+    const playerRig = new THREE.Group();
+    playerRig.position.set(16, 0, -24);
+    playerRig.add(camera);
+    scene.add(playerRig);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      stencil: false
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    document.body.appendChild(renderer.domElement);
+
+    // Strictly 3 lights total: 1 HemisphereLight + 1 DirectionalLight + 1 SpotLight (headlamp)
+    const hemiLight = new THREE.HemisphereLight(0x9ec5e8, 0x3b352c, 0.82);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffe0b2, 1.4);
+    sunLight.position.set(40, 28, -30);
+    scene.add(sunLight);
+
+    const headlampLight = new THREE.SpotLight(0xeef6ff, 0, 42, Math.PI * 0.21, 0.45, 1.25);
+    headlampLight.position.set(0, 0.06, -0.05);
+    headlampLight.target.position.set(0, -0.1, -6);
+    camera.add(headlampLight);
+    camera.add(headlampLight.target);
+
+    let headlampEquipped = false;
+    let headlampOn = false;
+
+    // Pre-allocated scratch math objects (zero allocations in animate loop)
+    const _v1 = new THREE.Vector3();
+    const _v2 = new THREE.Vector3();
+    const _v3 = new THREE.Vector3();
+    const _v4 = new THREE.Vector3();
+    const _q1 = new THREE.Quaternion();
+    const _camFwd = new THREE.Vector3();
+    const _camRight = new THREE.Vector3();
+    const _camUp = new THREE.Vector3(0, 1, 0);
+
+    // =========================================================================
+    // 3. PROCEDURAL WEB AUDIO ENGINE (3D SPATIAL SOUND)
+    // =========================================================================
+    class SunzhaAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.noiseBuf = null;
+        this.windGain = null;
+        this.windFilter = null;
+        this.riverGain = null;
+        this.bridgeRiverGain = null;
+        this.cricketGain = null;
+        this.reedGain = null;
+        this.boilGain = null;
+        this.lastReelClick = 0;
+        this.lastDragClick = 0;
+        this.lastScrape = 0;
+        this.lastStoneRub = 0;
+        this.nextDuckTime = 7;
+        this.nextNightSplashTime = 11;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.74;
+        this.master.connect(this.ctx.destination);
+
+        const len = this.ctx.sampleRate * 3;
+        this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = this.noiseBuf.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + white * 0.0990460;
+          b1 = 0.96300 * b1 + white * 0.2965164;
+          b2 = 0.57000 * b2 + white * 1.0526913;
+          data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.14;
+        }
+
+        const windSrc = this.ctx.createBufferSource();
+        windSrc.buffer = this.noiseBuf; windSrc.loop = true;
+        this.windFilter = this.ctx.createBiquadFilter();
+        this.windFilter.type = 'bandpass'; this.windFilter.frequency.value = 340; this.windFilter.Q.value = 1.8;
+        this.windGain = this.ctx.createGain(); this.windGain.gain.value = 0.22;
+        windSrc.connect(this.windFilter).connect(this.windGain).connect(this.master);
+        windSrc.start();
+
+        const riverSrc = this.ctx.createBufferSource();
+        riverSrc.buffer = this.noiseBuf; riverSrc.loop = true;
+        const riverFilter = this.ctx.createBiquadFilter();
+        riverFilter.type = 'lowpass'; riverFilter.frequency.value = 820;
+        const riverPanner = this.makePanner(0, 0, -18, 8, 65);
+        this.riverGain = this.ctx.createGain(); this.riverGain.gain.value = 0.36;
+        riverSrc.connect(riverFilter).connect(this.riverGain).connect(riverPanner).connect(this.master);
+        riverSrc.start();
+
+        const pierSrc = this.ctx.createBufferSource();
+        pierSrc.buffer = this.noiseBuf; pierSrc.loop = true;
+        const pierFilter = this.ctx.createBiquadFilter();
+        pierFilter.type = 'bandpass'; pierFilter.frequency.value = 1150; pierFilter.Q.value = 0.7;
+        const pierPanner = this.makePanner(0, 0.5, 0, 7, 70);
+        this.bridgeRiverGain = this.ctx.createGain(); this.bridgeRiverGain.gain.value = 0.42;
+        pierSrc.connect(pierFilter).connect(this.bridgeRiverGain).connect(pierPanner).connect(this.master);
+        pierSrc.start();
+
+        const reedSrc = this.ctx.createBufferSource();
+        reedSrc.buffer = this.noiseBuf; reedSrc.loop = true;
+        const reedFilter = this.ctx.createBiquadFilter();
+        reedFilter.type = 'highpass'; reedFilter.frequency.value = 2600;
+        const reedPanner = this.makePanner(17, 1.2, -22, 4, 30);
+        this.reedGain = this.ctx.createGain(); this.reedGain.gain.value = 0.1;
+        reedSrc.connect(reedFilter).connect(this.reedGain).connect(reedPanner).connect(this.master);
+        reedSrc.start();
+
+        const crickOsc = this.ctx.createOscillator();
+        crickOsc.type = 'triangle'; crickOsc.frequency.value = 4350;
+        const crickLfo = this.ctx.createOscillator();
+        crickLfo.type = 'square'; crickLfo.frequency.value = 18;
+        const crickMod = this.ctx.createGain(); crickMod.gain.value = 0.5;
+        this.cricketGain = this.ctx.createGain(); this.cricketGain.gain.value = 0.0;
+        const crickPanner = this.makePanner(21, 0.8, -28, 5, 45);
+        crickLfo.connect(crickMod.gain);
+        crickOsc.connect(crickMod).connect(this.cricketGain).connect(crickPanner).connect(this.master);
+        crickOsc.start(); crickLfo.start();
+
+        // Midnight Beluga deep bubbling rumble at bridge piers
+        const boilSrc = this.ctx.createBufferSource();
+        boilSrc.buffer = this.noiseBuf; boilSrc.loop = true;
+        const boilFilt = this.ctx.createBiquadFilter();
+        boilFilt.type = 'lowpass'; boilFilt.frequency.value = 190;
+        this.boilGain = this.ctx.createGain(); this.boilGain.gain.value = 0.0;
+        const boilPanner = this.makePanner(0, 0, -2, 6, 65);
+        boilSrc.connect(boilFilt).connect(this.boilGain).connect(boilPanner).connect(this.master);
+        boilSrc.start();
+      }
+
+      makePanner(x, y, z, refDist = 4, maxDist = 60) {
+        const p = this.ctx.createPanner();
+        p.panningModel = 'HRTF';
+        p.distanceModel = 'inverse';
+        p.refDistance = refDist;
+        p.maxDistance = maxDist;
+        p.rolloffFactor = 1.15;
+        p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z;
+        return p;
+      }
+
+      updateListener(pos, forward, up) {
+        if (!this.ctx || !this.ctx.listener) return;
+        const l = this.ctx.listener;
+        if (l.positionX) {
+          l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z;
+          l.forwardX.value = forward.x; l.forwardY.value = forward.y; l.forwardZ.value = forward.z;
+          l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z;
+        }
+      }
+
+      updateAmbience(elapsed, windStrength, nightFactor, isMidnight) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const calmMidnight = isMidnight ? 0.12 : 1.0;
+        const gust = 0.5 + 0.5 * Math.sin(elapsed * 0.37) * Math.cos(elapsed * 0.19);
+        const w = windStrength * (0.6 + 0.8 * gust) * calmMidnight;
+
+        this.windGain.gain.setTargetAtTime((0.08 + w * 0.22) * (isMidnight ? 0.25 : 1.0), now, 0.3);
+        this.windFilter.frequency.setTargetAtTime(240 + w * 460, now, 0.2);
+        this.reedGain.gain.setTargetAtTime((0.04 + w * 0.18) * calmMidnight, now, 0.2);
+        this.cricketGain.gain.setTargetAtTime((nightFactor > 0.45 && !isMidnight) ? (nightFactor - 0.45) * 0.045 : 0.0, now, 0.5);
+        this.boilGain.gain.setTargetAtTime(isMidnight ? 0.52 : 0.0, now, 0.6);
+
+        if (elapsed > this.nextDuckTime) {
+          this.nextDuckTime = elapsed + 16 + Math.random() * 24;
+          if (nightFactor < 0.6) this.playDuckCall();
+        }
+        if (elapsed > this.nextNightSplashTime) {
+          this.nextNightSplashTime = elapsed + 11 + Math.random() * 18;
+          if (nightFactor > 0.55) {
+            this.playSplash(_v4.set((Math.random() - 0.5) * 14, 0, -4 - Math.random() * 25), 1.4, true);
+          }
+        }
+      }
+
+      playDuckCall() {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const panner = this.makePanner(-8 + Math.random() * 16, 1.2, -20 - Math.random() * 20, 6, 85);
+        panner.connect(this.master);
+        for (let i = 0; i < 3; i++) {
+          const start = t + i * 0.22;
+          const osc = this.ctx.createOscillator();
+          const filt = this.ctx.createBiquadFilter();
+          const g = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(620 - i * 35, start);
+          osc.frequency.exponentialRampToValueAtTime(420, start + 0.14);
+          filt.type = 'bandpass'; filt.frequency.value = 1100; filt.Q.value = 3.5;
+          g.gain.setValueAtTime(0.001, start);
+          g.gain.linearRampToValueAtTime(0.14, start + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+          osc.connect(filt).connect(g).connect(panner);
+          osc.start(start); osc.stop(start + 0.17);
+        }
+      }
+
+      playCarHorn(pos) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 8, 95);
+        panner.connect(this.master);
+        [370, 466].forEach((freq) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.value = freq;
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+          g.gain.setValueAtTime(0.16, t + 0.22);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+          osc.connect(g).connect(panner);
+          osc.start(t); osc.stop(t + 0.3);
+        });
+      }
+
+      playSplash(pos, power = 1.0, deep = false) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 3, 65);
+        panner.connect(this.master);
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(deep ? 260 : 650, t);
+        filt.frequency.exponentialRampToValueAtTime(deep ? 105 : 240, t + 0.45);
+        filt.Q.value = 1.1;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(Math.min(0.88, 0.34 * power), t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, t + (deep ? 0.85 : 0.45));
+        src.connect(filt).connect(g).connect(panner);
+        src.start(t); src.stop(t + 0.9);
+      }
+
+      playCastWhoosh(pos, speed) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(400, t);
+        filt.frequency.exponentialRampToValueAtTime(1600, t + 0.12);
+        filt.frequency.exponentialRampToValueAtTime(300, t + 0.28);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(Math.min(0.45, speed * 0.05), t + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 1, 15);
+        src.connect(filt).connect(g).connect(panner).connect(this.master);
+        src.start(t); src.stop(t + 0.32);
+      }
+
+      playReelClick(pos) {
+        if (!this.ctx) return;
+        const now = performance.now();
+        if (now - this.lastReelClick < 45) return;
+        this.lastReelClick = now;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(2100, t);
+        osc.frequency.exponentialRampToValueAtTime(900, t + 0.02);
+        g.gain.setValueAtTime(0.09, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 0.5, 6);
+        osc.connect(g).connect(panner).connect(this.master);
+        osc.start(t); osc.stop(t + 0.03);
+      }
+
+      playDragClick(pos, tensionRatio) {
+        if (!this.ctx) return;
+        const now = performance.now();
+        const interval = Math.max(20, 105 - tensionRatio * 78);
+        if (now - this.lastDragClick < interval) return;
+        this.lastDragClick = now;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(3200 + tensionRatio * 950, t);
+        osc.frequency.exponentialRampToValueAtTime(1400, t + 0.018);
+        g.gain.setValueAtTime(0.11, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 0.5, 10);
+        osc.connect(g).connect(panner).connect(this.master);
+        osc.start(t); osc.stop(t + 0.025);
+      }
+
+      playMetalScrape(pos) {
+        if (!this.ctx) return;
+        const now = performance.now();
+        if (now - this.lastScrape < 140) return;
+        this.lastScrape = now;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(950 + Math.random() * 400, t);
+        osc.frequency.linearRampToValueAtTime(620, t + 0.12);
+        g.gain.setValueAtTime(0.16, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 1, 16);
+        osc.connect(g).connect(panner).connect(this.master);
+        osc.start(t); osc.stop(t + 0.14);
+      }
+
+      playStoneRub(pos) {
+        if (!this.ctx) return;
+        const now = performance.now();
+        if (now - this.lastStoneRub < 180) return;
+        this.lastStoneRub = now;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass'; filt.frequency.value = 520; filt.Q.value = 2.5;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.22, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 2, 24);
+        src.connect(filt).connect(g).connect(panner).connect(this.master);
+        src.start(t); src.stop(t + 0.17);
+      }
+
+      playLineSnap(pos) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(2900, t);
+        osc.frequency.exponentialRampToValueAtTime(140, t + 0.11);
+        g.gain.setValueAtTime(0.45, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 1, 14);
+        osc.connect(g).connect(panner).connect(this.master);
+        osc.start(t); osc.stop(t + 0.14);
+      }
+
+      playCanOpen(pos) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'highpass'; filt.frequency.value = 3400;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.28, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 0.3, 4);
+        src.connect(filt).connect(g).connect(panner).connect(this.master);
+        src.start(t); src.stop(t + 0.28);
+      }
+
+      playSip(pos) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(240, t);
+        osc.frequency.linearRampToValueAtTime(420, t + 0.12);
+        g.gain.setValueAtTime(0.14, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        const panner = this.makePanner(pos.x, pos.y, pos.z, 0.3, 4);
+        osc.connect(g).connect(panner).connect(this.master);
+        osc.start(t); osc.stop(t + 0.16);
+      }
+
+      createVehicleSound(isTruck) {
+        if (!this.ctx) return null;
+        const osc = this.ctx.createOscillator();
+        osc.type = isTruck ? 'sawtooth' : 'triangle';
+        osc.frequency.value = isTruck ? 56 : 95;
+        const sub = this.ctx.createOscillator();
+        sub.type = 'sine';
+        sub.frequency.value = isTruck ? 34 : 52;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.value = isTruck ? 240 : 380;
+        const g = this.ctx.createGain();
+        g.gain.value = isTruck ? 0.35 : 0.16;
+        const panner = this.makePanner(0, 6.2, 0, 5, 95);
+        osc.connect(filt); sub.connect(filt);
+        filt.connect(g).connect(panner).connect(this.master);
+        osc.start(); sub.start();
+        return { osc, sub, gain: g, panner };
+      }
+    }
+
+    const audio = new SunzhaAudioEngine();
+
+    // =========================================================================
+    // 4. TERRAIN, RETAINING WALLS, DENSE FOREST & SUNZHA BRIDGE
+    // =========================================================================
+    const BRIDGE_PIERS = [-14, 0, 14];
+
+    function getGroundHeight(x, z) {
+      if (Math.abs(z) <= 4.8 && Math.abs(x) <= 46) return 5.6;
+      if (x >= 20 && x <= 46 && z < -4.8 && z >= -22) {
+        const t = THREE.MathUtils.clamp((-z - 4.8) / 17.2, 0, 1);
+        return THREE.MathUtils.lerp(5.6, getNaturalBankHeight(x, z), t * t * (3 - 2 * t));
+      }
+      return getNaturalBankHeight(x, z);
+    }
+
+    function getNaturalBankHeight(x, z) {
+      const meander = Math.sin(z * 0.035) * 1.8;
+      const distFromCenter = Math.abs(x - meander);
+      if (distFromCenter < 10.5) {
+        const pierPit = Math.exp(-((z - 1.5) * (z - 1.5)) / 18) * 1.6;
+        return -2.3 - pierPit + (distFromCenter / 10.5) * 2.0;
+      }
+      if (x > meander + 10.5) {
+        const d = x - (meander + 10.5);
+        const spitFactor = (z < -10 && z > -55) ? 0.14 : 0.32;
+        let h = -0.28 + Math.pow(d, 0.85) * spitFactor;
+        if (d > 14.5) h += 4.6; // Steep retaining wall step behind player
+        h += Math.sin(x * 0.3) * Math.cos(z * 0.25) * 0.15;
+        return h;
+      }
+      // Opposite (West) bank rises sharply behind concrete retaining wall
+      return 4.8;
+    }
+
+    function buildTerrain() {
+      const geo = new THREE.PlaneGeometry(120, 150, 96, 110);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const c = new THREE.Color();
+
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i) - 10;
+        pos.setZ(i, z);
+        const y = getNaturalBankHeight(x, z);
+        pos.setY(i, y);
+
+        if (y < 0.08) c.setHex(0x322b23);
+        else if (y < 0.95) c.setHex(0x736c60);
+        else if (y < 2.2) c.setHex(0x5c4c39);
+        else c.setHex(0x283320);
+
+        const n = Math.sin(x * 1.7 + z * 1.3) * 0.04;
+        colors[i * 3] = THREE.MathUtils.clamp(c.r + n, 0, 1);
+        colors[i * 3 + 1] = THREE.MathUtils.clamp(c.g + n, 0, 1);
+        colors[i * 3 + 2] = THREE.MathUtils.clamp(c.b + n, 0, 1);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    }
+    buildTerrain();
+
+    // Concrete retaining embankment walls (Opposite West bank & East rear wall)
+    function buildRetainingWalls() {
+      const wallCanvas = document.createElement('canvas');
+      wallCanvas.width = 256; wallCanvas.height = 256;
+      const wctx = wallCanvas.getContext('2d');
+      wctx.fillStyle = '#4a4d52';
+      wctx.fillRect(0, 0, 256, 256);
+      // Dark water stains, moss/slime at bottom & cracks
+      const grad = wctx.createLinearGradient(0, 160, 0, 256);
+      grad.addColorStop(0, 'rgba(22, 30, 20, 0)');
+      grad.addColorStop(1, 'rgba(18, 26, 16, 0.85)');
+      wctx.fillStyle = grad;
+      wctx.fillRect(0, 160, 256, 96);
+      wctx.strokeStyle = 'rgba(15,15,15,0.45)';
+      wctx.lineWidth = 2;
+      for (let i = 0; i < 18; i++) {
+        wctx.beginPath();
+        const sx = Math.random() * 256;
+        wctx.moveTo(sx, Math.random() * 140);
+        wctx.lineTo(sx + (Math.random() - 0.5) * 20, 256);
+        wctx.stroke();
+      }
+      const wallTex = new THREE.CanvasTexture(wallCanvas);
+      wallTex.wrapS = THREE.RepeatWrapping;
+      wallTex.wrapT = THREE.ClampToEdgeWrapping;
+      wallTex.repeat.set(16, 1);
+
+      const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+
+      // West bank retaining wall (X = -12.5, height 5.2m)
+      const westWall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 5.6, 150), wallMat);
+      westWall.position.set(-12.8, 2.3, -10);
+      scene.add(westWall);
+
+      // East rear retaining wall behind player's wild bank (X = +26.5, Z < -6)
+      const eastWall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 5.6, 68), wallMat);
+      eastWall.position.set(26.2, 2.3, -40);
+      scene.add(eastWall);
+    }
+    buildRetainingWalls();
+
+    const bridgeGroup = new THREE.Group();
+    scene.add(bridgeGroup);
+    const bridgeRailBoxes = [];
+
+    function buildBridge() {
+      const concreteMat = new THREE.MeshLambertMaterial({ color: 0x676b70 });
+      const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x222428 });
+      const blueRailMat = new THREE.MeshStandardMaterial({ color: 0x1858a8, roughness: 0.45, metalness: 0.58 });
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(92, 0.7, 9.6), concreteMat);
+      deck.position.set(0, 5.25, 0);
+      bridgeGroup.add(deck);
+
+      const road = new THREE.Mesh(new THREE.BoxGeometry(92, 0.08, 6.8), asphaltMat);
+      road.position.set(0, 5.62, 0);
+      bridgeGroup.add(road);
+
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xd9d9d9 });
+      for (let x = -40; x <= 40; x += 5) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.14), lineMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(x, 5.67, 0);
+        bridgeGroup.add(dash);
+      }
+
+      BRIDGE_PIERS.forEach((px) => {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8.2, 8.6), concreteMat);
+        pier.position.set(px, 1.1, 0);
+        bridgeGroup.add(pier);
+      });
+
+      [-4.65, 4.65].forEach((rz) => {
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(92, 0.11, 0.12), blueRailMat);
+        topRail.position.set(0, 6.58, rz);
+        bridgeGroup.add(topRail);
+
+        const midRail = new THREE.Mesh(new THREE.BoxGeometry(92, 0.08, 0.09), blueRailMat);
+        midRail.position.set(0, 6.12, rz);
+        bridgeGroup.add(midRail);
+
+        for (let px = -44; px <= 44; px += 4) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.02, 0.11), blueRailMat);
+          post.position.set(px, 6.1, rz);
+          bridgeGroup.add(post);
+        }
+        bridgeRailBoxes.push({ z: rz, yMin: 5.6, yTop: 6.64, xMin: -46, xMax: 46 });
+      });
+
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(8, 0.4, 17), concreteMat);
+      ramp.position.set(28, 3.0, -12.8);
+      ramp.rotation.x = Math.atan2(5.4, 16.5);
+      bridgeGroup.add(ramp);
+    }
+    buildBridge();
+
+    // =========================================================================
+    // 5. SUNZHA WATER SHADER + RIPPLE RING POOL + DRIFTING DEBRIS
+    // =========================================================================
+    const waterUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.5, 0.4, -0.5).normalize() },
+      uSkyColor: { value: new THREE.Color(0x8899aa) },
+      uWaterColor: { value: new THREE.Color(0x474036) },
+      uDeepColor: { value: new THREE.Color(0x221e19) },
+      uHeadlightPos: { value: new THREE.Vector3(0, -100, 0) },
+      uHeadlightActive: { value: 0.0 }
+    };
+
+    const waterMat = new THREE.ShaderMaterial({
+      uniforms: waterUniforms,
+      transparent: true,
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 p = position;
+          float wave = sin(p.x * 1.8 + p.y * 1.4 + uTime * 3.8) * 0.035
+                     + cos(p.x * 3.1 - p.y * 2.2 + uTime * 5.2) * 0.02;
+          p.z += wave;
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSkyColor;
+        uniform vec3 uWaterColor;
+        uniform vec3 uDeepColor;
+        uniform vec3 uHeadlightPos;
+        uniform float uHeadlightActive;
+        varying vec3 vWorldPos;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+
+        void main() {
+          vec2 flowUv1 = vWorldPos.xz * 0.42 + vec2(0.0, uTime * 1.65);
+          vec2 flowUv2 = vWorldPos.xz * 0.95 + vec2(0.25, uTime * 2.4);
+          float n1 = noise(flowUv1);
+          float n2 = noise(flowUv2);
+          float ripple = n1 * 0.6 + n2 * 0.4;
+
+          vec3 N = normalize(vec3((n1 - 0.5) * 0.42, 1.0, (n2 - 0.5) * 0.42));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+
+          vec3 col = mix(uDeepColor, uWaterColor, ripple * 0.85);
+          col = mix(col, uSkyColor * 0.85, fresnel * 0.58);
+
+          vec3 H = normalize(uSunDir + V);
+          float spec = pow(max(dot(N, H), 0.0), 48.0);
+          col += vec3(1.0, 0.92, 0.78) * spec * 0.55;
+
+          if (uHeadlightActive > 0.01) {
+            vec3 toCar = uHeadlightPos - vWorldPos;
+            float dist2 = dot(toCar.xz, toCar.xz);
+            float glint = exp(-dist2 * 0.012) * max(dot(N, normalize(toCar)), 0.0);
+            col += vec3(1.0, 0.95, 0.8) * glint * uHeadlightActive * 1.35;
+          }
+
+          float foam = 0.0;
+          for (int i = -1; i <= 1; i++) {
+            float px = float(i) * 14.0;
+            float dx = abs(vWorldPos.x - px);
+            float dz = vWorldPos.z;
+            if (dx < 2.2 && dz < 4.5 && dz > -7.5) {
+              float wake = smoothstep(2.2, 0.9, dx) * smoothstep(-7.5, 0.0, dz);
+              foam = max(foam, wake * step(0.42, ripple));
+            }
+          }
+          float edgeFoam = smoothstep(0.65, 0.88, n2) * smoothstep(7.5, 11.5, abs(vWorldPos.x)) * 0.4;
+          col = mix(col, vec3(0.86, 0.87, 0.85), clamp(foam * 0.75 + edgeFoam, 0.0, 0.85));
+
+          gl_FragColor = vec4(col, 0.93);
+        }
+      `
+    });
+
+    const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(34, 150, 48, 72), waterMat);
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.set(0, 0.0, -10);
+    scene.add(waterMesh);
+
+    // Pool of 12 optimized 3D splash ripple rings
+    const ripplePool = [];
+    const rippleGeo = new THREE.RingGeometry(0.18, 0.25, 20);
+    rippleGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(
+        rippleGeo,
+        new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0, side: THREE.DoubleSide })
+      );
+      m.visible = false;
+      scene.add(m);
+      ripplePool.push({ mesh: m, age: 0, maxAge: 1.4, active: false });
+    }
+    let rippleCursor = 0;
+
+    function spawnRipple(pos) {
+      const r = ripplePool[rippleCursor];
+      rippleCursor = (rippleCursor + 1) % ripplePool.length;
+      r.active = true;
+      r.age = 0;
+      r.mesh.visible = true;
+      r.mesh.position.set(pos.x, 0.03, pos.z);
+      r.mesh.scale.setScalar(1);
+    }
+
+    function updateRipples(dt) {
+      for (const r of ripplePool) {
+        if (!r.active) continue;
+        r.age += dt;
+        const t = r.age / r.maxAge;
+        if (t >= 1) {
+          r.active = false;
+          r.mesh.visible = false;
+        } else {
+          r.mesh.scale.setScalar(1 + t * 9.5);
+          r.mesh.material.opacity = (1 - t) * 0.55;
+        }
+      }
+    }
+
+    // Drifting branches & fallen leaves carried by Sunzha current
+    const driftMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.06, 0.03, 0.45),
+      new THREE.MeshLambertMaterial({ color: 0x3f2e1e }),
+      18
+    );
+    const driftItems = [];
+    for (let i = 0; i < 18; i++) {
+      driftItems.push({
+        x: (Math.random() - 0.5) * 18,
+        z: -70 + Math.random() * 130,
+        rotY: Math.random() * Math.PI,
+        speed: 1.3 + Math.random() * 0.6
+      });
+    }
+    scene.add(driftMesh);
+
+    const _instDummy = new THREE.Object3D();
+    function updateDriftDebris(dt) {
+      for (let i = 0; i < driftItems.length; i++) {
+        const d = driftItems[i];
+        d.z -= d.speed * dt;
+        if (d.z < -75) {
+          d.z = 58;
+          d.x = (Math.random() - 0.5) * 18;
+        }
+        _instDummy.position.set(d.x, 0.01, d.z);
+        _instDummy.rotation.set(0, d.rotY + d.z * 0.05, 0);
+        _instDummy.scale.set(1, 1, 1);
+        _instDummy.updateMatrix();
+        driftMesh.setMatrixAt(i, _instDummy.matrix);
+      }
+      driftMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 6. INSTANCED NATURE: PEBBLES, REEDS & DENSE DARK FOREST ABOVE WALLS
+    // =========================================================================
+    function buildInstancedNature() {
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+
+      // River Pebbles
+      const pebbles = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(0.14, 1),
+        new THREE.MeshLambertMaterial({ color: 0xffffff }),
+        700
+      );
+      const palette = [0x6e6a64, 0x857f75, 0x56524d, 0x9b9286, 0x48443f];
+      let idx = 0;
+      for (let i = 0; i < 700; i++) {
+        const x = 10.5 + Math.random() * 11.5;
+        const z = -8 - Math.random() * 58;
+        const y = getNaturalBankHeight(x, z);
+        if (y < -0.15 || y > 1.8) continue;
+        dummy.position.set(x, y + 0.02, z);
+        dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+        const s = 0.45 + Math.random() * 1.4;
+        dummy.scale.set(s, s * 0.55, s * (0.8 + Math.random() * 0.5));
+        dummy.updateMatrix();
+        pebbles.setMatrixAt(idx, dummy.matrix);
+        col.setHex(palette[idx % palette.length]);
+        pebbles.setColorAt(idx, col);
+        idx++;
+      }
+      pebbles.count = idx;
+      pebbles.instanceMatrix.needsUpdate = true;
+      if (pebbles.instanceColor) pebbles.instanceColor.needsUpdate = true;
+      scene.add(pebbles);
+
+      // Reeds & Sedge
+      const reedGeo = new THREE.ConeGeometry(0.032, 1.55, 4);
+      reedGeo.translate(0, 0.77, 0);
+      const reeds = new THREE.InstancedMesh(reedGeo, new THREE.MeshLambertMaterial({ color: 0x5b6e3c }), 850);
+      let rIdx = 0;
+      for (let i = 0; i < 850; i++) {
+        const x = 10.2 + Math.random() * 6.5;
+        const z = -65 + Math.random() * 115;
+        if (Math.abs(z) < 5.5) continue;
+        const y = getNaturalBankHeight(x, z);
+        if (y < -0.25 || y > 1.6) continue;
+        dummy.position.set(x, y - 0.05, z);
+        dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.25);
+        dummy.scale.set(1, 0.7 + Math.random() * 0.85, 1);
+        dummy.updateMatrix();
+        reeds.setMatrixAt(rIdx, dummy.matrix);
+        col.setHex(Math.random() > 0.35 ? 0x4f6332 : 0x737d44);
+        reeds.setColorAt(rIdx, col);
+        rIdx++;
+      }
+      reeds.count = rIdx;
+      reeds.instanceMatrix.needsUpdate = true;
+      if (reeds.instanceColor) reeds.instanceColor.needsUpdate = true;
+      scene.add(reeds);
+
+      // Dense gloomy forest of pines, spruces & oaks above the retaining walls (InstancedMesh!)
+      const treeCount = 140;
+      const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 5.5, 6);
+      trunkGeo.translate(0, 2.75, 0);
+      const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x261d17 }), treeCount);
+
+      const pineGeo = new THREE.ConeGeometry(2.3, 8.5, 6);
+      pineGeo.translate(0, 7.2, 0);
+      const crowns = new THREE.InstancedMesh(pineGeo, new THREE.MeshLambertMaterial({ color: 0x1a2b18 }), treeCount);
+
+      let tIdx = 0;
+      for (let i = 0; i < treeCount; i++) {
+        const isWest = i % 2 === 0;
+        const tx = isWest ? (-15.5 - Math.random() * 24) : (28.5 + Math.random() * 20);
+        const tz = -72 + Math.random() * 135;
+        if (Math.abs(tz) < 6.5) continue;
+        const ty = 4.6;
+        dummy.position.set(tx, ty, tz);
+        dummy.rotation.set(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.06);
+        const sc = 0.85 + Math.random() * 0.75;
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(tIdx, dummy.matrix);
+        crowns.setMatrixAt(tIdx, dummy.matrix);
+        tIdx++;
+      }
+      trunks.count = tIdx;
+      crowns.count = tIdx;
+      trunks.instanceMatrix.needsUpdate = true;
+      crowns.instanceMatrix.needsUpdate = true;
+      scene.add(trunks);
+      scene.add(crowns);
+    }
+    buildInstancedNature();
+
+    // =========================================================================
+    // 7. DYNAMIC SKY, COLD NIGHT FOG, BREATH STEAM & CHILL SYSTEM
+    // =========================================================================
+    let gameMinutes = 17 * 60 + 40;
+    const TIME_SPEED_MIN_PER_SEC = 0.55;
+
+    const starCount = 450;
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(0.15 + Math.random() * 0.85);
+      const r = 140;
+      starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPos[i * 3 + 1] = r * Math.cos(phi);
+      starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xe2ecff, size: 0.75, transparent: true, opacity: 0 });
+    scene.add(new THREE.Points(starGeo, starMat));
+
+    const _skyDay = new THREE.Color(0x7ca2c4);
+    const _skySunset = new THREE.Color(0xc96a42);
+    const _skyNight = new THREE.Color(0x03060c);
+    const _curSky = new THREE.Color();
+
+    function getNightFactor() {
+      const hr = (gameMinutes / 60) % 24;
+      if (hr >= 20.5 || hr < 5.0) return 1.0;
+      if (hr >= 18.0 && hr < 20.5) return (hr - 18.0) / 2.5;
+      if (hr >= 5.0 && hr < 7.0) return 1.0 - (hr - 5.0) / 2.0;
+      return 0.0;
+    }
+
+    function isMidnightWindow() {
+      const hr = (gameMinutes / 60) % 24;
+      return hr >= 0.0 && hr < 1.5;
+    }
+
+    function updateDayNight(dt) {
+      gameMinutes = (gameMinutes + dt * TIME_SPEED_MIN_PER_SEC) % (24 * 60);
+      const hr = gameMinutes / 60;
+      const nightFactor = getNightFactor();
+      const sunsetFactor = Math.exp(-Math.pow((hr - 18.4) / 1.1, 2));
+      _curSky.copy(_skyDay).lerp(_skySunset, sunsetFactor * 0.85).lerp(_skyNight, nightFactor);
+
+      scene.background.copy(_curSky);
+      scene.fog.color.copy(_curSky);
+      scene.fog.density = THREE.MathUtils.lerp(0.009, 0.026, nightFactor);
+      waterUniforms.uSkyColor.value.copy(_curSky);
+      starMat.opacity = Math.max(0, (nightFactor - 0.35) / 0.65) * 0.92;
+
+      const sunAngle = ((hr - 6) / 24) * Math.PI * 2;
+      sunLight.position.set(Math.cos(sunAngle) * 50, Math.sin(sunAngle) * 40 + 8, -25);
+      waterUniforms.uSunDir.value.copy(sunLight.position).normalize();
+      sunLight.intensity = THREE.MathUtils.lerp(1.4, 0.06, nightFactor);
+      sunLight.color.setHex(sunsetFactor > 0.35 ? 0xff9e5e : (nightFactor > 0.7 ? 0x6b88b8 : 0xfff0d4));
+      hemiLight.intensity = THREE.MathUtils.lerp(0.82, 0.04, nightFactor);
+      return nightFactor;
+    }
+
+    // Breath steam puff in cold night air + Shivering chill mechanic
+    const breathMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0, depthWrite: false });
+    const breathPuff = new THREE.Mesh(new THREE.SphereGeometry(0.08, 7, 6), breathMat);
+    breathPuff.visible = false;
+    scene.add(breathPuff);
+    let breathTimer = 0;
+    let breathAge = 99;
+    let chillExposure = 0;
+    let nextShiverPulse = 0;
+
+    function updateColdEffects(dt, elapsed, nightFactor) {
+      if (nightFactor > 0.6) {
+        breathTimer -= dt;
+        if (breathTimer <= 0) {
+          breathTimer = 3.6;
+          breathAge = 0;
+          camera.getWorldPosition(_v1);
+          camera.getWorldDirection(_v2);
+          breathPuff.position.copy(_v1).addScaledVector(_v2, 0.28);
+          breathPuff.position.y -= 0.08;
+          breathPuff.scale.setScalar(0.5);
+          breathPuff.visible = true;
+        }
+        if (breathAge < 1.6) {
+          breathAge += dt;
+          const t = breathAge / 1.6;
+          camera.getWorldDirection(_v2);
+          breathPuff.position.addScaledVector(_v2, 0.22 * dt);
+          breathPuff.position.y += 0.14 * dt;
+          breathPuff.scale.setScalar(0.5 + t * 1.9);
+          breathMat.opacity = (1 - t) * 0.24 * nightFactor;
+        } else {
+          breathPuff.visible = false;
+        }
+
+        // Chill shiver if standing by icy water without drinking SAFT Energy
+        chillExposure += dt;
+        if (chillExposure > 28 && elapsed > nextShiverPulse) {
+          nextShiverPulse = elapsed + 2.4;
+          pulseControllers('both', 0.09, 65);
+        }
+      } else {
+        breathPuff.visible = false;
+        chillExposure = Math.max(0, chillExposure - dt * 2);
+      }
+    }
+
+    // =========================================================================
+    // 8. BRIDGE TRAFFIC + HEADLAMP HIGH-BEAM & HORN REACTION
+    // =========================================================================
+    const vehicles = [];
+    let nextVehicleTime = 4.0;
+    let bridgeVibration = 0;
+
+    function spawnVehicle() {
+      const isTruck = Math.random() > 0.55;
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      const laneZ = dir > 0 ? 1.7 : -1.7;
+      const g = new THREE.Group();
+
+      const bodyCol = isTruck ? (Math.random() > 0.5 ? 0x263238 : 0x7f2622) : (Math.random() > 0.5 ? 0x1e293b : 0x94a3b8);
+      const bodyMat = new THREE.MeshLambertMaterial({ color: bodyCol });
+      const cab = new THREE.Mesh(
+        new THREE.BoxGeometry(isTruck ? 2.4 : 4.1, isTruck ? 2.6 : 1.25, isTruck ? 2.3 : 1.8),
+        bodyMat
+      );
+      cab.position.set(isTruck ? 2.1 * dir : 0, isTruck ? 1.45 : 0.85, 0);
+      g.add(cab);
+
+      if (isTruck) {
+        const trailer = new THREE.Mesh(
+          new THREE.BoxGeometry(6.8, 3.0, 2.4),
+          new THREE.MeshLambertMaterial({ color: 0xb0b7bf })
+        );
+        trailer.position.set(-2.6 * dir, 1.75, 0);
+        g.add(trailer);
+      }
+
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfff6d6 });
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+      const frontX = isTruck ? 3.35 * dir : 2.08 * dir;
+      const backX = isTruck ? -6.05 * dir : -2.08 * dir;
+
+      const headMeshes = [];
+      [-0.7, 0.7].forEach((zOff) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.32), headMat);
+        hl.position.set(frontX, 0.85, zOff);
+        g.add(hl);
+        headMeshes.push(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.28), tailMat);
+        tl.position.set(backX, 0.85, zOff);
+        g.add(tl);
+      });
+
+      g.position.set(-dir * 52, 5.66, laneZ);
+      scene.add(g);
+
+      vehicles.push({
+        mesh: g,
+        headMeshes,
+        headMat,
+        isTruck,
+        dir,
+        speed: isTruck ? (10 + Math.random() * 3) : (15 + Math.random() * 6),
+        honked: false,
+        flashTimer: 0,
+        snd: audio.createVehicleSound(isTruck)
+      });
+    }
+
+    function updateVehicles(dt, elapsed, nightFactor) {
+      if (elapsed > nextVehicleTime && vehicles.length < 2) {
+        spawnVehicle();
+        nextVehicleTime = elapsed + 10 + Math.random() * 14;
+      }
+
+      bridgeVibration = 0;
+      let activeHeadlightPos = null;
+      let flashBoost = 1.0;
+
+      camera.getWorldPosition(_v1);
+      camera.getWorldDirection(_v2);
+      const onBridge = Math.abs(playerRig.position.z) < 5.5 && playerRig.position.y > 4.5;
+
+      for (let i = vehicles.length - 1; i >= 0; i--) {
+        const v = vehicles[i];
+        v.mesh.position.x += v.dir * v.speed * dt;
+        const px = v.mesh.position.x;
+
+        if (v.snd && audio.ctx) {
+          v.snd.panner.positionX.value = px;
+          v.snd.panner.positionY.value = 6.3;
+          v.snd.panner.positionZ.value = v.mesh.position.z;
+        }
+
+        if (v.isTruck && Math.abs(px) < 42) {
+          bridgeVibration = Math.max(bridgeVibration, 1.0 - Math.abs(px) / 42);
+        }
+
+        // Easter egg: shining headlamp into driver's windshield on bridge at night triggers horn & high-beam flash!
+        if (nightFactor > 0.35 && onBridge && headlampOn && !v.honked && Math.abs(px) < 35) {
+          _v3.subVectors(v.mesh.position, _v1).normalize();
+          if (_v2.dot(_v3) > 0.88 && _v1.distanceTo(v.mesh.position) < 28) {
+            v.honked = true;
+            v.flashTimer = 0.45;
+            audio.playCarHorn(v.mesh.position);
+          }
+        }
+
+        if (v.flashTimer > 0) {
+          v.flashTimer -= dt;
+          v.headMat.color.setHex(0xffffff);
+          v.headMeshes.forEach((m) => m.scale.setScalar(1.7));
+          flashBoost = 2.4;
+        } else {
+          v.headMat.color.setHex(0xfff6d6);
+          v.headMeshes.forEach((m) => m.scale.setScalar(1.0));
+        }
+
+        if (nightFactor > 0.3 && Math.abs(px) < 45) {
+          activeHeadlightPos = v.mesh.position;
+        }
+        if (Math.abs(px) > 58) {
+          if (v.snd) {
+            try { v.snd.osc.stop(); v.snd.sub.stop(); } catch {}
+          }
+          scene.remove(v.mesh);
+          vehicles.splice(i, 1);
+        }
+      }
+
+      if (activeHeadlightPos) {
+        waterUniforms.uHeadlightPos.value.copy(activeHeadlightPos);
+        waterUniforms.uHeadlightActive.value = nightFactor * flashBoost;
+      } else {
+        waterUniforms.uHeadlightActive.value = 0.0;
+      }
+
+      if (bridgeVibration > 0.05) {
+        bridgeGroup.position.y = Math.sin(elapsed * 42) * 0.012 * bridgeVibration;
+        if (onBridge && Math.random() < 0.35) {
+          pulseControllers('both', 0.08 * bridgeVibration, 35);
+        }
+      } else {
+        bridgeGroup.position.y = 0;
+      }
+    }
+
+    // =========================================================================
+    // 9. VR CONTROLLERS, HANDS & SAFT OS SMARTWATCH (COLD +2°C / MIDNIGHT 00:00)
+    // =========================================================================
+    const controller0 = renderer.xr.getController(0);
+    const controller1 = renderer.xr.getController(1);
+    playerRig.add(controller0);
+    playerRig.add(controller1);
+
+    const xrHands = { left: null, right: null };
+
+    const watchCanvas = document.createElement('canvas');
+    watchCanvas.width = 256; watchCanvas.height = 256;
+    const watchCtx = watchCanvas.getContext('2d');
+    const watchTex = new THREE.CanvasTexture(watchCanvas);
+
+    function buildSaftWatch() {
+      const g = new THREE.Group();
+      const caseMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.044, 0.012, 0.052),
+        new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.35, metalness: 0.6 })
+      );
+      g.add(caseMesh);
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.038, 0.044),
+        new THREE.MeshBasicMaterial({ map: watchTex })
+      );
+      screen.rotation.x = -Math.PI / 2;
+      screen.position.y = 0.0065;
+      g.add(screen);
+      return g;
+    }
+
+    function buildHandMesh(isLeft) {
+      const group = new THREE.Group();
+      const gloveMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.75 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x1E6BFF, roughness: 0.4 });
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.028, 0.095), gloveMat);
+      palm.position.set(0, -0.005, 0.02);
+      group.add(palm);
+
+      const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.14, 10), gloveMat);
+      wrist.rotation.x = Math.PI / 2;
+      wrist.position.set(0, -0.01, 0.12);
+      group.add(wrist);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.006, 0.012), accentMat);
+      stripe.position.set(0, 0.01, 0.05);
+      group.add(stripe);
+
+      if (isLeft) {
+        const watchGroup = buildSaftWatch();
+        watchGroup.position.set(0.012, 0.026, 0.09);
+        watchGroup.rotation.set(-0.2, 0.15, -0.35);
+        group.add(watchGroup);
+      }
+      return group;
+    }
+
+    let lastWatchUpdate = -1;
+    function updateSaftWatch(elapsed) {
+      if (elapsed - lastWatchUpdate < 0.7) return;
+      lastWatchUpdate = elapsed;
+
+      const ctx = watchCtx;
+      ctx.fillStyle = '#050505';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#1E6BFF';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(6, 6, 244, 244);
+
+      const mx = 186, my = 24, px = 5;
+      ctx.fillStyle = '#1E6BFF';
+      const mascot = [
+        '..1111..',
+        '.111111.',
+        '11.11.11',
+        '11111111',
+        '1.1111.1',
+        '.1....1.',
+        '..1..1..'
+      ];
+      mascot.forEach((row, r) => {
+        for (let c = 0; c < row.length; c++) {
+          if (row[c] === '1') ctx.fillRect(mx + c * px, my + r * px, px, px);
+        }
+      });
+
+      ctx.fillStyle = '#1E6BFF';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText('SAFT OS', 20, 38);
+
+      const totalMins = Math.floor(gameMinutes) % (24 * 60);
+      const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+      const mm = String(totalMins % 60).padStart(2, '0');
+      ctx.fillStyle = isMidnightWindow() ? '#38bdf8' : '#ffffff';
+      ctx.font = 'bold 54px monospace';
+      ctx.fillText(`${hh}:${mm}`, 20, 108);
+
+      const nightFactor = getNightFactor();
+      const tempC = Math.round(THREE.MathUtils.lerp(14, 2, nightFactor));
+      const windMs = isMidnightWindow() ? '0.2' : (3.4 + Math.sin(elapsed * 0.2) * 1.1).toFixed(1);
+      ctx.fillStyle = tempC <= 4 ? '#38bdf8' : '#94a3b8';
+      ctx.font = '20px monospace';
+      ctx.fillText(`${tempC <= 4 ? '❄ ' : ''}+${tempC}°C  ${windMs}м/с`, 20, 148);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(20, 174, 216, 22);
+      const bat = Math.max(0, Math.min(100, playerState.headlampBattery));
+      ctx.fillStyle = bat > 25 ? '#1E6BFF' : '#FF6B00';
+      ctx.fillRect(22, 176, (212 * bat) / 100, 18);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`ФОНАРЬ ${Math.round(bat)}%`, 30, 190);
+
+      ctx.fillStyle = '#FF6B00';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(`${playerState.balance} ₽`, 20, 232);
+
+      watchTex.needsUpdate = true;
+    }
+
+    function setupController(ctrl) {
+      const state = {
+        controller: ctrl,
+        handedness: null,
+        gamepad: null,
+        trigger: false,
+        prevTrigger: false,
+        grip: false,
+        prevGrip: false,
+        btnX: false,
+        prevBtnX: false,
+        axes: [0, 0],
+        worldPos: new THREE.Vector3(),
+        prevWorldPos: new THREE.Vector3(),
+        velocity: new THREE.Vector3(),
+        handMesh: null
+      };
+
+      ctrl.addEventListener('connected', (e) => {
+        state.handedness = e.data.handedness || 'right';
+        state.gamepad = e.data.gamepad;
+        if (!state.handMesh) {
+          state.handMesh = buildHandMesh(state.handedness === 'left');
+          ctrl.add(state.handMesh);
+        }
+        if (state.handedness === 'left') xrHands.left = state;
+        else xrHands.right = state;
+      });
+
+      ctrl.addEventListener('disconnected', () => {
+        if (state.handedness === 'left') xrHands.left = null;
+        if (state.handedness === 'right') xrHands.right = null;
+      });
+      return state;
+    }
+
+    const ctrlStates = [setupController(controller0), setupController(controller1)];
+
+    function pulseGamepad(gp, intensity, durationMs) {
+      if (!gp) return;
+      const val = THREE.MathUtils.clamp(intensity, 0, 1);
+      if (gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse) {
+        gp.hapticActuators[0].pulse(val, durationMs);
+      } else if (gp.vibrationActuator && gp.vibrationActuator.playEffect) {
+        gp.vibrationActuator.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: durationMs,
+          weakMagnitude: val * 0.7,
+          strongMagnitude: val
+        }).catch(() => {});
+      }
+    }
+
+    function pulseControllers(target, intensity, durationMs) {
+      if (target === 'left' || target === 'both') {
+        if (xrHands.left) pulseGamepad(xrHands.left.gamepad, intensity, durationMs);
+      }
+      if (target === 'right' || target === 'both') {
+        if (xrHands.right) pulseGamepad(xrHands.right.gamepad, intensity, durationMs);
+      }
+    }
+
+    function pollControllers(dt) {
+      const invDt = dt > 0.001 ? 1 / dt : 60;
+      for (const s of ctrlStates) {
+        s.prevWorldPos.copy(s.worldPos);
+        s.controller.getWorldPosition(s.worldPos);
+        s.velocity.subVectors(s.worldPos, s.prevWorldPos).multiplyScalar(invDt);
+
+        s.prevTrigger = s.trigger;
+        s.prevGrip = s.grip;
+        s.prevBtnX = s.btnX;
+
+        const gp = s.gamepad;
+        if (gp) {
+          s.trigger = !!(gp.buttons[0] && (gp.buttons[0].pressed || gp.buttons[0].value > 0.55));
+          s.grip = !!(gp.buttons[1] && (gp.buttons[1].pressed || gp.buttons[1].value > 0.55));
+          s.btnX = !!(gp.buttons[4] && gp.buttons[4].pressed) || !!(gp.buttons[5] && gp.buttons[5].pressed);
+          if (gp.axes && gp.axes.length >= 4) {
+            s.axes[0] = gp.axes[2] || 0;
+            s.axes[1] = gp.axes[3] || 0;
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 10. DETAILED RODS WITH GUIDES/RINGS, REEL SEAT, BAIL, HOOKSET & PIER SNAGS
+    // =========================================================================
+    const ROD_SEGMENTS = 14;
+    const LINE_SEGMENTS = 12; // after tip guide
+    const TOTAL_LINE_POINTS = ROD_SEGMENTS + LINE_SEGMENTS;
+    const rodGroup = new THREE.Group();
+    scene.add(rodGroup);
+
+    const rodState = {
+      holdingHand: 'right',
+      rodVel: new THREE.Vector3(),
+      rodInWater: false,
+      secondHandGrab: false,
+      restedOnBridge: false,
+      restRailZ: 0,
+      restStress: 0,
+      lostInRiver: false,
+      dragSetting: 0.55,
+      lineOut: 0.5,
+      castState: 'ready',
+      sinkerPos: new THREE.Vector3(16, 1.2, -23.5),
+      sinkerVel: new THREE.Vector3(),
+      hookedBait: playerState.equippedBait,
+      biteTimer: 5.0,
+      bitePhase: 'none',       // 'none' | 'hookset_window' | 'hooked'
+      hooksetTimer: 0,
+      activeBite: null,
+      lineSnaggedOnPier: false,
+      snagPoint: new THREE.Vector3(),
+      pierWear: 0,
+      lastReelAngle: 0,
+      reelCrankMesh: null,
+      bailMesh: null,
+      tipWorldPos: new THREE.Vector3(),
+      foregripWorldPos: new THREE.Vector3(),
+      reelWorldPos: new THREE.Vector3(),
+      segments: [],
+      guides: [],
+      lineGeo: null,
+      lineMesh: null,
+      sinkerMesh: null,
+      baitMesh: null
+    };
+
+    function updateBaitVisual() {
+      if (!rodState.baitMesh) return;
+      if (!rodState.hookedBait) {
+        rodState.baitMesh.visible = false;
+      } else {
+        rodState.baitMesh.visible = true;
+        const b = BAIT_CATALOG[rodState.hookedBait] || BAIT_CATALOG.worm;
+        rodState.baitMesh.material.color.setHex(b.color);
+      }
+    }
+
+    function buildRodVisuals(rodId) {
+      while (rodGroup.children.length > 0) rodGroup.remove(rodGroup.children[0]);
+      rodState.segments = [];
+      rodState.guides = [];
+      const spec = ROD_CATALOG[rodId] || ROD_CATALOG.base;
+
+      const evaMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.88 });
+      const corkMat = new THREE.MeshLambertMaterial({ color: 0x8b6b46 });
+      const blankMat = new THREE.MeshStandardMaterial({ color: spec.colorMain, roughness: 0.32, metalness: 0.35 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: spec.colorAccent, roughness: 0.35, metalness: 0.5 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+      const tipMat = new THREE.MeshBasicMaterial({ color: spec.quiverTip ? 0xFF6B00 : spec.colorAccent });
+
+      // Cork / EVA split handle + foregrip
+      const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.24, 10), evaMat);
+      butt.rotation.x = Math.PI / 2; butt.position.z = 0.08;
+      rodGroup.add(butt);
+
+      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.017, 0.18, 10), spec.id === 'multiplier' ? evaMat : corkMat);
+      cork.rotation.x = Math.PI / 2; cork.position.z = -0.08;
+      rodGroup.add(cork);
+
+      // Reel seat & locking nut
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.09, 10), accentMat);
+      seat.rotation.x = Math.PI / 2; seat.position.z = -0.14;
+      rodGroup.add(seat);
+
+      const foregrip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.14, 10), evaMat);
+      foregrip.rotation.x = Math.PI / 2; foregrip.position.z = -0.32;
+      rodGroup.add(foregrip);
+
+      // SAFT Brand Badge
+      const badgeCanvas = document.createElement('canvas');
+      badgeCanvas.width = 256; badgeCanvas.height = 64;
+      const bctx = badgeCanvas.getContext('2d');
+      bctx.fillStyle = '#050505'; bctx.fillRect(0, 0, 256, 64);
+      bctx.fillStyle = spec.id === 'multiplier' ? '#FF6B00' : '#1E6BFF';
+      bctx.font = 'bold 28px monospace';
+      bctx.fillText(spec.name, 12, 42);
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.14, 0.035),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(badgeCanvas) })
+      );
+      badge.position.set(0.018, 0.005, -0.22);
+      badge.rotation.y = Math.PI / 2;
+      rodGroup.add(badge);
+
+      // Reel Body, Rotating Bail & Crank
+      const isMult = spec.reelType === 'multiplier';
+      const reelBody = new THREE.Mesh(
+        isMult ? new THREE.CylinderGeometry(0.028, 0.028, 0.056, 12) : new THREE.CylinderGeometry(0.034, 0.024, 0.065, 10),
+        accentMat
+      );
+      reelBody.rotation.z = isMult ? Math.PI / 2 : 0;
+      reelBody.position.set(0, isMult ? 0.032 : -0.048, -0.14);
+      rodGroup.add(reelBody);
+
+      const bail = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.003, 5, 12, Math.PI), metalMat);
+      bail.position.set(0, isMult ? 0.032 : -0.048, -0.18);
+      rodGroup.add(bail);
+      rodState.bailMesh = bail;
+
+      const crank = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.054, 0.014), evaMat);
+      crank.position.set(0.038, isMult ? 0.032 : -0.048, -0.14);
+      rodGroup.add(crank);
+      rodState.reelCrankMesh = crank;
+
+      // 14 Bending Blank Segments + Metal Line Guides on feet!
+      const segLen = (spec.length - 0.35) / ROD_SEGMENTS;
+      for (let i = 0; i < ROD_SEGMENTS; i++) {
+        const t = i / ROD_SEGMENTS;
+        const rBot = THREE.MathUtils.lerp(0.013, 0.0028, t);
+        const rTop = THREE.MathUtils.lerp(0.012, 0.0020, t);
+        const isTip = i >= ROD_SEGMENTS - 2;
+        const mat = isTip ? tipMat : (i === 1 ? accentMat : blankMat);
+        const segGeo = new THREE.CylinderGeometry(rTop, rBot, segLen, 6);
+        segGeo.rotateX(-Math.PI / 2);
+        segGeo.translate(0, 0, -segLen * 0.5);
+        const segMesh = new THREE.Mesh(segGeo, mat);
+
+        if (i === 0) {
+          segMesh.position.set(0, 0, -0.18);
+          rodGroup.add(segMesh);
+        } else {
+          segMesh.position.set(0, 0, -segLen);
+          rodState.segments[i - 1].add(segMesh);
+        }
+        rodState.segments.push(segMesh);
+
+        // Metal guide ring on foot (larger at butt, micro-tip at end)
+        const ringR = THREE.MathUtils.lerp(0.022, 0.005, t);
+        const ringY = isMult ? (ringR + 0.012) : -(ringR + 0.012);
+        const guide = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.0022, 5, 10), metalMat);
+        guide.position.set(0, ringY, -segLen * 0.85);
+        segMesh.add(guide);
+        rodState.guides.push(guide);
+      }
+
+      if (!rodState.lineMesh) {
+        const linePts = new Float32Array(TOTAL_LINE_POINTS * 3);
+        rodState.lineGeo = new THREE.BufferGeometry();
+        rodState.lineGeo.setAttribute('position', new THREE.BufferAttribute(linePts, 3));
+        rodState.lineMesh = new THREE.Line(
+          rodState.lineGeo,
+          new THREE.LineBasicMaterial({ color: 0xd0e4ff, transparent: true, opacity: 0.76 })
+        );
+        rodState.lineMesh.frustumCulled = false;
+        scene.add(rodState.lineMesh);
+      }
+
+      if (!rodState.sinkerMesh) {
+        rodState.sinkerMesh = new THREE.Mesh(
+          spec.quiverTip ? new THREE.CylinderGeometry(0.022, 0.022, 0.055, 8) : new THREE.DodecahedronGeometry(0.032, 0),
+          new THREE.MeshStandardMaterial({ color: 0x454952, metalness: 0.7, roughness: 0.4 })
+        );
+        scene.add(rodState.sinkerMesh);
+
+        rodState.baitMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.022, 6, 6),
+          new THREE.MeshLambertMaterial({ color: 0xb84a48 })
+        );
+        rodState.sinkerMesh.add(rodState.baitMesh);
+        rodState.baitMesh.position.set(0, 0, 0.05);
+      }
+      updateBaitVisual();
+    }
+
+    buildRodVisuals(playerState.equippedRod);
+
+    // =========================================================================
+    // 11. 3D FISH, HORROR SKULL IN NET, WILDLIFE & LIVE KEEPNET
+    // =========================================================================
+    const activeWorldFish = [];
+
+    function createFishMesh(speciesId) {
+      const sp = FISH_SPECIES[speciesId];
+      const group = new THREE.Group();
+      const s = sp.lenScale;
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: sp.bodyCol, roughness: 0.35, metalness: 0.15 });
+      const finMat = new THREE.MeshLambertMaterial({ color: sp.finCol, side: THREE.DoubleSide });
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 8, 6), bodyMat);
+      head.scale.set(0.65, 0.85, 1.3);
+      head.position.z = 0.25 * s;
+      group.add(head);
+
+      if (speciesId === 'catfish' || speciesId === 'barbel' || speciesId === 'beluga') {
+        const wLen = speciesId === 'catfish' ? 0.28 * s : 0.11 * s;
+        [-1, 1].forEach((side) => {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.005 * s, 0.002 * s, wLen, 4), finMat);
+          w.rotation.z = side * 0.85; w.rotation.x = 0.5;
+          w.position.set(side * 0.07 * s, -0.02 * s, 0.36 * s);
+          group.add(w);
+        });
+      }
+
+      const segs = [];
+      for (let i = 0; i < 4; i++) {
+        const t = i / 4;
+        const r = THREE.MathUtils.lerp(0.12 * s, 0.03 * s, t);
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), bodyMat);
+        seg.scale.set(0.6, 0.9, 1.45);
+        seg.position.z = (0.12 - i * 0.17) * s;
+        group.add(seg);
+        segs.push(seg);
+      }
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11 * s, 0.18 * s, 3), finMat);
+      tail.rotation.x = Math.PI / 2; tail.scale.set(0.2, 1, 1);
+      tail.position.z = -0.56 * s;
+      group.add(tail);
+      segs.push(tail);
+
+      const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.01 * s, 0.12 * s, 0.22 * s), finMat);
+      dorsal.position.set(0, 0.12 * s, 0.02 * s);
+      group.add(dorsal);
+
+      const hookGroup = new THREE.Group();
+      const hookMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, metalness: 0.9, roughness: 0.2 });
+      const hookCurve = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 12, Math.PI * 1.25), hookMat);
+      hookCurve.rotation.y = Math.PI / 2;
+      hookGroup.add(hookCurve);
+      const hookShank = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.045, 5), hookMat);
+      hookShank.position.set(0, 0.022, 0.022);
+      hookGroup.add(hookShank);
+      hookGroup.position.set(0, -0.01 * s, 0.38 * s);
+      group.add(hookGroup);
+
+      group.userData.hookMesh = hookGroup;
+      group.userData.segs = segs;
+      return group;
+    }
+
+    function createTrashMesh(trashId) {
+      const g = new THREE.Group();
+      if (trashId === 'bucket') {
+        g.add(new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.12, 0.28, 10, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0x6b3a24, roughness: 0.9, side: THREE.DoubleSide })
+        ));
+      } else if (trashId === 'tire') {
+        g.add(new THREE.Mesh(
+          new THREE.TorusGeometry(0.26, 0.09, 8, 16),
+          new THREE.MeshLambertMaterial({ color: 0x1b1d20 })
+        ));
+      } else if (trashId === 'skull') {
+        // Eerie beast skull tangled in old poacher net & river slime
+        const boneMat = new THREE.MeshStandardMaterial({ color: 0xc2b9a5, roughness: 0.78 });
+        const slimeMat = new THREE.MeshLambertMaterial({ color: 0x263822, wireframe: true });
+        const cranium = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 1), boneMat);
+        cranium.scale.set(0.85, 0.9, 1.35);
+        g.add(cranium);
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.22), boneMat);
+        snout.position.set(0, -0.04, 0.18);
+        g.add(snout);
+        // Dark eye sockets & horns
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+        [-0.065, 0.065].forEach((ex) => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), eyeMat);
+          eye.position.set(ex, 0.03, 0.12);
+          g.add(eye);
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.24, 5), boneMat);
+          horn.position.set(ex * 1.4, 0.15, -0.06);
+          horn.rotation.z = ex > 0 ? -0.45 : 0.45;
+          horn.rotation.x = -0.3;
+          g.add(horn);
+        });
+        const netWrap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 7, 6), slimeMat);
+        g.add(netWrap);
+      } else {
+        g.add(new THREE.Mesh(
+          new THREE.BoxGeometry(0.11, 0.1, 0.27),
+          new THREE.MeshLambertMaterial({ color: 0x3b4754 })
+        ));
+      }
+      return g;
+    }
+
+    // Grabbable Live Keepnet (Садок)
+    const keepnetState = {
+      pos: new THREE.Vector3(14.5, 0.05, -22.5),
+      heldBy: null,
+      nextSplash: 5.0
+    };
+    const keepnetMesh = new THREE.Group();
+    function buildKeepnet() {
+      const net = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.26, 0.85, 10, 3, true),
+        new THREE.MeshLambertMaterial({ color: 0x1e293b, wireframe: true })
+      );
+      keepnetMesh.add(net);
+      const topRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.022, 6, 16),
+        new THREE.MeshStandardMaterial({ color: 0x1E6BFF, roughness: 0.35 })
+      );
+      topRing.rotation.x = Math.PI / 2;
+      topRing.position.y = 0.42;
+      keepnetMesh.add(topRing);
+      keepnetMesh.position.copy(keepnetState.pos);
+      scene.add(keepnetMesh);
+    }
+    buildKeepnet();
+
+    function updateKeepnet(dt, elapsed) {
+      if (!keepnetState.heldBy) {
+        for (const h of [xrHands.right, xrHands.left]) {
+          if (h && h.grip && !h.prevGrip && h.worldPos.distanceTo(keepnetState.pos) < 0.45) {
+            keepnetState.heldBy = h.handedness;
+            pulseControllers(h.handedness, 0.25, 35);
+            break;
+          }
+        }
+      } else {
+        const h = keepnetState.heldBy === 'left' ? xrHands.left : xrHands.right;
+        if (h && h.grip) {
+          keepnetState.pos.copy(h.worldPos);
+          keepnetState.pos.y -= 0.32;
+        } else {
+          keepnetState.heldBy = null;
+          const gH = getGroundHeight(keepnetState.pos.x, keepnetState.pos.z);
+          keepnetState.pos.y = Math.max(0.05, gH + 0.05);
+        }
+      }
+
+      // Sag under weight when >= 3 fish inside + live tail splashes
+      const count = playerState.keepnet.length;
+      const sag = count >= 3 ? Math.min(0.28, count * 0.03) : 0;
+      keepnetMesh.position.set(keepnetState.pos.x, keepnetState.pos.y - sag, keepnetState.pos.z);
+      keepnetMesh.scale.y = count >= 3 ? 1.18 : 1.0;
+
+      if (count >= 3 && elapsed > keepnetState.nextSplash) {
+        keepnetState.nextSplash = elapsed + 4 + Math.random() * 6;
+        audio.playSplash(keepnetState.pos, 0.35);
+      }
+    }
+
+    // Wildlife: Ducks & Minnow Schools + Splash Disturbance
+    let groundbaitBoost = 0;
+    let splashDisturbanceTimer = 0;
+    const splashDisturbancePos = new THREE.Vector3();
+
+    const ducks = [];
+    function buildDucks() {
+      const bodyMat = new THREE.MeshLambertMaterial({ color: 0x6b5642 });
+      const headMat = new THREE.MeshLambertMaterial({ color: 0x245938 });
+      const beakMat = new THREE.MeshLambertMaterial({ color: 0xe69524 });
+      const spots = [[-9.2, -16], [-8.6, -24], [9.5, -34], [9.8, -42], [-9.5, 12]];
+      spots.forEach(([dx, dz], idx) => {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), bodyMat);
+        body.scale.set(0.85, 0.72, 1.35); g.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), headMat);
+        head.position.set(0, 0.16, 0.22); g.add(head);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.11, 5), beakMat);
+        beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.14, 0.34); g.add(beak);
+        g.position.set(dx, 0.04, dz); g.rotation.y = Math.random() * Math.PI * 2;
+        scene.add(g);
+        ducks.push({ mesh: g, home: new THREE.Vector3(dx, 0.04, dz), vel: new THREE.Vector3(), state: 'swim', panicTimer: 0, phase: idx * 1.4 });
+      });
+    }
+    buildDucks();
+
+    const minnowSchools = [];
+    function buildMinnowSchools() {
+      const mGeo = new THREE.ConeGeometry(0.018, 0.09, 4);
+      mGeo.rotateX(Math.PI / 2);
+      const mMat = new THREE.MeshStandardMaterial({ color: 0xc8d4e0, metalness: 0.5, roughness: 0.3 });
+      [[9.6, -20], [9.9, -28], [9.4, -36]].forEach(([cx, cz], sIdx) => {
+        const fishList = [];
+        for (let i = 0; i < 6; i++) {
+          const m = new THREE.Mesh(mGeo, mMat);
+          m.position.set(cx + (Math.random() - 0.5) * 0.9, -0.06, cz + (Math.random() - 0.5) * 1.2);
+          scene.add(m);
+          fishList.push({ mesh: m, offset: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.9) });
+        }
+        minnowSchools.push({ home: new THREE.Vector3(cx, -0.06, cz), pos: new THREE.Vector3(cx, -0.06, cz), scareTimer: 0, scareDir: new THREE.Vector3(), fish: fishList });
+      });
+    }
+    buildMinnowSchools();
+
+    function triggerWaterDisturbance(pos) {
+      splashDisturbancePos.copy(pos);
+      splashDisturbanceTimer = 3.5;
+      spawnRipple(pos);
+
+      for (const d of ducks) {
+        if (d.mesh.position.distanceTo(pos) < 18) {
+          d.state = 'flying'; d.panicTimer = 6.0;
+          _v1.subVectors(d.mesh.position, pos); _v1.y = 0;
+          if (_v1.lengthSq() < 0.01) _v1.set(-1, 0, -1);
+          _v1.normalize();
+          d.vel.set(_v1.x * 5.2, 2.8, _v1.z * 5.2);
+          d.mesh.lookAt(d.mesh.position.x + _v1.x, d.mesh.position.y + 1, d.mesh.position.z + _v1.z);
+          audio.playDuckCall();
+        }
+      }
+      for (const sc of minnowSchools) {
+        if (sc.pos.distanceTo(pos) < 14) {
+          sc.scareTimer = 3.0;
+          sc.scareDir.subVectors(sc.pos, pos); sc.scareDir.y = 0;
+          if (sc.scareDir.lengthSq() < 0.01) sc.scareDir.set(-1, 0, -1);
+          sc.scareDir.normalize();
+        }
+      }
+    }
+
+    function updateWildlife(dt, elapsed) {
+      if (splashDisturbanceTimer > 0) splashDisturbanceTimer = Math.max(0, splashDisturbanceTimer - dt);
+      for (const d of ducks) {
+        if (d.state === 'flying') {
+          d.panicTimer -= dt;
+          d.vel.y = Math.sin(elapsed * 8 + d.phase) * 0.4 + (d.panicTimer > 3.5 ? 0.8 : -0.6);
+          d.mesh.position.addScaledVector(d.vel, dt);
+          d.mesh.rotation.z = Math.sin(elapsed * 18 + d.phase) * 0.25;
+          if (d.panicTimer <= 0 || d.mesh.position.y <= 0.04) {
+            d.state = 'swim'; d.mesh.position.y = 0.04; d.mesh.rotation.z = 0; d.vel.set(0, 0, 0);
+          }
+        } else {
+          d.mesh.position.lerp(d.home, dt * 0.15);
+          d.mesh.position.y = 0.04 + Math.sin(elapsed * 2.5 + d.phase) * 0.02;
+          d.mesh.position.x += Math.sin(elapsed * 0.4 + d.phase) * 0.12 * dt;
+        }
+      }
+      for (const sc of minnowSchools) {
+        if (sc.scareTimer > 0) {
+          sc.scareTimer -= dt; sc.pos.addScaledVector(sc.scareDir, 4.2 * dt);
+        } else {
+          sc.pos.lerp(sc.home, dt * 0.6);
+        }
+        for (let i = 0; i < sc.fish.length; i++) {
+          const f = sc.fish[i];
+          const dart = sc.scareTimer > 0 ? 18 : 4;
+          f.mesh.position.x = sc.pos.x + f.offset.x + Math.sin(elapsed * dart + i) * 0.15;
+          f.mesh.position.z = sc.pos.z + f.offset.z + Math.cos(elapsed * dart + i * 1.3) * 0.15;
+          f.mesh.position.y = -0.06;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 12. BACKPACK 3D MENU (NO TRAY) + DETAILED SAFT 3D ITEMS SPAWNED IN HAND
+    // =========================================================================
+    const backpackGroup = new THREE.Group();
+    backpackGroup.visible = false;
+    scene.add(backpackGroup);
+
+    const physicalItems = [];
+    const itemMenuCanvas = document.createElement('canvas');
+    itemMenuCanvas.width = 512; itemMenuCanvas.height = 512;
+    const itemMenuCtx = itemMenuCanvas.getContext('2d');
+    const itemMenuTex = new THREE.CanvasTexture(itemMenuCanvas);
+    let menuButtons = [];
+
+    function buildBackpackUI() {
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.88, 0.88),
+        new THREE.MeshBasicMaterial({ map: itemMenuTex, side: THREE.DoubleSide })
+      );
+      panel.position.set(0, 0.12, 0);
+      backpackGroup.add(panel);
+    }
+    buildBackpackUI();
+
+    function createDetailedItemMesh(type, subId) {
+      const g = new THREE.Group();
+      if (type === 'soda') {
+        // SAFT Energy Can
+        const can = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.032, 0.032, 0.122, 14),
+          new THREE.MeshStandardMaterial({ color: 0x050505, metalness: 0.7, roughness: 0.25 })
+        );
+        g.add(can);
+        const stripe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0325, 0.0325, 0.038, 14, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xFF6B00 })
+        );
+        g.add(stripe);
+        const rim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.031, 0.003, 6, 14),
+          new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.9, roughness: 0.2 })
+        );
+        rim.rotation.x = Math.PI / 2; rim.position.y = 0.061;
+        g.add(rim);
+        const tab = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.004, 0.022), rim.material);
+        tab.position.set(0, 0.063, 0.008);
+        g.add(tab);
+      } else if (type === 'water') {
+        // SAFT Aqua Bottle
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.034, 0.034, 0.155, 12),
+          new THREE.MeshStandardMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.65, roughness: 0.15 })
+        );
+        g.add(body);
+        const label = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0348, 0.0348, 0.045, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x1E6BFF })
+        );
+        g.add(label);
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.015, 0.015, 0.024, 10),
+          new THREE.MeshStandardMaterial({ color: 0x1E6BFF, roughness: 0.4 })
+        );
+        cap.position.y = 0.088;
+        g.add(cap);
+      } else if (type === 'bait_jar') {
+        const b = BAIT_CATALOG[subId] || BAIT_CATALOG.worm;
+        const jar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.044, 0.040, 0.068, 12),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.78 })
+        );
+        g.add(jar);
+        const rim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.046, 0.046, 0.012, 12),
+          new THREE.MeshStandardMaterial({ color: 0x050505 })
+        );
+        rim.position.y = 0.032;
+        g.add(rim);
+        for (let i = 0; i < 4; i++) {
+          const piece = new THREE.Mesh(
+            subId === 'worm' || subId === 'crawler' ? new THREE.TorusGeometry(0.014, 0.004, 5, 8, 2.4) : new THREE.SphereGeometry(0.011, 6, 6),
+            new THREE.MeshLambertMaterial({ color: b.color })
+          );
+          piece.position.set((Math.random() - 0.5) * 0.03, 0.01, (Math.random() - 0.5) * 0.03);
+          piece.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+          g.add(piece);
+        }
+      } else if (type === 'groundbait') {
+        const ball = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.052, 1),
+          new THREE.MeshLambertMaterial({ color: 0x6b5335 })
+        );
+        g.add(ball);
+        for (let i = 0; i < 5; i++) {
+          const grain = new THREE.Mesh(new THREE.SphereGeometry(0.008, 4, 4), new THREE.MeshLambertMaterial({ color: 0xf4c430 }));
+          grain.position.set((Math.random() - 0.5) * 0.07, (Math.random() - 0.5) * 0.07, (Math.random() - 0.5) * 0.07);
+          g.add(grain);
+        }
+      } else if (type === 'headlamp') {
+        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.012, 6, 16), new THREE.MeshLambertMaterial({ color: 0x1E6BFF }));
+        strap.rotation.x = Math.PI / 2;
+        g.add(strap);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.032, 0.034), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.4 }));
+        body.position.z = -0.082;
+        g.add(body);
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.008, 10), new THREE.MeshBasicMaterial({ color: 0xeef6ff }));
+        lens.rotation.x = Math.PI / 2;
+        lens.position.z = -0.10;
+        g.add(lens);
+      }
+      return g;
+    }
+
+    function spawnItemIntoHand(type, handName, subId = null) {
+      const handObj = handName === 'left' ? xrHands.left : xrHands.right;
+      const mesh = createDetailedItemMesh(type, subId);
+      if (handObj) mesh.position.copy(handObj.worldPos);
+      scene.add(mesh);
+      physicalItems.push({
+        type,
+        subId,
+        mesh,
+        heldBy: handName,
+        opened: false,
+        sipsLeft: 3,
+        inWater: false,
+        vel: new THREE.Vector3()
+      });
+      backpackGroup.visible = false;
+      pulseControllers(handName, 0.25, 35);
+    }
+
+    function getFreeHandForSpawn(triggerHand) {
+      if (rodState.holdingHand === triggerHand) {
+        return triggerHand === 'right' ? 'left' : 'right';
+      }
+      return triggerHand;
+    }
+
+    function drawBackpackMenu() {
+      const ctx = itemMenuCtx;
+      ctx.fillStyle = '#050505';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#1E6BFF';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 504, 504);
+
+      ctx.fillStyle = '#1E6BFF';
+      ctx.font = 'bold 23px monospace';
+      ctx.fillText('SAFT РЮКЗАК И МАГАЗИН', 20, 36);
+
+      ctx.fillStyle = '#FF6B00';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(`${playerState.balance} ₽`, 380, 36);
+
+      menuButtons = [];
+      let y = 56;
+
+      Object.values(ROD_CATALOG).forEach((rod) => {
+        const owned = playerState.ownedRods.includes(rod.id);
+        const eq = playerState.equippedRod === rod.id;
+        ctx.fillStyle = eq ? '#1E6BFF' : '#111622';
+        ctx.fillRect(20, y, 472, 38);
+        ctx.strokeStyle = eq ? '#ffffff' : '#25324a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(20, y, 472, 38);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText(`${rod.name} — ${rod.subtitle}`, 30, y + 24);
+        ctx.fillStyle = eq ? '#ffffff' : (owned ? '#38bdf8' : '#FF6B00');
+        ctx.fillText(eq ? 'В РУКЕ' : (owned ? 'ВЫБРАТЬ' : `${rod.price}₽`), 396, y + 24);
+
+        menuButtons.push({
+          x: 20, y, w: 472, h: 38,
+          action: () => {
+            if (owned) {
+              playerState.equippedRod = rod.id;
+              rodState.lostInRiver = false;
+              rodState.holdingHand = 'right';
+              buildRodVisuals(rod.id);
+            } else if (playerState.balance >= rod.price) {
+              playerState.balance -= rod.price;
+              playerState.ownedRods.push(rod.id);
+              playerState.equippedRod = rod.id;
+              rodState.lostInRiver = false;
+              buildRodVisuals(rod.id);
+            }
+            persistSave();
+            drawBackpackMenu();
+          }
+        });
+        y += 44;
+      });
+
+      y += 10;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('НАЖИВКИ (клик — в руку для насадки):', 20, y);
+      y += 10;
+
+      Object.values(BAIT_CATALOG).forEach((bait) => {
+        const cnt = playerState.baits[bait.id] || 0;
+        ctx.fillStyle = playerState.equippedBait === bait.id ? '#172a4a' : '#111622';
+        ctx.fillRect(20, y, 224, 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '14px monospace';
+        ctx.fillText(`${bait.name} (${cnt})`, 28, y + 22);
+
+        ctx.fillStyle = '#FF6B00';
+        ctx.fillRect(250, y, 114, 34);
+        ctx.fillStyle = '#050505';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`+5 (${bait.price}₽)`, 258, y + 22);
+
+        menuButtons.push({
+          x: 20, y, w: 224, h: 34,
+          action: (handName) => {
+            if (cnt > 0) {
+              playerState.equippedBait = bait.id;
+              persistSave();
+              spawnItemIntoHand('bait_jar', getFreeHandForSpawn(handName), bait.id);
+            }
+          }
+        });
+        menuButtons.push({
+          x: 250, y, w: 114, h: 34,
+          action: () => {
+            if (playerState.balance >= bait.price) {
+              playerState.balance -= bait.price;
+              playerState.baits[bait.id] = (playerState.baits[bait.id] || 0) + 5;
+              persistSave();
+              drawBackpackMenu();
+            }
+          }
+        });
+        y += 40;
+      });
+
+      // Right column: Keepnet sell + Supplies direct-to-hand spawn
+      const sellTotal = playerState.keepnet.reduce((acc, f) => acc + f.value, 0);
+      ctx.fillStyle = '#1E6BFF';
+      ctx.fillRect(376, 210, 116, 62);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`САДОК (${playerState.keepnet.length})`, 384, 232);
+      ctx.fillText(`ПРОДАТЬ`, 384, 250);
+      ctx.fillText(`${sellTotal} ₽`, 384, 266);
+      menuButtons.push({
+        x: 376, y: 210, w: 116, h: 62,
+        action: () => {
+          if (sellTotal > 0) {
+            playerState.balance += sellTotal;
+            playerState.keepnet = [];
+            persistSave();
+            drawBackpackMenu();
+          }
+        }
+      });
+
+      const quickSpawnBtns = [
+        { label: `ФОНАРЬ SAFT`, y: 282, act: (hn) => !headlampEquipped && spawnItemIntoHand('headlamp', getFreeHandForSpawn(hn)) },
+        { label: `ПРИКОРМ (${playerState.groundbaitCount})`, y: 326, act: (hn) => playerState.groundbaitCount > 0 && spawnItemIntoHand('groundbait', getFreeHandForSpawn(hn)) },
+        { label: `SAFT ENERGY (${playerState.sodas})`, y: 370, act: (hn) => playerState.sodas > 0 && spawnItemIntoHand('soda', getFreeHandForSpawn(hn)) },
+        { label: `SAFT AQUA (${playerState.waters})`, y: 414, act: (hn) => playerState.waters > 0 && spawnItemIntoHand('water', getFreeHandForSpawn(hn)) },
+        { label: `КУПИТЬ НАПИТОК 70₽`, y: 458, act: () => { if (playerState.balance >= 70) { playerState.balance -= 70; playerState.sodas += 1; persistSave(); drawBackpackMenu(); } } }
+      ];
+      quickSpawnBtns.forEach((b) => {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(376, b.y, 116, 36);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(b.label, 381, b.y + 22);
+        menuButtons.push({ x: 376, y: b.y, w: 116, h: 36, action: b.act });
+      });
+
+      itemMenuTex.needsUpdate = true;
+    }
+
+    function toggleBackpack() {
+      backpackGroup.visible = !backpackGroup.visible;
+      if (backpackGroup.visible) {
+        camera.getWorldPosition(_v1);
+        camera.getWorldDirection(_v2);
+        _v2.y = 0; _v2.normalize();
+        backpackGroup.position.copy(_v1).addScaledVector(_v2, 0.85);
+        backpackGroup.position.y -= 0.08;
+        backpackGroup.lookAt(_v1.x, backpackGroup.position.y, _v1.z);
+        drawBackpackMenu();
+      }
+    }
+
+    // =========================================================================
+    // 13. LOCOMOTION, RAIL COLLISIONS, FISHING PHYSICS & PIER SNAGS
+    // =========================================================================
+    function pickSunzhaSpecies(nightFactor) {
+      const bait = BAIT_CATALOG[rodState.hookedBait] || BAIT_CATALOG.worm;
+      const nearBridge = rodState.sinkerPos.z > -18 && rodState.sinkerPos.z < 12;
+
+      // 00:00 Midnight Caspian Beluga event in deep bridge pits!
+      if (isMidnightWindow() && nearBridge && Math.random() < 0.34) {
+        return { species: FISH_SPECIES.beluga, weight: Number((45 + Math.random() * 40).toFixed(2)) };
+      }
+
+      if (nightFactor > 0.65 && nearBridge && Math.random() < 0.25) {
+        return { species: FISH_SPECIES.catfish, weight: Number((10 + Math.random() * 32).toFixed(2)) };
+      }
+
+      const pool = Object.values(FISH_SPECIES).filter((sp) => {
+        if (sp.id === 'beluga') return false;
+        return bait.attract.includes(sp.id) || Math.random() < 0.22;
+      });
+      const sp = pool[Math.floor(Math.random() * pool.length)] || FISH_SPECIES.roach;
+      let w = sp.minW + Math.pow(Math.random(), 1.8) * (sp.maxW - sp.minW);
+      if (sp.id === 'catfish' && nightFactor < 0.5) w = 0.8 + Math.random() * 2.5;
+      return { species: sp, weight: Number(w.toFixed(2)) };
+    }
+
+    function updateLocomotion(dt) {
+      const left = xrHands.left;
+      const right = xrHands.right;
+
+      if (left && (Math.abs(left.axes[0]) > 0.15 || Math.abs(left.axes[1]) > 0.15)) {
+        camera.getWorldDirection(_camFwd);
+        _camFwd.y = 0; _camFwd.normalize();
+        _camRight.crossVectors(_camFwd, _camUp).normalize();
+
+        const moveSpeed = 3.2;
+        let nx = playerRig.position.x + (_camRight.x * left.axes[0] - _camFwd.x * left.axes[1]) * moveSpeed * dt;
+        let nz = playerRig.position.z + (_camRight.z * left.axes[0] - _camFwd.z * left.axes[1]) * moveSpeed * dt;
+
+        // Honest blue bridge rail collision for player!
+        const currentlyOnBridge = playerRig.position.y > 4.2 && Math.abs(playerRig.position.z) < 5.0;
+        if (currentlyOnBridge && Math.abs(nx) <= 45) {
+          // Allow exiting bridge only via East ramp (x > 22 && nz < -4.2)
+          if (!(nx > 22 && nz < -4.2)) {
+            nz = THREE.MathUtils.clamp(nz, -4.25, 4.25);
+          }
+        }
+
+        const gH = getGroundHeight(nx, nz);
+        // Keep player between river water (-0.25) and concrete retaining walls (x < 24.8 on bank)
+        const onRamp = nx >= 20 && nx <= 45 && nz < -4.35 && nz >= -22;
+        if (currentlyOnBridge || onRamp || (gH > -0.25 && gH < 3.6 && nx < 24.8)) {
+          playerRig.position.x = THREE.MathUtils.clamp(nx, -44, 44);
+          playerRig.position.z = THREE.MathUtils.clamp(nz, -65, 42);
+        }
+      }
+
+      if (right && Math.abs(right.axes[0]) > 0.25) {
+        playerRig.rotation.y -= right.axes[0] * 1.9 * dt;
+      }
+
+      const targetY = getGroundHeight(playerRig.position.x, playerRig.position.z);
+      playerRig.position.y = THREE.MathUtils.lerp(playerRig.position.y, targetY, Math.min(1, dt * 12));
+    }
+
+    function applyBridgeRailBounce(pos, vel) {
+      if (Math.abs(pos.x) > 46 || pos.y >= 6.64 || pos.y < 5.6) return false;
+      for (const rail of bridgeRailBoxes) {
+        if (Math.abs(pos.z - rail.z) < 0.25) {
+          pos.z = rail.z + (pos.z < rail.z ? -0.26 : 0.26);
+          vel.z *= -0.55;
+          vel.y *= 0.6;
+          audio.playMetalScrape(pos);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function checkPierSnag(tipPos, sinkerPos) {
+      if (sinkerPos.z > -1.0 || tipPos.z < -4.5) return false;
+      for (const px of BRIDGE_PIERS) {
+        const minX = px - 1.25, maxX = px + 1.25;
+        if ((tipPos.x < minX && sinkerPos.x > maxX) || (tipPos.x > maxX && sinkerPos.x < minX)) {
+          rodState.snagPoint.set(tipPos.x < px ? minX : maxX, 0.25, -4.3);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function updateRodAndFishing(dt, elapsed, nightFactor) {
+      if (rodState.lostInRiver) {
+        rodGroup.visible = false;
+        rodState.lineMesh.visible = false;
+        rodState.sinkerMesh.visible = false;
+        return;
+      }
+      rodGroup.visible = true;
+      rodState.lineMesh.visible = true;
+      rodState.sinkerMesh.visible = true;
+
+      const spec = ROD_CATALOG[playerState.equippedRod] || ROD_CATALOG.base;
+      const mainHand = rodState.holdingHand === 'left' ? xrHands.left : xrHands.right;
+      const offHand = rodState.holdingHand === 'left' ? xrHands.right : xrHands.left;
+
+      // 1. Grip / Throw / Mid-air Transfer / Rail Rest
+      if (rodState.holdingHand !== 'rested' && rodState.holdingHand !== 'free' && mainHand) {
+        mainHand.controller.getWorldPosition(rodGroup.position);
+        mainHand.controller.getWorldQuaternion(rodGroup.quaternion);
+
+        rodState.foregripWorldPos.set(0, 0, -0.35).applyMatrix4(rodGroup.matrixWorld);
+        rodState.reelWorldPos.set(0.04, 0, -0.14).applyMatrix4(rodGroup.matrixWorld);
+
+        if (offHand && offHand.grip && !offHand.prevGrip && offHand.worldPos.distanceTo(rodGroup.position) < 0.22) {
+          rodState.holdingHand = offHand.handedness;
+          rodState.secondHandGrab = false;
+          pulseControllers(offHand.handedness, 0.22, 35);
+        } else if (offHand && offHand.grip && offHand.worldPos.distanceTo(rodState.foregripWorldPos) < 0.26) {
+          rodState.secondHandGrab = true;
+          _v1.subVectors(offHand.worldPos, rodGroup.position).normalize();
+          _q1.setFromUnitVectors(_v2.set(0, 0, -1), _v1);
+          rodGroup.quaternion.slerp(_q1, 0.55);
+        } else {
+          rodState.secondHandGrab = false;
+        }
+
+        if (mainHand.prevGrip && !mainHand.grip) {
+          let rested = false;
+          for (const rail of bridgeRailBoxes) {
+            if (Math.abs(rodGroup.position.z - rail.z) < 0.8 && Math.abs(rodGroup.position.y - rail.yTop) < 0.9) {
+              rodState.holdingHand = 'rested';
+              rodState.restedOnBridge = true;
+              rodState.restRailZ = rail.z;
+              rodState.restStress = 0;
+              rodGroup.position.z = rail.z + (rail.z < 0 ? 0.25 : -0.25);
+              rodGroup.position.y = rail.yTop + 0.04;
+              rested = true;
+              break;
+            }
+          }
+          if (!rested) {
+            rodState.holdingHand = 'free';
+            rodState.secondHandGrab = false;
+            rodState.rodInWater = false;
+            rodState.rodVel.copy(mainHand.velocity).multiplyScalar(1.25);
+          }
+        }
+      } else if (rodState.holdingHand === 'free') {
+        rodState.rodVel.y -= 9.8 * dt;
+        rodGroup.position.addScaledVector(rodState.rodVel, dt);
+        applyBridgeRailBounce(rodGroup.position, rodState.rodVel);
+
+        for (const rail of bridgeRailBoxes) {
+          if (Math.abs(rodGroup.position.z - rail.z) < 0.45 && Math.abs(rodGroup.position.y - rail.yTop) < 0.35 && Math.abs(rodGroup.position.x) < 46) {
+            rodState.holdingHand = 'rested';
+            rodState.restedOnBridge = true;
+            rodState.restRailZ = rail.z;
+            rodState.restStress = 0;
+            rodState.rodVel.set(0, 0, 0);
+            rodGroup.position.z = rail.z + (rail.z < 0 ? 0.25 : -0.25);
+            rodGroup.position.y = rail.yTop + 0.04;
+            break;
+          }
+        }
+
+        if (rodState.holdingHand === 'free') {
+          const gH = getGroundHeight(rodGroup.position.x, rodGroup.position.z);
+          if (rodGroup.position.y <= 0.02 && gH < -0.15) {
+            if (!rodState.rodInWater) {
+              rodState.rodInWater = true;
+              audio.playSplash(rodGroup.position, 0.9);
+              triggerWaterDisturbance(rodGroup.position);
+            }
+            rodState.rodVel.y = 0;
+            rodGroup.position.y = 0.01;
+            rodGroup.position.z -= 1.2 * dt;
+            if (rodGroup.position.z < -72) rodState.lostInRiver = true;
+          } else if (rodGroup.position.y <= gH + 0.04) {
+            rodGroup.position.y = gH + 0.04;
+            rodState.rodVel.multiplyScalar(0.25);
+            rodGroup.rotation.x = THREE.MathUtils.lerp(rodGroup.rotation.x, 0, Math.min(1, dt * 8));
+            rodGroup.rotation.z = THREE.MathUtils.lerp(rodGroup.rotation.z, 0, Math.min(1, dt * 8));
+          }
+        }
+
+        for (const h of [xrHands.right, xrHands.left]) {
+          if (h && h.grip && !h.prevGrip && h.worldPos.distanceTo(rodGroup.position) < 0.45) {
+            rodState.holdingHand = h.handedness;
+            rodState.rodInWater = false;
+            rodState.rodVel.set(0, 0, 0);
+            pulseControllers(h.handedness, 0.25, 40);
+            break;
+          }
+        }
+      } else if (rodState.holdingHand === 'rested') {
+        // Wind/bite friction slide on metal rail
+        for (const h of [xrHands.right, xrHands.left]) {
+          if (h && h.grip && !h.prevGrip && h.worldPos.distanceTo(rodGroup.position) < 0.4) {
+            rodState.holdingHand = h.handedness;
+            rodState.restedOnBridge = false;
+            pulseControllers(h.handedness, 0.25, 40);
+            break;
+          }
+        }
+      }
+
+      rodState.segments[ROD_SEGMENTS - 1].getWorldPosition(rodState.tipWorldPos);
+
+      // 2. Physical Casting
+      const isHeld = rodState.holdingHand === 'left' || rodState.holdingHand === 'right';
+      if (mainHand && isHeld) {
+        if (mainHand.trigger && !mainHand.prevTrigger && rodState.castState === 'ready') {
+          rodState.castState = 'charging';
+        } else if (!mainHand.trigger && mainHand.prevTrigger && rodState.castState === 'charging') {
+          const castVel = _v1.copy(mainHand.velocity).multiplyScalar(2.4);
+          castVel.y += 2.2;
+          rodState.sinkerPos.copy(rodState.tipWorldPos);
+          rodState.sinkerVel.copy(castVel);
+          rodState.castState = 'flying';
+          rodState.lineOut = 1.0;
+          rodState.bitePhase = 'none';
+          rodState.activeBite = null;
+          audio.playCastWhoosh(rodState.tipWorldPos, castVel.length());
+          pulseControllers(rodState.holdingHand, 0.35, 55);
+        }
+      }
+
+      // 3. Reeling & Drag Clutch
+      let reelingSpeed = 0;
+      if (offHand && isHeld) {
+        if (offHand.worldPos.distanceTo(rodState.reelWorldPos) < 0.28 && offHand.trigger) {
+          const dy = offHand.worldPos.y - rodState.reelWorldPos.y;
+          const dz = offHand.worldPos.z - rodState.reelWorldPos.z;
+          const angle = Math.atan2(dy, dz);
+          let delta = angle - rodState.lastReelAngle;
+          if (delta > Math.PI) delta -= Math.PI * 2;
+          if (delta < -Math.PI) delta += Math.PI * 2;
+          rodState.lastReelAngle = angle;
+
+          reelingSpeed = Math.abs(delta) * 1.45;
+          if (reelingSpeed > 0.02) {
+            rodState.reelCrankMesh.rotation.x += delta * 2.5;
+            rodState.bailMesh.rotation.z += delta * 2.5;
+            audio.playReelClick(rodState.reelWorldPos);
+            pulseControllers(offHand.handedness, 0.14, 20);
+          }
+        }
+        if (Math.abs(offHand.axes[1]) > 0.35) {
+          rodState.dragSetting = THREE.MathUtils.clamp(rodState.dragSetting - offHand.axes[1] * 0.65 * dt, 0.1, 1.0);
+          audio.playDragClick(rodState.reelWorldPos, rodState.dragSetting);
+        }
+      }
+
+      // 4. Sinker / Current / Hookset Window / Vertical Bridge Lift
+      let lineTension = 0;
+
+      if (rodState.castState === 'ready' || rodState.castState === 'charging') {
+        rodState.sinkerPos.copy(rodState.tipWorldPos);
+        rodState.sinkerPos.y -= 0.45;
+      } else if (rodState.castState === 'flying') {
+        rodState.sinkerVel.y -= 9.8 * dt;
+        rodState.sinkerPos.addScaledVector(rodState.sinkerVel, dt);
+        applyBridgeRailBounce(rodState.sinkerPos, rodState.sinkerVel);
+        rodState.lineOut = rodState.sinkerPos.distanceTo(rodState.tipWorldPos);
+
+        const bedY = getNaturalBankHeight(rodState.sinkerPos.x, rodState.sinkerPos.z);
+        if (rodState.sinkerPos.y <= 0.0 && bedY < 0.02) {
+          audio.playSplash(rodState.sinkerPos, 0.75);
+          spawnRipple(rodState.sinkerPos);
+          rodState.castState = 'sunk';
+          rodState.biteTimer = (groundbaitBoost > 0 ? 2.5 : 5.0) + Math.random() * 8.0;
+        } else if (rodState.sinkerPos.y <= bedY + 0.05) {
+          rodState.sinkerPos.y = bedY + 0.05;
+          rodState.sinkerVel.set(0, 0, 0);
+          rodState.castState = 'sunk';
+        }
+      } else if (rodState.castState === 'sunk') {
+        const bedY = getNaturalBankHeight(rodState.sinkerPos.x, rodState.sinkerPos.z);
+        const inWater = bedY < 0.02;
+
+        if (inWater) {
+          const currentDrag = Math.max(0.05, 0.55 - spec.sinkerWeight * 2.5);
+          rodState.sinkerPos.z -= currentDrag * dt;
+          if (rodState.sinkerPos.y < bedY + 0.04) rodState.sinkerPos.y = bedY + 0.04;
+          lineTension = 0.18 + currentDrag * 0.35;
+
+          // Bite Trigger
+          if (rodState.bitePhase === 'none' && rodState.hookedBait) {
+            const scared = (splashDisturbanceTimer > 0 && rodState.sinkerPos.distanceTo(splashDisturbancePos) < 12) ? 0.15 : 1.0;
+            rodState.biteTimer -= dt * (groundbaitBoost > 0 ? 1.8 : 1.0) * scared;
+            if (rodState.biteTimer <= 0) {
+              if (Math.random() < 0.16) {
+                const isSkull = Math.abs(rodState.sinkerPos.z) < 14 && Math.random() < 0.25;
+                const tr = isSkull ? TRASH_TYPES[3] : TRASH_TYPES[Math.floor(Math.random() * 3)];
+                rodState.activeBite = { isTrash: true, trash: tr, weight: tr.weight, pullForce: tr.weight * 0.55, pullTimer: 0 };
+                rodState.bitePhase = 'hooked';
+              } else {
+                const pick = pickSunzhaSpecies(nightFactor);
+                rodState.activeBite = {
+                  isTrash: false,
+                  species: pick.species,
+                  weight: pick.weight,
+                  pullForce: pick.weight * pick.species.fight * 0.48,
+                  pullTimer: 0
+                };
+                rodState.bitePhase = 'hookset_window';
+                rodState.hooksetTimer = 3.0;
+              }
+              pulseControllers(rodState.holdingHand, 0.5, 90);
+            }
+          }
+        }
+
+        // Hookset 3.0s Window (sharp upward rod jerk: mainHand.velocity.y > 1.35)
+        if (rodState.bitePhase === 'hookset_window') {
+          rodState.hooksetTimer -= dt;
+          lineTension = 0.45 + Math.sin(elapsed * 28) * 0.25;
+          if (Math.random() < 0.25) pulseControllers(rodState.holdingHand, 0.32, 35);
+
+          if (isHeld && mainHand && mainHand.velocity.y > 1.35) {
+            rodState.bitePhase = 'hooked';
+            pulseControllers('both', 0.75, 110);
+          } else if (rodState.hooksetTimer <= 0) {
+            // Missed hookset! Fish steals bait
+            rodState.bitePhase = 'none';
+            rodState.activeBite = null;
+            rodState.hookedBait = null;
+            updateBaitVisual();
+            rodState.biteTimer = 7 + Math.random() * 8;
+          }
+        }
+
+        // Active Hooked Fight
+        if (rodState.bitePhase === 'hooked' && rodState.activeBite) {
+          const b = rodState.activeBite;
+          b.pullTimer += dt;
+          const surge = b.isTrash ? 0.3 : (0.55 + 0.75 * Math.sin(b.pullTimer * 3.4) * Math.sin(b.pullTimer * 1.1));
+          const currentLoad = b.pullForce * Math.max(0.25, surge);
+
+          // Pier Snag Detection
+          rodState.lineSnaggedOnPier = checkPierSnag(rodState.tipWorldPos, rodState.sinkerPos);
+          if (rodState.lineSnaggedOnPier) {
+            audio.playStoneRub(rodState.snagPoint);
+            rodState.pierWear += dt;
+            if (rodState.pierWear > 7.0) {
+              audio.playLineSnap(rodState.snagPoint);
+              pulseControllers('both', 1.0, 160);
+              rodState.bitePhase = 'none';
+              rodState.activeBite = null;
+              rodState.castState = 'ready';
+              rodState.hookedBait = null;
+              rodState.pierWear = 0;
+              updateBaitVisual();
+            }
+          } else {
+            rodState.pierWear = Math.max(0, rodState.pierWear - dt * 0.5);
+          }
+
+          if (rodState.holdingHand === 'rested') {
+            audio.playMetalScrape(rodGroup.position);
+            rodGroup.rotation.x = Math.sin(elapsed * 22) * 0.08 * Math.min(1, currentLoad * 0.2);
+            rodGroup.position.x += Math.sin(elapsed * 9) * 0.06 * dt;
+            rodState.restStress += currentLoad * dt * 0.45;
+            if (rodState.restStress > 3.6) {
+              rodState.lostInRiver = true;
+              rodState.activeBite = null;
+              rodState.bitePhase = 'none';
+              audio.playSplash(_v1.set(rodGroup.position.x, 0, rodGroup.position.z - 2), 1.6, true);
+              return;
+            }
+          }
+
+          lineTension = THREE.MathUtils.clamp(currentLoad / spec.maxLineLoad, 0.15, 1.35);
+
+          const dragLimit = rodState.dragSetting * spec.maxLineLoad;
+          if (currentLoad > dragLimit && !b.isTrash) {
+            const slip = (currentLoad - dragLimit) * 0.12 * dt;
+            rodState.lineOut += slip;
+            rodState.sinkerPos.z -= slip * 0.7;
+            audio.playDragClick(rodState.reelWorldPos, lineTension);
+            pulseControllers(rodState.holdingHand, 0.35, 35);
+          }
+
+          // Snap if Beluga / giant exceeds rod's maxLineLoad!
+          if (currentLoad > spec.maxLineLoad * 1.02 && (rodState.dragSetting > 0.78 || (!b.isTrash && b.species.id === 'beluga' && spec.id !== 'multiplier'))) {
+            audio.playLineSnap(rodState.tipWorldPos);
+            pulseControllers('both', 1.0, 180);
+            rodState.activeBite = null;
+            rodState.bitePhase = 'none';
+            rodState.castState = 'ready';
+            rodState.hookedBait = null;
+            updateBaitVisual();
+          }
+        }
+
+        // Reeling & Vertical Bridge Lift (Bug 1.1 Fix!)
+        if (reelingSpeed > 0.02) {
+          const onBridge = playerRig.position.y > 3.0;
+          const horizDist = Math.hypot(rodState.sinkerPos.x - rodState.tipWorldPos.x, rodState.sinkerPos.z - rodState.tipWorldPos.z);
+
+          if (rodState.bitePhase === 'hooked' && rodState.activeBite) {
+            const b = rodState.activeBite;
+            const pullEfficiency = rodState.secondHandGrab ? 1.6 : 1.0;
+            if (onBridge && horizDist < 2.2) {
+              // Vertical lift straight up through the air to the bridge rail!
+              rodState.sinkerPos.y += (reelingSpeed * 1.9 * pullEfficiency * dt) / (1 + b.weight * 0.05);
+            } else {
+              const step = (reelingSpeed * pullEfficiency * dt * 2.2) / (1 + b.weight * 0.10);
+              rodState.sinkerPos.lerp(rodState.tipWorldPos, Math.min(0.25, step / Math.max(0.5, horizDist)));
+            }
+            pulseControllers(rodState.holdingHand, Math.min(0.7, lineTension * 0.6), 30);
+
+            if (horizDist < 1.8 && Math.abs(rodState.sinkerPos.y - rodState.tipWorldPos.y) < 1.2) {
+              spawnCaughtEntity(b);
+              rodState.activeBite = null;
+              rodState.bitePhase = 'none';
+              rodState.castState = 'ready';
+              rodState.hookedBait = null;
+              rodState.lineSnaggedOnPier = false;
+              updateBaitVisual();
+            }
+          } else {
+            // Reeling empty rig back in (with vertical lift from bridge)
+            if (onBridge && horizDist < 2.2) {
+              rodState.sinkerPos.y += reelingSpeed * 2.2 * dt;
+            } else {
+              rodState.sinkerPos.lerp(rodState.tipWorldPos, Math.min(0.4, reelingSpeed * dt * 2.6));
+            }
+            if (horizDist < 1.5 && Math.abs(rodState.sinkerPos.y - rodState.tipWorldPos.y) < 1.0) {
+              rodState.castState = 'ready';
+              rodState.lineSnaggedOnPier = false;
+            }
+          }
+          rodState.lineOut = rodState.sinkerPos.distanceTo(rodState.tipWorldPos);
+        }
+      }
+
+      rodState.sinkerMesh.position.copy(rodState.sinkerPos);
+
+      // 5. Dynamic Segmental Rod Bend
+      const bendAmount = (lineTension * 0.12) / spec.stiffness;
+      for (let i = 0; i < ROD_SEGMENTS; i++) {
+        const t = (i + 1) / ROD_SEGMENTS;
+        const quiverJitter = (spec.quiverTip && i >= ROD_SEGMENTS - 3 && rodState.bitePhase !== 'none')
+          ? Math.sin(elapsed * 34) * 0.07 : 0;
+        rodState.segments[i].rotation.x = -bendAmount * t * t + quiverJitter;
+      }
+
+      // 6. Line geometry strictly through all 14 rod guides + pier snag + sinker
+      const lPos = rodState.lineGeo.attributes.position.array;
+      for (let i = 0; i < ROD_SEGMENTS; i++) {
+        rodState.guides[i].getWorldPosition(_v1);
+        lPos[i * 3] = _v1.x; lPos[i * 3 + 1] = _v1.y; lPos[i * 3 + 2] = _v1.z;
+      }
+      for (let j = 0; j < LINE_SEGMENTS; j++) {
+        const idx = ROD_SEGMENTS + j;
+        const t = (j + 1) / LINE_SEGMENTS;
+        if (rodState.lineSnaggedOnPier) {
+          if (t < 0.5) {
+            const st = t * 2;
+            lPos[idx * 3] = THREE.MathUtils.lerp(rodState.tipWorldPos.x, rodState.snagPoint.x, st);
+            lPos[idx * 3 + 1] = THREE.MathUtils.lerp(rodState.tipWorldPos.y, rodState.snagPoint.y, st);
+            lPos[idx * 3 + 2] = THREE.MathUtils.lerp(rodState.tipWorldPos.z, rodState.snagPoint.z, st);
+          } else {
+            const st = (t - 0.5) * 2;
+            lPos[idx * 3] = THREE.MathUtils.lerp(rodState.snagPoint.x, rodState.sinkerPos.x, st);
+            lPos[idx * 3 + 1] = THREE.MathUtils.lerp(rodState.snagPoint.y, rodState.sinkerPos.y, st);
+            lPos[idx * 3 + 2] = THREE.MathUtils.lerp(rodState.snagPoint.z, rodState.sinkerPos.z, st);
+          }
+        } else {
+          const sag = Math.sin(t * Math.PI) * Math.max(0, 0.22 - lineTension * 0.2);
+          lPos[idx * 3] = THREE.MathUtils.lerp(rodState.tipWorldPos.x, rodState.sinkerPos.x, t);
+          lPos[idx * 3 + 1] = THREE.MathUtils.lerp(rodState.tipWorldPos.y, rodState.sinkerPos.y, t) - sag;
+          lPos[idx * 3 + 2] = THREE.MathUtils.lerp(rodState.tipWorldPos.z, rodState.sinkerPos.z, t);
+        }
+      }
+      rodState.lineGeo.attributes.position.needsUpdate = true;
+
+      if (groundbaitBoost > 0) groundbaitBoost = Math.max(0, groundbaitBoost - dt);
+    }
+
+    function spawnCaughtEntity(bite) {
+      const mesh = bite.isTrash ? createTrashMesh(bite.trash.id) : createFishMesh(bite.species.id);
+      mesh.position.copy(rodState.tipWorldPos);
+      mesh.position.y -= 0.32;
+      scene.add(mesh);
+
+      activeWorldFish.push({
+        isTrash: bite.isTrash,
+        species: bite.species || null,
+        trash: bite.trash || null,
+        weight: bite.weight,
+        value: bite.isTrash ? (bite.trash.reward || 0) : Math.round(bite.weight * bite.species.valuePerKg),
+        hookedInMouth: !bite.isTrash,
+        hookPullingBy: null,
+        heldBy: null,
+        mesh,
+        vel: new THREE.Vector3(),
+        inWater: false
+      });
+    }
+
+    function updateCaughtEntities(dt, elapsed) {
+      for (let i = activeWorldFish.length - 1; i >= 0; i--) {
+        const ent = activeWorldFish[i];
+
+        if (!ent.isTrash && ent.mesh.userData.segs) {
+          const segs = ent.mesh.userData.segs;
+          for (let s = 0; s < segs.length; s++) {
+            segs[s].position.x = Math.sin(elapsed * 12 - s * 0.7) * 0.035;
+          }
+        }
+
+        if (!ent.heldBy) {
+          for (const h of [xrHands.right, xrHands.left]) {
+            if (h && h.grip && !h.prevGrip && h.worldPos.distanceTo(ent.mesh.position) < 0.38) {
+              ent.heldBy = h.handedness;
+              pulseControllers(h.handedness, Math.min(0.85, 0.2 + ent.weight * 0.018), 70);
+              break;
+            }
+          }
+        } else {
+          const holder = ent.heldBy === 'left' ? xrHands.left : xrHands.right;
+          const other = ent.heldBy === 'left' ? xrHands.right : xrHands.left;
+
+          if (holder && holder.grip) {
+            const weightSag = Math.min(0.35, ent.weight * 0.007);
+            ent.mesh.position.copy(holder.worldPos);
+            ent.mesh.position.y -= weightSag;
+            ent.mesh.quaternion.copy(holder.controller.quaternion);
+
+            // Physical hook removal (> 0.16m pull)
+            if (ent.hookedInMouth && other && ent.mesh.userData.hookMesh) {
+              ent.mesh.userData.hookMesh.getWorldPosition(_v2);
+              if (!ent.hookPullingBy) {
+                if (other.grip && !other.prevGrip && other.worldPos.distanceTo(_v2) < 0.24) {
+                  ent.hookPullingBy = other.handedness;
+                  pulseControllers(other.handedness, 0.25, 30);
+                }
+              } else if (ent.hookPullingBy === other.handedness) {
+                if (other.grip) {
+                  if (other.worldPos.distanceTo(_v2) > 0.16) {
+                    ent.hookedInMouth = false;
+                    ent.hookPullingBy = null;
+                    ent.mesh.userData.hookMesh.visible = false;
+                    audio.playReelClick(_v2);
+                    pulseControllers('both', 0.55, 65);
+                  }
+                } else {
+                  ent.hookPullingBy = null;
+                }
+              }
+            }
+          } else {
+            ent.heldBy = null;
+            if (holder) ent.vel.copy(holder.velocity).multiplyScalar(1.3);
+          }
+        }
+
+        if (!ent.heldBy) {
+          ent.vel.y -= 9.8 * dt;
+          ent.mesh.position.addScaledVector(ent.vel, dt);
+          applyBridgeRailBounce(ent.mesh.position, ent.vel);
+
+          // Keepnet drop (for unhooked fish, or instant reward for Skull in net!)
+          if (ent.mesh.position.distanceTo(keepnetState.pos) < 0.58) {
+            if (ent.isTrash && ent.trash.id === 'skull') {
+              playerState.balance += ent.value;
+              playerState.skullsFound += 1;
+              persistSave();
+              pulseControllers('both', 0.7, 90);
+              scene.remove(ent.mesh);
+              activeWorldFish.splice(i, 1);
+              continue;
+            } else if (!ent.isTrash && !ent.hookedInMouth) {
+              playerState.keepnet.push({
+                speciesId: ent.species.id,
+                name: ent.species.name,
+                weight: ent.weight,
+                value: ent.value
+              });
+              persistSave();
+              scene.remove(ent.mesh);
+              activeWorldFish.splice(i, 1);
+              continue;
+            }
+          }
+
+          const gY = getGroundHeight(ent.mesh.position.x, ent.mesh.position.z);
+          if (ent.mesh.position.y <= 0 && gY < 0) {
+            if (!ent.inWater) {
+              ent.inWater = true;
+              audio.playSplash(ent.mesh.position, Math.min(1.5, 0.4 + ent.weight * 0.05));
+              triggerWaterDisturbance(ent.mesh.position);
+            }
+            ent.vel.y = 0;
+            ent.mesh.position.y = -0.05;
+            ent.mesh.position.z -= 1.35 * dt;
+            if (ent.mesh.position.z < -72) {
+              scene.remove(ent.mesh);
+              activeWorldFish.splice(i, 1);
+            }
+          } else if (ent.mesh.position.y <= gY + 0.06) {
+            ent.mesh.position.y = gY + 0.06;
+            if (!ent.isTrash && gY < 4.5) ent.vel.set(-1.1, 1.4, -0.4);
+            else ent.vel.multiplyScalar(0.3);
+          }
+        }
+      }
+    }
+
+    function updatePhysicalItems(dt) {
+      if (backpackGroup.visible) {
+        _v1.set(0, 0.12, 0).applyMatrix4(backpackGroup.matrixWorld);
+        for (const h of [xrHands.right, xrHands.left]) {
+          if (h && h.trigger && !h.prevTrigger && h.worldPos.distanceTo(_v1) < 0.65) {
+            _v2.copy(h.worldPos);
+            backpackGroup.worldToLocal(_v2);
+            const u = (_v2.x + 0.44) / 0.88;
+            const v = 1.0 - (_v2.y - 0.12 + 0.44) / 0.88;
+            const px = u * 512;
+            const py = v * 512;
+            for (const btn of menuButtons) {
+              if (px >= btn.x && px <= btn.x + btn.w && py >= btn.y && py <= btn.y + btn.h) {
+                btn.action(h.handedness);
+                pulseControllers(h.handedness, 0.3, 30);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      camera.getWorldPosition(_v1);
+      if (headlampEquipped) {
+        for (const h of [xrHands.right, xrHands.left]) {
+          if (h && h.trigger && !h.prevTrigger && h.worldPos.distanceTo(_v1) < 0.26) {
+            headlampOn = !headlampOn;
+            pulseControllers(h.handedness, 0.25, 35);
+          }
+        }
+        if (headlampOn && playerState.headlampBattery > 0) {
+          playerState.headlampBattery = Math.max(0, playerState.headlampBattery - dt * 0.35);
+          headlampLight.intensity = 4.6;
+        } else {
+          headlampLight.intensity = 0;
+        }
+      }
+
+      for (let i = physicalItems.length - 1; i >= 0; i--) {
+        const it = physicalItems[i];
+        if (!it.heldBy) {
+          for (const h of [xrHands.right, xrHands.left]) {
+            if (h && h.grip && !h.prevGrip && h.worldPos.distanceTo(it.mesh.position) < 0.26) {
+              it.heldBy = h.handedness;
+              pulseControllers(h.handedness, 0.2, 30);
+              break;
+            }
+          }
+        } else {
+          const h = it.heldBy === 'left' ? xrHands.left : xrHands.right;
+          if (h && h.grip) {
+            it.mesh.position.copy(h.worldPos);
+            it.mesh.quaternion.copy(h.controller.quaternion);
+
+            if (it.type === 'headlamp' && it.mesh.position.distanceTo(_v1) < 0.25) {
+              headlampEquipped = true;
+              headlampOn = true;
+              pulseControllers(h.handedness, 0.4, 60);
+              scene.remove(it.mesh);
+              physicalItems.splice(i, 1);
+              continue;
+            }
+
+            if (it.type === 'bait_jar' && it.mesh.position.distanceTo(rodState.sinkerPos) < 0.18) {
+              const eqId = it.subId || playerState.equippedBait;
+              if ((playerState.baits[eqId] || 0) > 0) {
+                playerState.baits[eqId] -= 1;
+                rodState.hookedBait = eqId;
+                updateBaitVisual();
+                persistSave();
+                pulseControllers(h.handedness, 0.35, 45);
+                audio.playReelClick(rodState.sinkerPos);
+                scene.remove(it.mesh);
+                physicalItems.splice(i, 1);
+                continue;
+              }
+            }
+
+            if ((it.type === 'soda' || it.type === 'water') && h.trigger && !h.prevTrigger && !it.opened) {
+              it.opened = true;
+              if (it.type === 'soda') audio.playCanOpen(it.mesh.position);
+              pulseControllers(h.handedness, 0.35, 45);
+            }
+            if ((it.type === 'soda' || it.type === 'water') && it.opened && it.sipsLeft > 0) {
+              if (it.mesh.position.distanceTo(_v1) < 0.22 && h.trigger && !h.prevTrigger) {
+                it.sipsLeft--;
+                audio.playSip(_v1);
+                if (it.type === 'soda') chillExposure = 0; // Warms player from icy chill!
+                if (it.sipsLeft === 0) {
+                  if (it.type === 'soda') playerState.sodas = Math.max(0, playerState.sodas - 1);
+                  else playerState.waters = Math.max(0, playerState.waters - 1);
+                  persistSave();
+                }
+              }
+            }
+          } else {
+            it.heldBy = null;
+            if (h) it.vel.copy(h.velocity).multiplyScalar(1.4);
+          }
+        }
+
+        if (!it.heldBy) {
+          it.vel.y -= 9.8 * dt;
+          it.mesh.position.addScaledVector(it.vel, dt);
+          applyBridgeRailBounce(it.mesh.position, it.vel);
+
+          const gY = getGroundHeight(it.mesh.position.x, it.mesh.position.z);
+          if (it.mesh.position.y <= 0 && gY < 0) {
+            if (!it.inWater) {
+              it.inWater = true;
+              audio.playSplash(it.mesh.position, 0.55);
+              triggerWaterDisturbance(it.mesh.position);
+              if (it.type === 'groundbait') {
+                playerState.groundbaitCount = Math.max(0, playerState.groundbaitCount - 1);
+                persistSave();
+                groundbaitBoost = 45;
+                scene.remove(it.mesh);
+                physicalItems.splice(i, 1);
+                continue;
+              }
+            }
+            it.vel.y = 0;
+            it.mesh.position.y = -0.01;
+            it.mesh.position.z -= 1.55 * dt;
+            it.mesh.rotation.z += 1.2 * dt;
+            if (it.mesh.position.z < -72) {
+              scene.remove(it.mesh);
+              physicalItems.splice(i, 1);
+            }
+          } else if (it.mesh.position.y <= gY + 0.04) {
+            it.mesh.position.y = gY + 0.04;
+            it.vel.multiplyScalar(0.25);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 14. MAIN RENDER LOOP & WEBXR ENTRY (META QUEST 3S ONLY)
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      waterUniforms.uTime.value = elapsed;
+      const nightFactor = updateDayNight(dt);
+      const isMidnight = isMidnightWindow();
+
+      camera.getWorldPosition(_v1);
+      camera.getWorldDirection(_v2);
+      audio.updateListener(_v1, _v2, _camUp);
+      audio.updateAmbience(elapsed, 0.55, nightFactor, isMidnight);
+
+      pollControllers(dt);
+
+      if (xrHands.left && xrHands.left.btnX && !xrHands.left.prevBtnX) {
+        toggleBackpack();
+      }
+
+      updateLocomotion(dt);
+      updateVehicles(dt, elapsed, nightFactor);
+      updateColdEffects(dt, elapsed, nightFactor);
+      updateRodAndFishing(dt, elapsed, nightFactor);
+      updateCaughtEntities(dt, elapsed);
+      updatePhysicalItems(dt);
+      updateKeepnet(dt, elapsed);
+      updateWildlife(dt, elapsed);
+      updateRipples(dt);
+      updateDriftDebris(dt);
+      updateSaftWatch(elapsed);
+
+      renderer.render(scene, camera);
+    }
+
+    renderer.setAnimationLoop(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const vrBtn = document.getElementById('vr-btn');
+    const vrStatus = document.getElementById('vr-status');
+    const entryScreen = document.getElementById('entry-screen');
+
+    async function checkXR() {
+      if (!navigator.xr) {
+        vrBtn.disabled = true;
+        vrStatus.textContent = 'WebXR недоступен. Откройте страницу в Meta Quest Browser.';
+        return;
+      }
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        if (supported) {
+          vrStatus.textContent = 'Meta Quest 3S WebXR готов к запуску.';
+          vrStatus.style.color = '#38bdf8';
+        } else {
+          vrBtn.disabled = true;
+          vrStatus.textContent = 'Гарнитура VR не обнаружена (требуется Meta Quest 3S).';
+        }
+      } catch {
+        vrBtn.disabled = true;
+        vrStatus.textContent = 'Ошибка проверки WebXR.';
+      }
+    }
+    checkXR();
+
+    vrBtn.addEventListener('click', async () => {
+      audio.init();
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        await renderer.xr.setSession(session);
+        if (renderer.xr.setFoveation) {
+          renderer.xr.setFoveation(1);
+        }
+        entryScreen.style.display = 'none';
+        session.addEventListener('end', () => {
+          entryScreen.style.display = 'flex';
+        });
+      } catch (err) {
+        vrStatus.textContent = 'Не удалось запустить VR-сессию: ' + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
