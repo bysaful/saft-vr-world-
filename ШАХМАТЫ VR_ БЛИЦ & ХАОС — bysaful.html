@@ -1,0 +1,3293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VR Chess — WebXR Шахматы (Meta Quest 3S) • bysaful</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #1f1e1c;
+      --bg-panel: #262522;
+      --bg-card: #302e2b;
+      --bg-card-hover: #3b3935;
+      --border: rgba(255, 255, 255, 0.1);
+      --green: #81b64c;
+      --green-hover: #95cc5e;
+      --green-shadow: #45753c;
+      --text-main: #f3f3f2;
+      --text-muted: #aba8a3;
+      --accent-blue: #38bdf8;
+      --accent-gold: #f59e0b;
+      --accent-red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-dark); color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    #webgl-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+
+    /* ================= START / MAIN MENU OVERLAY ================= */
+    #main-menu {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 20%, rgba(44, 48, 40, 0.94) 0%, rgba(20, 19, 17, 0.98) 75%);
+      padding: 16px; overflow-y: auto;
+    }
+    .menu-shell {
+      width: 100%; max-width: 980px;
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 18px; padding: 24px;
+      box-shadow: 0 28px 80px rgba(0,0,0,0.7);
+      display: grid; grid-template-columns: 1.15fr 1fr; gap: 22px;
+    }
+    @media (max-width: 820px) {
+      .menu-shell { grid-template-columns: 1fr; padding: 16px; max-height: 94vh; overflow-y: auto; }
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .brand-logo {
+      width: 36px; height: 36px; border-radius: 10px; background: var(--green);
+      display: grid; place-items: center; font-size: 20px; font-weight: 900; color: #161512;
+      box-shadow: 0 3px 0 var(--green-shadow);
+    }
+    .brand-tag {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+      padding: 4px 10px; border-radius: 999px; background: rgba(129, 182, 76, 0.14);
+      color: var(--green); border: 1px solid rgba(129, 182, 76, 0.35);
+    }
+    .menu-title { font-size: clamp(22px, 3vw, 32px); font-weight: 900; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .menu-sub { font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 18px; }
+
+    .section-label {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--text-muted); margin-bottom: 8px; display: block;
+    }
+    .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 16px; }
+    .mode-btn {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+      border-radius: 12px; padding: 10px 12px; text-align: left; cursor: pointer;
+      transition: all 0.15s ease; display: flex; flex-direction: column; gap: 3px;
+    }
+    .mode-btn:hover { background: var(--bg-card-hover); border-color: rgba(255,255,255,0.22); }
+    .mode-btn.active { background: rgba(129, 182, 76, 0.18); border-color: var(--green); }
+    .mode-btn strong { font-size: 13px; font-weight: 800; }
+    .mode-btn span { font-size: 11px; color: var(--text-muted); }
+
+    .inline-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .select-box {
+      width: 100%; background: var(--bg-card); color: var(--text-main);
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+
+    .launch-stack { display: flex; flex-direction: column; gap: 9px; }
+    .btn-primary {
+      width: 100%; padding: 13px 16px; border-radius: 12px; border: none; cursor: pointer;
+      background: var(--green); color: #161512; font-size: 14px; font-weight: 900;
+      box-shadow: 0 4px 0 var(--green-shadow); transition: transform 0.1s, background 0.15s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary:hover { background: var(--green-hover); }
+    .btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--green-shadow); }
+    .btn-vr {
+      background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%); color: #fff;
+      box-shadow: 0 4px 0 #1e3a8a;
+    }
+    .btn-vr:hover { filter: brightness(1.1); }
+    .btn-mr {
+      background: linear-gradient(135deg, #059669 0%, #0d9488 100%); color: #fff;
+      box-shadow: 0 4px 0 #065f46;
+    }
+    .btn-mr:hover { filter: brightness(1.1); }
+    #xr-status-msg { font-size: 12px; color: #fbbf24; min-height: 18px; margin-top: 6px; text-align: center; }
+
+    /* Bot selector right column */
+    .bot-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .bot-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 10px; cursor: pointer; transition: all 0.15s ease;
+      display: flex; align-items: center; gap: 9px; text-align: left; color: var(--text-main);
+    }
+    .bot-card:hover { background: var(--bg-card-hover); }
+    .bot-card.active { border-color: var(--green); background: rgba(129, 182, 76, 0.16); }
+    .bot-avatar {
+      width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
+      display: grid; place-items: center; font-size: 20px; font-weight: 800;
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+    .bot-meta { min-width: 0; }
+    .bot-meta .b-name { font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bot-meta .b-elo { font-size: 11px; color: var(--green); font-weight: 700; }
+
+    .bot-profile-preview {
+      background: #1b1a18; border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+    }
+    .bot-profile-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .bot-style-pill {
+      display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase;
+      padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--accent-blue);
+    }
+    .bot-bio { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+
+    /* ================= IN-GAME HUD (DESKTOP / FALLBACK) ================= */
+    #desktop-hud {
+      position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none;
+    }
+    .topbar {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .hud-pill {
+      pointer-events: auto;
+      background: rgba(31, 30, 28, 0.88); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 12px; padding: 6px 10px;
+      display: flex; align-items: center; gap: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .hbtn {
+      pointer-events: auto; cursor: pointer;
+      background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700;
+      transition: background 0.15s, border-color 0.15s; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .hbtn:hover { background: var(--bg-card-hover); border-color: rgba(255,255,255,0.24); }
+    .hbtn.green { background: var(--green); color: #161512; border-color: var(--green); }
+    .hbtn.green:hover { background: var(--green-hover); }
+    .hbtn.blue { background: #2563eb; color: #fff; border-color: #60a5fa; }
+    .hbtn.danger { background: #dc2626; color: #fff; border-color: #f87171; }
+    .hbtn.active-tab { border-color: var(--green); color: var(--green); }
+
+    .clock-box {
+      font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 14px; font-weight: 800;
+      padding: 4px 9px; border-radius: 7px; background: #141311; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .clock-box.running { border-color: var(--green); color: #a3e635; }
+    .clock-box.low { border-color: var(--accent-red); color: #fca5a5; animation: blink 0.9s infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.55;} }
+
+    /* Right Side Chess.com Panel */
+    #side-panel {
+      pointer-events: auto;
+      position: absolute; top: 64px; right: 10px; bottom: 12px; width: 315px; max-width: calc(100vw - 20px);
+      background: rgba(31, 30, 28, 0.92); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.55);
+      transition: transform 0.2s ease;
+    }
+    #side-panel.collapsed { transform: translateX(calc(100% + 20px)); }
+    .panel-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      background: #191816; border-bottom: 1px solid var(--border);
+    }
+    .ptab {
+      padding: 10px 6px; border: none; background: transparent; color: var(--text-muted);
+      font-size: 12px; font-weight: 800; cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    .ptab.active { color: var(--text-main); border-bottom-color: var(--green); background: rgba(129,182,76,0.08); }
+    .panel-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+
+    /* Move History Table */
+    .history-list {
+      background: #181715; border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px; min-height: 150px; max-height: 240px; overflow-y: auto;
+      font-size: 12px; font-family: 'JetBrains Mono', monospace;
+    }
+    .move-row {
+      display: grid; grid-template-columns: 32px 1fr 1fr; align-items: center;
+      padding: 3px 4px; border-radius: 5px;
+    }
+    .move-row:nth-child(even) { background: rgba(255,255,255,0.025); }
+    .move-num { color: var(--text-muted); font-size: 11px; }
+    .move-cell {
+      padding: 3px 6px; border-radius: 5px; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    }
+    .move-cell:hover { background: rgba(255,255,255,0.08); }
+    .move-cell.current { background: rgba(129, 182, 76, 0.28); color: #fff; font-weight: 800; }
+
+    .nav-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+
+    /* Analysis-Only Section */
+    .eval-bar-wrap {
+      display: flex; align-items: center; gap: 8px;
+      background: #181715; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    }
+    .eval-track {
+      flex: 1; height: 12px; border-radius: 99px; background: #111; overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.16); position: relative;
+    }
+    .eval-fill {
+      height: 100%; width: 50%; background: #f3f3f2; transition: width 0.25s ease;
+    }
+    .eval-score { font-family: monospace; font-size: 13px; font-weight: 900; min-width: 48px; text-align: right; }
+
+    .grade-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 900;
+    }
+    .analysis-card {
+      background: #181715; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+    }
+    .alt-line {
+      background: rgba(255,255,255,0.04); border-radius: 7px; padding: 6px 8px;
+      display: flex; justify-content: space-between; align-items: center; font-family: monospace; font-size: 11px;
+    }
+    .no-analysis-notice {
+      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 10px; padding: 12px; font-size: 12px; color: #fde68a; line-height: 1.5;
+    }
+
+    /* Settings controls */
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #181715; border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+      font-size: 12px;
+    }
+    .setting-row input[type="range"] { width: 115px; accent-color: var(--green); }
+    .setting-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; }
+
+    /* Bottom status bar */
+    #status-bar {
+      pointer-events: auto;
+      position: absolute; bottom: 12px; left: 12px;
+      background: rgba(22, 21, 18, 0.9); border: 1px solid var(--border);
+      border-radius: 999px; padding: 7px 16px; font-size: 12px; font-weight: 700;
+      max-width: calc(100vw - 345px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    @media (max-width: 720px) {
+      #status-bar { max-width: calc(100vw - 24px); }
+    }
+
+    /* Promotion Modal */
+    #promo-modal {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center; background: rgba(0,0,0,0.68);
+    }
+    .promo-card {
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px 22px; text-align: center;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    .promo-grid { display: flex; gap: 10px; margin-top: 12px; }
+    .promo-btn {
+      width: 58px; height: 58px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg-card); color: #fff; font-size: 30px; cursor: pointer;
+    }
+    .promo-btn:hover { background: var(--green); color: #161512; }
+
+    /* Toast */
+    #toast {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 60;
+      background: #141311; border: 1px solid var(--green); color: #fff;
+      padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="webgl-container"></div>
+
+  <!-- ================= MAIN MENU ================= -->
+  <div id="main-menu">
+    <div class="menu-shell">
+      <div>
+        <div class="brand-row">
+          <div class="brand-logo">♞</div>
+          <span class="brand-tag">bysaful • WebXR Quest 3S</span>
+        </div>
+        <h1 class="menu-title">VR Chess Studio</h1>
+        <p class="menu-sub">
+          Полноценные 3D-шахматы в стиле Chess.com для Meta Quest 3S и ПК. Точное отслеживание рук и контроллеров (XRFrame + Hand Tracking), Web Worker движок и глубокий анализ партий. Подсказки ходов работают <b>только в режиме анализа</b>.
+        </p>
+
+        <span class="section-label">Игровой режим</span>
+        <div class="mode-grid" id="menu-mode-grid">
+          <button class="mode-btn active" data-mode="vs_ai">
+            <strong>🤖 Против бота</strong>
+            <span>6 характеров, без подсказок</span>
+          </button>
+          <button class="mode-btn" data-mode="two_player">
+            <strong>👥 На двоих</strong>
+            <span>За одной доской</span>
+          </button>
+          <button class="mode-btn" data-mode="free_play">
+            <strong>♟️ Свободная игра</strong>
+            <span>Без часов, отмена ходов</span>
+          </button>
+          <button class="mode-btn" data-mode="analysis">
+            <strong>📊 Анализ партии</strong>
+            <span>Оценка, стрелки, !! / ??</span>
+          </button>
+        </div>
+
+        <div class="inline-row">
+          <div>
+            <span class="section-label">Сторона</span>
+            <select id="menu-side" class="select-box">
+              <option value="w">♔ Белые</option>
+              <option value="b">♚ Чёрные</option>
+              <option value="random">🎲 Случайно</option>
+            </select>
+          </div>
+          <div>
+            <span class="section-label">Контроль времени</span>
+            <select id="menu-time" class="select-box">
+              <option value="60">⚡ 1 мин (Пуля)</option>
+              <option value="180" selected>🔥 3 мин (Блиц)</option>
+              <option value="300">⏱️ 5 мин (Блиц)</option>
+              <option value="600">🕰️ 10 мин (Рапид)</option>
+              <option value="0">∞ Без лимита</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="launch-stack">
+          <button id="btn-start-vr" class="btn-primary btn-vr">🥽 Войти в VR (Meta Quest 3S)</button>
+          <button id="btn-start-mr" class="btn-primary btn-mr">🪑 Mixed Reality (Passthrough)</button>
+          <button id="btn-start-pc" class="btn-primary">🖥️ Играть на экране (без VR)</button>
+        </div>
+        <div id="xr-status-msg"></div>
+      </div>
+
+      <div>
+        <span class="section-label">Выберите соперника</span>
+        <div class="bot-list" id="menu-bot-list"></div>
+        <div class="bot-profile-preview" id="menu-bot-preview"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= DESKTOP / FALLBACK HUD ================= -->
+  <div id="desktop-hud">
+    <div class="topbar">
+      <div class="hud-pill">
+        <button id="hud-btn-menu" class="hbtn">☰ Меню</button>
+        <span id="hud-mode-badge" style="font-size:12px; font-weight:800; color:var(--green);">Против бота</span>
+        <div id="hud-clock-top" class="clock-box">♚ 03:00</div>
+        <div id="hud-clock-bot" class="clock-box">♔ 03:00</div>
+      </div>
+      <div class="hud-pill">
+        <button id="hud-btn-vr-quick" class="hbtn blue">🥽 В VR</button>
+        <button id="hud-btn-analysis-toggle" class="hbtn">📊 Анализ</button>
+        <button id="hud-btn-flip" class="hbtn" title="Повернуть доску на 180°">🔄 Доска</button>
+        <button id="hud-btn-panel" class="hbtn">◧ Панель</button>
+      </div>
+    </div>
+
+    <div id="side-panel">
+      <div class="panel-tabs">
+        <button class="ptab active" data-tab="game">Партия</button>
+        <button class="ptab" data-tab="analysis">Анализ</button>
+        <button class="ptab" data-tab="settings">Настройки</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- TAB 1: GAME -->
+        <div class="tab-pane active" id="pane-game">
+          <div class="bot-profile-preview" id="hud-bot-card" style="padding:10px;"></div>
+
+          <span class="section-label" style="margin:0;">История ходов</span>
+          <div class="history-list" id="move-history-list"></div>
+
+          <div class="nav-bar">
+            <button class="hbtn" id="nav-first" title="В начало">|&lt;</button>
+            <button class="hbtn" id="nav-prev" title="Назад">&lt;</button>
+            <button class="hbtn" id="nav-next" title="Вперёд">&gt;</button>
+            <button class="hbtn" id="nav-last" title="В конец">&gt;|</button>
+          </div>
+
+          <div class="action-grid">
+            <button class="hbtn" id="btn-undo">↩️ Отменить ход</button>
+            <button class="hbtn" id="btn-restart">🔄 Новая партия</button>
+            <button class="hbtn green" id="btn-enter-analysis" style="grid-column:span 2; justify-content:center;">📊 Открыть анализ партии</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: ANALYSIS (STRICTLY ONLY IN ANALYSIS MODE) -->
+        <div class="tab-pane" id="pane-analysis">
+          <div id="analysis-locked-box" class="no-analysis-notice">
+            <b>Подсказки и анализ отключены во время партии.</b><br/>
+            Чтобы увидеть оценку позиции, стрелки вариантов и разбор ходов (<code>!!</code>, <code>!</code>, <code>?</code>, <code>??</code>), переключитесь в режим анализа.
+            <div style="margin-top:8px;">
+              <button class="hbtn green" id="btn-switch-to-analysis" style="width:100%; justify-content:center;">Перейти в анализ</button>
+            </div>
+          </div>
+
+          <div id="analysis-active-box" style="display:none; flex-direction:column; gap:10px;">
+            <div class="eval-bar-wrap">
+              <div class="eval-track"><div class="eval-fill" id="eval-fill"></div></div>
+              <div class="eval-score" id="eval-score">0.0</div>
+            </div>
+
+            <div class="analysis-card" id="analysis-move-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong id="analysis-move-title">Начальная позиция</strong>
+                <span id="analysis-grade-badge" class="grade-badge" style="background:rgba(255,255,255,0.1); color:#ccc;">Оценка</span>
+              </div>
+              <div id="analysis-delta" style="font-size:11px; color:var(--text-muted);">Выберите или сделайте ход для разбора.</div>
+              <div id="analysis-explain" style="line-height:1.45; color:var(--text-main);"></div>
+            </div>
+
+            <div class="analysis-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="section-label" style="margin:0;">Лучший ход и варианты</span>
+                <span id="analysis-depth-tag" style="font-size:10px; color:var(--green); font-weight:800;">Worker</span>
+              </div>
+              <div id="analysis-lines" style="display:flex; flex-direction:column; gap:5px;"></div>
+            </div>
+
+            <div class="action-grid">
+              <button class="hbtn green" id="btn-analyze-full" style="grid-column:span 2; justify-content:center;">🔎 Проанализировать всю партию</button>
+              <button class="hbtn" id="btn-resume-from-analysis" style="grid-column:span 2; justify-content:center;">♟️ Вернуться к игре</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SETTINGS -->
+        <div class="tab-pane" id="pane-settings">
+          <span class="section-label" style="margin:0;">Доска и 3D-графика</span>
+          <div class="setting-row">
+            <span>Размер доски</span>
+            <input type="range" id="set-board-scale" min="0.7" max="1.5" step="0.05" value="1.0" />
+          </div>
+          <div class="setting-row">
+            <span>Поворот доски</span>
+            <input type="range" id="set-board-rot" min="0" max="360" step="15" value="0" />
+          </div>
+          <div class="setting-row">
+            <span>Локация</span>
+            <select id="set-location" class="select-box" style="width:130px; padding:5px 7px; font-size:12px;">
+              <option value="studio">Chess.com Зал</option>
+              <option value="tournament">Гранд-Турнир</option>
+              <option value="park">Парк (Закат)</option>
+              <option value="space">Космос</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <span>Мягкие тени</span>
+            <input type="checkbox" id="set-shadows" checked />
+          </div>
+          <div class="setting-row">
+            <span>Загрузить GLB/GLTF</span>
+            <label class="hbtn" style="padding:4px 8px; cursor:pointer;">
+              📦 Файл
+              <input type="file" id="set-gltf-upload" accept=".glb,.gltf" style="display:none;" />
+            </label>
+          </div>
+
+          <span class="section-label" style="margin:4px 0 0;">Управление и звук</span>
+          <div class="setting-row">
+            <span>Точки доступных ходов</span>
+            <input type="checkbox" id="set-legal-dots" checked />
+          </div>
+          <div class="setting-row">
+            <span>Координаты клеток</span>
+            <input type="checkbox" id="set-coords" checked />
+          </div>
+          <div class="setting-row">
+            <span>Сглаживание рук VR</span>
+            <input type="checkbox" id="set-hand-smooth" checked />
+          </div>
+          <div class="setting-row">
+            <span>Звук фигур</span>
+            <input type="checkbox" id="set-sound" checked />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="status-bar">Готов к партии</div>
+  </div>
+
+  <!-- PROMOTION MODAL -->
+  <div id="promo-modal">
+    <div class="promo-card">
+      <div style="font-size:14px; font-weight:800;">Превращение пешки</div>
+      <div class="promo-grid">
+        <button class="promo-btn" data-promo="q" title="Ферзь">♕</button>
+        <button class="promo-btn" data-promo="r" title="Ладья">♖</button>
+        <button class="promo-btn" data-promo="b" title="Слон">♗</button>
+        <button class="promo-btn" data-promo="n" title="Конь">♘</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ============================================================================
+  // 0. FULL CHESS.JS-COMPATIBLE FALLBACK (if CDN chess.js is offline/blocked)
+  // ============================================================================
+  const FALLBACK_CHESS_CODE = `
+  class FallbackChess {
+    constructor(fen) {
+      this.reset();
+      if (fen) this.load(fen);
+    }
+    reset() {
+      this._board = Array.from({ length: 8 }, () => Array(8).fill(null));
+      const back = ['r','n','b','q','k','b','n','r'];
+      for (let c = 0; c < 8; c++) {
+        this._board[0][c] = { type: back[c], color: 'b' };
+        this._board[1][c] = { type: 'p', color: 'b' };
+        this._board[6][c] = { type: 'p', color: 'w' };
+        this._board[7][c] = { type: back[c], color: 'w' };
+      }
+      this._turn = 'w';
+      this._castling = { wK: true, wQ: true, bK: true, bQ: true };
+      this._ep = null;
+      this._half = 0;
+      this._full = 1;
+      this._history = [];
+      this._posCounts = {};
+      this._recordPos();
+    }
+    _sqToRC(sq) { return { c: sq.charCodeAt(0) - 97, r: 8 - parseInt(sq[1], 10) }; }
+    _rcToSq(r, c) { return String.fromCharCode(97 + c) + (8 - r); }
+    _inB(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+    turn() { return this._turn; }
+    board() { return this._board.map(row => row.map(p => p ? { type: p.type, color: p.color } : null)); }
+    fen() {
+      let rows = [];
+      for (let r = 0; r < 8; r++) {
+        let s = '', empty = 0;
+        for (let c = 0; c < 8; c++) {
+          const p = this._board[r][c];
+          if (!p) empty++;
+          else {
+            if (empty) { s += empty; empty = 0; }
+            s += p.color === 'w' ? p.type.toUpperCase() : p.type;
+          }
+        }
+        if (empty) s += empty;
+        rows.push(s);
+      }
+      let cast = '';
+      if (this._castling.wK) cast += 'K';
+      if (this._castling.wQ) cast += 'Q';
+      if (this._castling.bK) cast += 'k';
+      if (this._castling.bQ) cast += 'q';
+      if (!cast) cast = '-';
+      const ep = this._ep ? this._rcToSq(this._ep.r, this._ep.c) : '-';
+      return rows.join('/') + ' ' + this._turn + ' ' + cast + ' ' + ep + ' ' + this._half + ' ' + this._full;
+    }
+    _posKey() { return this.fen().split(' ').slice(0, 4).join(' '); }
+    _recordPos() { const k = this._posKey(); this._posCounts[k] = (this._posCounts[k] || 0) + 1; }
+    load(fen) {
+      const parts = fen.trim().split(/\\s+/);
+      const rows = parts[0].split('/');
+      this._board = Array.from({ length: 8 }, () => Array(8).fill(null));
+      for (let r = 0; r < 8; r++) {
+        let c = 0;
+        for (const ch of rows[r]) {
+          if (ch >= '1' && ch <= '8') c += parseInt(ch, 10);
+          else {
+            const color = ch === ch.toUpperCase() ? 'w' : 'b';
+            this._board[r][c++] = { type: ch.toLowerCase(), color };
+          }
+        }
+      }
+      this._turn = parts[1] || 'w';
+      const cast = parts[2] || '-';
+      this._castling = { wK: cast.includes('K'), wQ: cast.includes('Q'), bK: cast.includes('k'), bQ: cast.includes('q') };
+      this._ep = (parts[3] && parts[3] !== '-') ? this._sqToRC(parts[3]) : null;
+      this._half = parseInt(parts[4] || '0', 10);
+      this._full = parseInt(parts[5] || '1', 10);
+      this._history = [];
+      this._posCounts = {};
+      this._recordPos();
+      return true;
+    }
+    _findKing(color) {
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = this._board[r][c];
+        if (p && p.color === color && p.type === 'k') return { r, c };
+      }
+      return null;
+    }
+    _isAttacked(r, c, byColor) {
+      const pDir = byColor === 'w' ? 1 : -1;
+      for (const dc of [-1, 1]) {
+        const pr = r + pDir, pc = c + dc;
+        if (this._inB(pr, pc)) { const p = this._board[pr][pc]; if (p && p.color === byColor && p.type === 'p') return true; }
+      }
+      for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (this._inB(nr, nc)) { const p = this._board[nr][nc]; if (p && p.color === byColor && p.type === 'n') return true; }
+      }
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r + dr, nc = c + dc;
+        if (this._inB(nr, nc)) { const p = this._board[nr][nc]; if (p && p.color === byColor && p.type === 'k') return true; }
+      }
+      for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        let nr = r + dr, nc = c + dc;
+        while (this._inB(nr, nc)) {
+          const p = this._board[nr][nc];
+          if (p) { if (p.color === byColor && (p.type === 'r' || p.type === 'q')) return true; break; }
+          nr += dr; nc += dc;
+        }
+      }
+      for (const [dr, dc] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        let nr = r + dr, nc = c + dc;
+        while (this._inB(nr, nc)) {
+          const p = this._board[nr][nc];
+          if (p) { if (p.color === byColor && (p.type === 'b' || p.type === 'q')) return true; break; }
+          nr += dr; nc += dc;
+        }
+      }
+      return false;
+    }
+    in_check() {
+      const k = this._findKing(this._turn);
+      return k ? this._isAttacked(k.r, k.c, this._turn === 'w' ? 'b' : 'w') : false;
+    }
+    _pseudoMoves(color, onlySq) {
+      const out = [], opp = color === 'w' ? 'b' : 'w';
+      const filterRC = onlySq ? this._sqToRC(onlySq) : null;
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        if (filterRC && (r !== filterRC.r || c !== filterRC.c)) continue;
+        const p = this._board[r][c];
+        if (!p || p.color !== color) continue;
+        const from = this._rcToSq(r, c);
+        if (p.type === 'p') {
+          const dir = color === 'w' ? -1 : 1, startR = color === 'w' ? 6 : 1, promoR = color === 'w' ? 0 : 7;
+          if (this._inB(r + dir, c) && !this._board[r + dir][c]) {
+            const to = this._rcToSq(r + dir, c);
+            if (r + dir === promoR) ['q','r','b','n'].forEach(pr => out.push({ color, from, to, piece: 'p', promotion: pr, flags: 'p' }));
+            else {
+              out.push({ color, from, to, piece: 'p', flags: 'n' });
+              if (r === startR && !this._board[r + dir * 2][c]) out.push({ color, from, to: this._rcToSq(r + dir * 2, c), piece: 'p', flags: 'b' });
+            }
+          }
+          for (const dc of [-1, 1]) {
+            const nr = r + dir, nc = c + dc;
+            if (!this._inB(nr, nc)) continue;
+            const t = this._board[nr][nc], to = this._rcToSq(nr, nc);
+            if (t && t.color === opp) {
+              if (nr === promoR) ['q','r','b','n'].forEach(pr => out.push({ color, from, to, piece: 'p', captured: t.type, promotion: pr, flags: 'cp' }));
+              else out.push({ color, from, to, piece: 'p', captured: t.type, flags: 'c' });
+            } else if (this._ep && this._ep.r === nr && this._ep.c === nc) {
+              out.push({ color, from, to, piece: 'p', captured: 'p', flags: 'e' });
+            }
+          }
+        } else if (p.type === 'n') {
+          for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (!this._inB(nr, nc)) continue;
+            const t = this._board[nr][nc];
+            if (!t || t.color === opp) out.push({ color, from, to: this._rcToSq(nr, nc), piece: 'n', captured: t ? t.type : undefined, flags: t ? 'c' : 'n' });
+          }
+        } else if (p.type === 'b' || p.type === 'r' || p.type === 'q') {
+          const dirs = [];
+          if (p.type !== 'r') dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);
+          if (p.type !== 'b') dirs.push([1,0],[-1,0],[0,1],[0,-1]);
+          for (const [dr, dc] of dirs) {
+            let nr = r + dr, nc = c + dc;
+            while (this._inB(nr, nc)) {
+              const t = this._board[nr][nc];
+              if (!t) out.push({ color, from, to: this._rcToSq(nr, nc), piece: p.type, flags: 'n' });
+              else { if (t.color === opp) out.push({ color, from, to: this._rcToSq(nr, nc), piece: p.type, captured: t.type, flags: 'c' }); break; }
+              nr += dr; nc += dc;
+            }
+          }
+        } else if (p.type === 'k') {
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = c + dc;
+            if (!this._inB(nr, nc)) continue;
+            const t = this._board[nr][nc];
+            if (!t || t.color === opp) out.push({ color, from, to: this._rcToSq(nr, nc), piece: 'k', captured: t ? t.type : undefined, flags: t ? 'c' : 'n' });
+          }
+          const row = color === 'w' ? 7 : 0;
+          if (r === row && c === 4 && !this._isAttacked(row, 4, opp)) {
+            if ((color === 'w' ? this._castling.wK : this._castling.bK) && !this._board[row][5] && !this._board[row][6] &&
+                this._board[row][7] && this._board[row][7].type === 'r' && this._board[row][7].color === color &&
+                !this._isAttacked(row, 5, opp) && !this._isAttacked(row, 6, opp)) {
+              out.push({ color, from, to: this._rcToSq(row, 6), piece: 'k', flags: 'k' });
+            }
+            if ((color === 'w' ? this._castling.wQ : this._castling.bQ) && !this._board[row][3] && !this._board[row][2] && !this._board[row][1] &&
+                this._board[row][0] && this._board[row][0].type === 'r' && this._board[row][0].color === color &&
+                !this._isAttacked(row, 3, opp) && !this._isAttacked(row, 2, opp)) {
+              out.push({ color, from, to: this._rcToSq(row, 2), piece: 'k', flags: 'q' });
+            }
+          }
+        }
+      }
+      return out;
+    }
+    _applyRaw(m) {
+      const snap = {
+        board: this._board.map(row => row.map(p => p ? { ...p } : null)),
+        turn: this._turn, castling: { ...this._castling }, ep: this._ep ? { ...this._ep } : null,
+        half: this._half, full: this._full
+      };
+      const f = this._sqToRC(m.from), t = this._sqToRC(m.to);
+      const p = this._board[f.r][f.c];
+      this._board[f.r][f.c] = null;
+      if (m.flags === 'e') this._board[f.r][t.c] = null;
+      if (m.flags === 'k') { this._board[f.r][5] = this._board[f.r][7]; this._board[f.r][7] = null; }
+      if (m.flags === 'q') { this._board[f.r][3] = this._board[f.r][0]; this._board[f.r][0] = null; }
+      this._board[t.r][t.c] = m.promotion ? { type: m.promotion, color: p.color } : p;
+      if (p.type === 'k') { if (p.color === 'w') { this._castling.wK = false; this._castling.wQ = false; } else { this._castling.bK = false; this._castling.bQ = false; } }
+      if (m.from === 'h1' || m.to === 'h1') this._castling.wK = false;
+      if (m.from === 'a1' || m.to === 'a1') this._castling.wQ = false;
+      if (m.from === 'h8' || m.to === 'h8') this._castling.bK = false;
+      if (m.from === 'a8' || m.to === 'a8') this._castling.bQ = false;
+      this._ep = m.flags === 'b' ? { r: (f.r + t.r) >> 1, c: f.c } : null;
+      this._half = (p.type === 'p' || m.captured) ? 0 : this._half + 1;
+      if (this._turn === 'b') this._full++;
+      this._turn = this._turn === 'w' ? 'b' : 'w';
+      return snap;
+    }
+    _restoreRaw(s) {
+      this._board = s.board; this._turn = s.turn; this._castling = s.castling;
+      this._ep = s.ep; this._half = s.half; this._full = s.full;
+    }
+    moves(opts = {}) {
+      const pseudo = this._pseudoMoves(this._turn, opts.square);
+      const legal = [];
+      const myColor = this._turn;
+      for (const m of pseudo) {
+        const snap = this._applyRaw(m);
+        const k = this._findKing(myColor);
+        const safe = k && !this._isAttacked(k.r, k.c, myColor === 'w' ? 'b' : 'w');
+        if (safe) {
+          let san = '';
+          if (m.flags === 'k') san = 'O-O';
+          else if (m.flags === 'q') san = 'O-O-O';
+          else {
+            if (m.piece !== 'p') san += m.piece.toUpperCase();
+            else if (m.captured) san += m.from[0];
+            if (m.captured) san += 'x';
+            san += m.to;
+            if (m.promotion) san += '=' + m.promotion.toUpperCase();
+          }
+          if (this.in_check()) san += '+';
+          m.san = san;
+          legal.push(opts.verbose ? m : san);
+        }
+        this._restoreRaw(snap);
+      }
+      return legal;
+    }
+    move(spec) {
+      const legal = this.moves({ verbose: true });
+      let found = null;
+      if (typeof spec === 'string') found = legal.find(m => m.san === spec);
+      else found = legal.find(m => m.from === spec.from && m.to === spec.to && (!m.promotion || m.promotion === (spec.promotion || 'q')));
+      if (!found) return null;
+      const snap = this._applyRaw(found);
+      this._history.push({ snap, move: found });
+      this._recordPos();
+      return found;
+    }
+    undo() {
+      const last = this._history.pop();
+      if (!last) return null;
+      const k = this._posKey();
+      if (this._posCounts[k]) this._posCounts[k]--;
+      this._restoreRaw(last.snap);
+      return last.move;
+    }
+    in_checkmate() { return this.in_check() && this.moves().length === 0; }
+    in_stalemate() { return !this.in_check() && this.moves().length === 0; }
+    in_threefold_repetition() { return (this._posCounts[this._posKey()] || 0) >= 3; }
+    insufficient_material() {
+      const pieces = [];
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = this._board[r][c];
+        if (p && p.type !== 'k') pieces.push(p.type);
+      }
+      return pieces.length === 0 || (pieces.length === 1 && (pieces[0] === 'n' || pieces[0] === 'b'));
+    }
+    in_draw() { return this._half >= 100 || this.in_stalemate() || this.in_threefold_repetition() || this.insufficient_material(); }
+    game_over() { return this.in_checkmate() || this.in_draw(); }
+  }
+  `;
+
+  if (typeof window.Chess === 'undefined') {
+    window.Chess = (new Function(FALLBACK_CHESS_CODE + '; return FallbackChess;'))();
+  }
+
+
+  // ============================================================================
+  // 1. BOTS PROFILES (6 DISTINCT PERSONALITIES)
+  // ============================================================================
+  const BOTS = {
+    martin: {
+      id: 'martin', name: 'Мартин', elo: 250, avatar: '👴', color: '#3b82f6', hex: 0x3b82f6,
+      style: 'Новичок',
+      bio: 'Дружелюбный новичок. Любит простые ходы, часто пропускает вилки и зевает фигуры.',
+      engine: { depth: 1, blunderRate: 0.44, queenBias: 0, aggro: -10, thinkMs: 650 }
+    },
+    nelson: {
+      id: 'nelson', name: 'Нельсон', elo: 1300, avatar: '🧢', color: '#ef4444', hex: 0xef4444,
+      style: 'Ранний ферзь',
+      bio: 'Обожает выводить ферзя в самом дебюте и охотиться на пешку f7. Опасен, если не защищаться.',
+      engine: { depth: 2, blunderRate: 0.12, queenBias: 45, aggro: 35, thinkMs: 600 }
+    },
+    elena: {
+      id: 'elena', name: 'Элена', elo: 1550, avatar: '🎓', color: '#10b981', hex: 0x10b981,
+      style: 'Позиционный',
+      bio: 'Спокойный стратег. Бережёт короля, захватывает центр и методично улучшает фигуры.',
+      engine: { depth: 2, blunderRate: 0.04, queenBias: -10, aggro: 5, thinkMs: 700 }
+    },
+    mittens: {
+      id: 'mittens', name: 'Миттенс', elo: 1850, avatar: '🐱', color: '#1f2937', hex: 0x1f2937,
+      style: 'Коварный тактик',
+      bio: 'Милый кот с хищным взглядом. Ищет острые тактические удары, связки и жертвы.',
+      engine: { depth: 3, blunderRate: 0.02, queenBias: 10, aggro: 45, thinkMs: 550 }
+    },
+    hikaru: {
+      id: 'hikaru', name: 'Хикару', elo: 2500, avatar: '🎧', color: '#8b5cf6', hex: 0x8b5cf6,
+      style: 'Блиц-мастер',
+      bio: 'Играет молниеносно, давит темпом и активностью. Не оставляет времени на передышку.',
+      engine: { depth: 3, blunderRate: 0.0, queenBias: 5, aggro: 25, thinkMs: 260 }
+    },
+    magnus: {
+      id: 'magnus', name: 'Магнус', elo: 2850, avatar: '👑', color: '#f59e0b', hex: 0xf59e0b,
+      style: 'Чемпион',
+      bio: 'Максимальная точность, глубокий расчёт и беспощадная реализация любого преимущества.',
+      engine: { depth: 4, blunderRate: 0.0, queenBias: 0, aggro: 15, thinkMs: 500 }
+    }
+  };
+
+  // ============================================================================
+  // 2. WEB AUDIO API SOUND ENGINE (SYNTHESIZED, ZERO EXTERNAL FILES)
+  // ============================================================================
+  class SoundFX {
+    constructor() { this.ctx = null; this.enabled = true; }
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    }
+    playMove(isCapture = false, isCheck = false) {
+      if (!this.enabled || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = isCapture ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(isCapture ? 210 : 280, t);
+      osc.frequency.exponentialRampToValueAtTime(52, t + (isCapture ? 0.095 : 0.065));
+      gain.gain.setValueAtTime(isCapture ? 0.34 : 0.24, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (isCapture ? 0.11 : 0.075));
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.12);
+
+      if (isCheck) {
+        const cOsc = this.ctx.createOscillator();
+        const cGain = this.ctx.createGain();
+        cOsc.type = 'sine';
+        cOsc.frequency.setValueAtTime(660, t + 0.04);
+        cOsc.frequency.setValueAtTime(880, t + 0.11);
+        cGain.gain.setValueAtTime(0.18, t + 0.04);
+        cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        cOsc.connect(cGain); cGain.connect(this.ctx.destination);
+        cOsc.start(t + 0.04); cOsc.stop(t + 0.28);
+      }
+    }
+    playGrab() {
+      if (!this.enabled || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, t);
+      osc.frequency.exponentialRampToValueAtTime(480, t + 0.04);
+      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.05);
+    }
+    playUI() {
+      if (!this.enabled || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(720, t);
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.04);
+    }
+  }
+  const soundFX = new SoundFX();
+
+  // ============================================================================
+  // 3. WEB WORKER CHESS ENGINE (js-chess-engine + Alpha-Beta + Analysis, NO Stockfish)
+  // ============================================================================
+  const workerSource = `
+    let ChessLib = null;
+    try {
+      importScripts('https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js');
+      ChessLib = self.Chess;
+    } catch (e) {}
+    if (!ChessLib) {
+      ${FALLBACK_CHESS_CODE}
+      ChessLib = FallbackChess;
+    }
+
+    // Attempt loading js-chess-engine UMD/browser build if available
+    let jsChessEngine = null;
+    try {
+      importScripts('https://cdn.jsdelivr.net/npm/js-chess-engine@1.0.3/dist/js-chess-engine.min.js');
+      if (self.jsChessEngine) jsChessEngine = self.jsChessEngine;
+    } catch (e) {}
+
+    const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    const PST = {
+      p: [
+         0,  0,  0,  0,  0,  0,  0,  0,
+        50, 50, 50, 50, 50, 50, 50, 50,
+        10, 10, 20, 30, 30, 20, 10, 10,
+         5,  5, 10, 27, 27, 10,  5,  5,
+         0,  0,  0, 24, 24,  0,  0,  0,
+         5, -5,-10,  0,  0,-10, -5,  5,
+         5, 10, 10,-20,-20, 10, 10,  5,
+         0,  0,  0,  0,  0,  0,  0,  0
+      ],
+      n: [
+       -50,-40,-30,-30,-30,-30,-40,-50,
+       -40,-20,  0,  0,  0,  0,-20,-40,
+       -30,  0, 12, 16, 16, 12,  0,-30,
+       -30,  5, 16, 22, 22, 16,  5,-30,
+       -30,  0, 16, 22, 22, 16,  0,-30,
+       -30,  5, 12, 16, 16, 12,  5,-30,
+       -40,-20,  0,  5,  5,  0,-20,-40,
+       -50,-40,-30,-30,-30,-30,-40,-50
+      ],
+      b: [
+       -20,-10,-10,-10,-10,-10,-10,-20,
+       -10,  0,  0,  0,  0,  0,  0,-10,
+       -10,  0,  8, 12, 12,  8,  0,-10,
+       -10,  6,  8, 12, 12,  8,  6,-10,
+       -10,  0, 12, 12, 12, 12,  0,-10,
+       -10, 10, 10, 10, 10, 10, 10,-10,
+       -10,  6,  0,  0,  0,  0,  6,-10,
+       -20,-10,-10,-10,-10,-10,-10,-20
+      ],
+      r: [
+         0,  0,  0,  0,  0,  0,  0,  0,
+         6, 12, 12, 12, 12, 12, 12,  6,
+        -5,  0,  0,  0,  0,  0,  0, -5,
+        -5,  0,  0,  0,  0,  0,  0, -5,
+        -5,  0,  0,  0,  0,  0,  0, -5,
+        -5,  0,  0,  0,  0,  0,  0, -5,
+        -5,  0,  0,  0,  0,  0,  0, -5,
+         0,  0,  0,  8,  8,  0,  0,  0
+      ],
+      q: [
+       -20,-10,-10, -5, -5,-10,-10,-20,
+       -10,  0,  0,  0,  0,  0,  0,-10,
+       -10,  0,  6,  6,  6,  6,  0,-10,
+        -5,  0,  6,  6,  6,  6,  0, -5,
+         0,  0,  6,  6,  6,  6,  0, -5,
+       -10,  6,  6,  6,  6,  6,  0,-10,
+       -10,  0,  5,  0,  0,  0,  0,-10,
+       -20,-10,-10, -5, -5,-10,-10,-20
+      ],
+      k: [
+       -30,-40,-40,-50,-50,-40,-40,-30,
+       -30,-40,-40,-50,-50,-40,-40,-30,
+       -30,-40,-40,-50,-50,-40,-40,-30,
+       -30,-40,-40,-50,-50,-40,-40,-30,
+       -20,-30,-30,-40,-40,-30,-30,-20,
+       -10,-20,-20,-20,-20,-20,-20,-10,
+        20, 22,  0,  0,  0,  0, 22, 20,
+        20, 32, 12,  0,  0, 12, 32, 20
+      ]
+    };
+
+    // Evaluation from White's perspective in centipawns
+    function evalPosition(chess, opts = {}) {
+      if (chess.in_checkmate()) {
+        return chess.turn() === 'w' ? -95000 : 95000;
+      }
+      if (chess.in_draw() || chess.in_stalemate() || chess.insufficient_material()) {
+        return 0;
+      }
+      const board = chess.board();
+      let score = 0;
+      let wBishops = 0, bBishops = 0;
+      const queenBias = opts.queenBias || 0;
+      const aggro = opts.aggro || 0;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = board[r][c];
+          if (!p) continue;
+          const idx = p.color === 'w' ? (r * 8 + c) : ((7 - r) * 8 + c);
+          let v = VAL[p.type] + (PST[p.type] ? PST[p.type][idx] : 0);
+          if (p.type === 'b') { if (p.color === 'w') wBishops++; else bBishops++; }
+          if (p.type === 'q' && queenBias && ((p.color === 'w' && r < 6) || (p.color === 'b' && r > 1))) {
+            v += queenBias;
+          }
+          if (aggro && p.type !== 'k') {
+            const advance = p.color === 'w' ? (7 - r) : r;
+            v += Math.round(advance * (aggro * 0.15));
+          }
+          score += p.color === 'w' ? v : -v;
+        }
+      }
+      if (wBishops >= 2) score += 30;
+      if (bBishops >= 2) score -= 30;
+      return score;
+    }
+
+    function scoreMoveOrder(m) {
+      let s = 0;
+      if (m.captured) s += VAL[m.captured] * 10 - VAL[m.piece];
+      if (m.promotion) s += VAL[m.promotion] * 8;
+      if (m.san && m.san.includes('+')) s += 45;
+      return s;
+    }
+
+    let nodesVisited = 0;
+    const MAX_NODES = 26000;
+
+    function quiescence(chess, alpha, beta, maximizing, qDepth, opts) {
+      nodesVisited++;
+      const standPat = evalPosition(chess, opts);
+      if (qDepth <= 0 || nodesVisited > MAX_NODES) return standPat;
+
+      if (maximizing) {
+        if (standPat >= beta) return beta;
+        if (standPat > alpha) alpha = standPat;
+        const caps = chess.moves({ verbose: true }).filter(m => m.captured || m.promotion);
+        caps.sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
+        for (let i = 0; i < caps.length; i++) {
+          chess.move(caps[i]);
+          const score = quiescence(chess, alpha, beta, false, qDepth - 1, opts);
+          chess.undo();
+          if (score >= beta) return beta;
+          if (score > alpha) alpha = score;
+        }
+        return alpha;
+      } else {
+        if (standPat <= alpha) return alpha;
+        if (standPat < beta) beta = standPat;
+        const caps = chess.moves({ verbose: true }).filter(m => m.captured || m.promotion);
+        caps.sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
+        for (let i = 0; i < caps.length; i++) {
+          chess.move(caps[i]);
+          const score = quiescence(chess, alpha, beta, true, qDepth - 1, opts);
+          chess.undo();
+          if (score <= alpha) return alpha;
+          if (score < beta) beta = score;
+        }
+        return beta;
+      }
+    }
+
+    function alphaBeta(chess, depth, alpha, beta, maximizing, opts) {
+      nodesVisited++;
+      if (chess.game_over()) {
+        if (chess.in_checkmate()) return maximizing ? (-90000 - depth * 100) : (90000 + depth * 100);
+        return 0;
+      }
+      if (depth === 0 || nodesVisited > MAX_NODES) {
+        return quiescence(chess, alpha, beta, maximizing, 2, opts);
+      }
+
+      const moves = chess.moves({ verbose: true });
+      moves.sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
+
+      if (maximizing) {
+        let best = -Infinity;
+        for (let i = 0; i < moves.length; i++) {
+          chess.move(moves[i]);
+          const val = alphaBeta(chess, depth - 1, alpha, beta, false, opts);
+          chess.undo();
+          if (val > best) best = val;
+          if (val > alpha) alpha = val;
+          if (beta <= alpha) break;
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for (let i = 0; i < moves.length; i++) {
+          chess.move(moves[i]);
+          const val = alphaBeta(chess, depth - 1, alpha, beta, true, opts);
+          chess.undo();
+          if (val < best) best = val;
+          if (val < beta) beta = val;
+          if (beta <= alpha) break;
+        }
+        return best;
+      }
+    }
+
+    function searchTopLines(fen, depth, opts = {}, topN = 3) {
+      if (!ChessLib) return { evalCp: 0, lines: [], depth: 0 };
+      const chess = new ChessLib(fen);
+      const moves = chess.moves({ verbose: true });
+      if (moves.length === 0) {
+        return { evalCp: evalPosition(chess, opts), lines: [], depth };
+      }
+      moves.sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
+      const maximizing = chess.turn() === 'w';
+      nodesVisited = 0;
+
+      const results = [];
+      for (let i = 0; i < moves.length; i++) {
+        const m = moves[i];
+        chess.move(m);
+        const score = alphaBeta(chess, Math.max(0, depth - 1), -Infinity, Infinity, !maximizing, opts);
+        chess.undo();
+        results.push({
+          from: m.from, to: m.to, san: m.san, promotion: m.promotion || null,
+          captured: m.captured || null, piece: m.piece, evalCp: score
+        });
+      }
+
+      results.sort((a, b) => maximizing ? (b.evalCp - a.evalCp) : (a.evalCp - b.evalCp));
+      return {
+        evalCp: results[0].evalCp,
+        lines: results.slice(0, topN),
+        allScored: results,
+        depth
+      };
+    }
+
+    function pickBotMove(fen, botEngine) {
+      const chess = new ChessLib(fen);
+      const moves = chess.moves({ verbose: true });
+      if (moves.length === 0) return null;
+
+      // Blunder simulation for weaker bots
+      if (botEngine.blunderRate > 0 && Math.random() < botEngine.blunderRate) {
+        const rnd = moves[Math.floor(Math.random() * moves.length)];
+        return { from: rnd.from, to: rnd.to, promotion: rnd.promotion || 'q', san: rnd.san };
+      }
+
+      // Use js-chess-engine for mid-level variety when available and neutral personality
+      if (jsChessEngine && botEngine.depth === 2 && !botEngine.queenBias) {
+        try {
+          const aiMoveMap = jsChessEngine.aiMove(fen, 2);
+          const fromKey = Object.keys(aiMoveMap)[0];
+          if (fromKey) {
+            const fromSq = fromKey.toLowerCase();
+            const toSq = aiMoveMap[fromKey].toLowerCase();
+            const matched = moves.find(m => m.from === fromSq && m.to === toSq);
+            if (matched) return { from: matched.from, to: matched.to, promotion: matched.promotion || 'q', san: matched.san };
+          }
+        } catch (e) {}
+      }
+
+      const effectiveDepth = Math.min(3, botEngine.depth || 2);
+      const res = searchTopLines(fen, effectiveDepth, botEngine, 4);
+      if (!res.lines.length) return null;
+
+      // Slight variety among equally strong moves
+      const bestScore = res.lines[0].evalCp;
+      const close = res.lines.filter(l => Math.abs(l.evalCp - bestScore) <= (botEngine.depth <= 2 ? 25 : 8));
+      const chosen = close[Math.floor(Math.random() * close.length)] || res.lines[0];
+      return { from: chosen.from, to: chosen.to, promotion: chosen.promotion || 'q', san: chosen.san };
+    }
+
+    function classifyMove(playedMove, prevFen, nextFen) {
+      const prevSearch = searchTopLines(prevFen, 2, {}, 3);
+      const nextSearch = searchTopLines(nextFen, 2, {}, 3);
+      if (!prevSearch.lines.length) {
+        return { grade: null, evalBefore: 0, evalAfter: 0, delta: 0, bestLine: null, alternatives: [], explanation: 'Позиция оценена.' };
+      }
+
+      const moverIsWhite = playedMove.color === 'w';
+      const bestLine = prevSearch.lines[0];
+      const secondLine = prevSearch.lines[1] || null;
+      const evalBefore = prevSearch.evalCp;
+      const evalAfter = nextSearch.evalCp;
+
+      // Centipawn loss from mover's perspective (positive = lost advantage)
+      const bestFromMover = moverIsWhite ? bestLine.evalCp : -bestLine.evalCp;
+      const playedFromMover = moverIsWhite ? evalAfter : -evalAfter;
+      const cpLoss = Math.max(0, bestFromMover - playedFromMover);
+      const deltaWhite = (evalAfter - evalBefore) / 100;
+
+      const isBestMove = (bestLine.from === playedMove.from && bestLine.to === playedMove.to);
+      const onlyMoveGap = secondLine ? Math.abs(bestLine.evalCp - secondLine.evalCp) : 0;
+
+      let grade = { id: 'neutral', symbol: '', label: 'Оценка', color: '#94a3b8' };
+      let explanation = '';
+
+      if (Math.abs(evalBefore) > 80000 || Math.abs(evalAfter) > 80000) {
+        if (Math.abs(evalAfter) > 80000 && ((moverIsWhite && evalAfter > 0) || (!moverIsWhite && evalAfter < 0))) {
+          grade = { id: 'best', symbol: '★', label: 'Лучший', color: '#81b64c' };
+          explanation = 'Форсированный мат или решающая атака!';
+        } else {
+          grade = { id: 'blunder', symbol: '??', label: 'Зевок', color: '#ef4444' };
+          explanation = 'Допущен форсированный мат. Следовало защититься ходом ' + bestLine.san + '.';
+        }
+      } else if (isBestMove && onlyMoveGap >= 180 && playedMove.captured === undefined && (playedMove.piece === 'n' || playedMove.piece === 'b' || playedMove.piece === 'r' || playedMove.piece === 'q')) {
+        grade = { id: 'brilliant', symbol: '!!', label: 'Блестящий', color: '#06b6d4' };
+        explanation = 'Сильнейший единственный ресурс! Найдена ключевая идея, дающая решающий перевес.';
+      } else if (isBestMove && onlyMoveGap >= 110) {
+        grade = { id: 'great', symbol: '!', label: 'Отличный', color: '#3b82f6' };
+        explanation = 'Единственный сильный ход в сложной позиции — остальные варианты заметно хуже.';
+      } else if (isBestMove || cpLoss <= 15) {
+        grade = { id: 'best', symbol: '★', label: 'Лучший', color: '#81b64c' };
+        explanation = 'Оптимальный ход по оценке движка — позиция полностью сохранена или улучшена.';
+      } else if (cpLoss <= 45) {
+        grade = { id: 'excellent', symbol: '✓', label: 'Превосходно', color: '#a3e635' };
+        explanation = 'Очень крепкий ход, почти не уступающий первой линии (' + bestLine.san + ').';
+      } else if (cpLoss <= 95) {
+        grade = { id: 'good', symbol: '○', label: 'Хорошо', color: '#94a3b8' };
+        explanation = 'Рабочий ход, хотя ' + bestLine.san + ' давал немного больше активности.';
+      } else if (cpLoss <= 185) {
+        grade = { id: 'inaccuracy', symbol: '?!', label: 'Неточность', color: '#f59e0b' };
+        explanation = 'Небольшая потеря инициативы (-' + (cpLoss / 100).toFixed(1) + ' п.). Точнее было сыграть ' + bestLine.san + '.';
+      } else if (cpLoss <= 340) {
+        grade = { id: 'mistake', symbol: '?', label: 'Ошибка', color: '#f97316' };
+        explanation = 'Ощутимое ухудшение позиции (-' + (cpLoss / 100).toFixed(1) + ' п.). Сильнее был ход ' + bestLine.san + '.';
+      } else {
+        grade = { id: 'blunder', symbol: '??', label: 'Зевок', color: '#ef4444' };
+        explanation = 'Грубая ошибка (-' + (cpLoss / 100).toFixed(1) + ' п.) — потеря материала или решающей угрозы. Нужно было играть ' + bestLine.san + '.';
+      }
+
+      return {
+        grade,
+        evalBefore: evalBefore / 100,
+        evalAfter: evalAfter / 100,
+        delta: deltaWhite,
+        cpLoss,
+        bestLine,
+        alternatives: prevSearch.lines.slice(0, 3),
+        nextBest: nextSearch.lines[0] || null,
+        explanation
+      };
+    }
+
+    self.onmessage = function(e) {
+      const msg = e.data;
+      if (msg.type === 'botMove') {
+        const move = pickBotMove(msg.fen, msg.botEngine || {});
+        self.postMessage({ type: 'botMoveResult', reqId: msg.reqId, move });
+      } else if (msg.type === 'analyzePosition') {
+        const res = searchTopLines(msg.fen, msg.depth || 2, {}, 3);
+        self.postMessage({ type: 'analyzePositionResult', reqId: msg.reqId, evalPawns: res.evalCp / 100, lines: res.lines });
+      } else if (msg.type === 'analyzeMove') {
+        const report = classifyMove(msg.move, msg.prevFen, msg.nextFen);
+        self.postMessage({ type: 'analyzeMoveResult', reqId: msg.reqId, plyIndex: msg.plyIndex, report });
+      }
+    };
+  `;
+
+  const workerBlob = new Blob([workerSource], { type: 'application/javascript' });
+  const engineWorker = new Worker(URL.createObjectURL(workerBlob));
+  let workerReqCounter = 0;
+  const workerCallbacks = new Map();
+
+  engineWorker.onmessage = (e) => {
+    const data = e.data;
+    const cb = workerCallbacks.get(data.reqId);
+    if (cb) {
+      workerCallbacks.delete(data.reqId);
+      cb(data);
+    }
+  };
+
+  function callWorker(payload) {
+    return new Promise((resolve) => {
+      const reqId = ++workerReqCounter;
+      workerCallbacks.set(reqId, resolve);
+      engineWorker.postMessage({ ...payload, reqId });
+    });
+  }
+
+  // ============================================================================
+  // 4. APPLICATION STATE
+  // ============================================================================
+  const state = {
+    mode: 'vs_ai',          // 'vs_ai' | 'two_player' | 'free_play' | 'analysis'
+    previousPlayMode: 'vs_ai',
+    playerSide: 'w',        // 'w' | 'b'
+    botId: 'martin',
+    timeLimit: 180,         // seconds (0 = unlimited)
+    whiteTime: 180,
+    blackTime: 180,
+    gameStarted: false,
+    gameOver: false,
+    botThinking: false,
+
+    // History & Navigation
+    chess: new Chess(),
+    historyFens: [],        // FEN after each ply (index 0 = initial FEN)
+    historyMoves: [],       // Verbose chess.js move objects
+    analysisCache: {},      // plyIndex -> report from worker (ONLY rendered in Analysis Mode!)
+    viewPly: 0,             // Currently viewed ply
+
+    // Visual / Settings
+    xrMode: 'pc',           // 'pc' | 'vr' | 'mr'
+    xrSession: null,
+    location: 'studio',
+    boardScale: 1.0,
+    boardRotationDeg: 0,
+    shadowsEnabled: true,
+    showLegalDots: true,
+    showCoords: true,
+    handSmoothing: true,
+
+    // Pending Promotion
+    pendingPromo: null      // { from, to }
+  };
+
+  function isAnalysisMode() {
+    return state.mode === 'analysis';
+  }
+
+  // ============================================================================
+  // 5. THREE.JS SCENE, RENDERER, RIG (FIXING XR CAMERA + HANDS OFFSET!)
+  // ============================================================================
+  const container = document.getElementById('webgl-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x16171a);
+
+  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.02, 120);
+  camera.position.set(0, 1.48, 0.72);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.xr.enabled = true;
+  container.appendChild(renderer.domElement);
+
+  // CRITICAL FIX #1: playerRig holds camera AND XR controllers/hands together!
+  // This guarantees real-world 1:1 alignment between head and hands in WebXR!
+  const playerRig = new THREE.Group();
+  playerRig.add(camera);
+  scene.add(playerRig);
+
+  let controls = { target: new THREE.Vector3(0, 0.80, 0), enabled: true, update: () => {} };
+  if (typeof THREE.OrbitControls === 'function') {
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.80, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 0.34;
+    controls.maxDistance = 2.8;
+    controls.maxPolarAngle = Math.PI * 0.485;
+  } else {
+    camera.lookAt(0, 0.80, 0);
+  }
+
+  // Lighting
+  const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x262522, 0.65);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xfff6e5, 1.15);
+  keyLight.position.set(1.4, 3.6, 1.6);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 0.5;
+  keyLight.shadow.camera.far = 10;
+  keyLight.shadow.camera.left = -1.2;
+  keyLight.shadow.camera.right = 1.2;
+  keyLight.shadow.camera.top = 1.2;
+  keyLight.shadow.camera.bottom = -1.2;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.38);
+  rimLight.position.set(-1.8, 2.2, -1.8);
+  scene.add(rimLight);
+
+  // World root (moved in MR mode)
+  const worldRoot = new THREE.Group();
+  scene.add(worldRoot);
+
+  // ============================================================================
+  // 6. 3D TABLE, INSTANCED CHESSBOARD, COORDINATES & SCULPTED STAUNTON PIECES
+  // ============================================================================
+  const TABLE_Y = 0.78;
+  const SQ_SIZE = 0.062;
+
+  const tableGroup = new THREE.Group();
+  tableGroup.position.set(0, TABLE_Y, 0);
+  worldRoot.add(tableGroup);
+
+  // Pedestal Table
+  const tableMat = new THREE.MeshStandardMaterial({ color: 0x2a1f18, roughness: 0.52, metalness: 0.08 });
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.045, 0.88), tableMat);
+  tableTop.position.y = -0.023;
+  tableTop.receiveShadow = true;
+  tableGroup.add(tableTop);
+
+  const tablePillar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, TABLE_Y - 0.04, 16), tableMat);
+  tablePillar.position.y = -(TABLE_Y / 2) - 0.02;
+  tableGroup.add(tablePillar);
+
+  const tableFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.03, 20), tableMat);
+  tableFoot.position.y = -TABLE_Y + 0.015;
+  tableGroup.add(tableFoot);
+
+  // Board Pivot (supports scaling & 360 rotation)
+  const boardPivot = new THREE.Group();
+  boardPivot.position.y = 0.002;
+  tableGroup.add(boardPivot);
+
+  // Outer wooden frame
+  const boardFrameSize = SQ_SIZE * 8 + 0.068;
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e1915, roughness: 0.38, metalness: 0.1 });
+  const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(boardFrameSize, 0.022, boardFrameSize), frameMat);
+  boardFrame.position.y = 0.011;
+  boardFrame.receiveShadow = true;
+  boardFrame.castShadow = true;
+  boardPivot.add(boardFrame);
+
+  // Instanced 64 Squares (2 InstancedMeshes for Quest 3S performance!)
+  const sqGeo = new THREE.BoxGeometry(SQ_SIZE, 0.004, SQ_SIZE);
+  const lightSqMat = new THREE.MeshStandardMaterial({ color: 0xeeeed2, roughness: 0.42 }); // Chess.com ivory
+  const darkSqMat  = new THREE.MeshStandardMaterial({ color: 0x769656, roughness: 0.45 }); // Chess.com green
+  const lightInst = new THREE.InstancedMesh(sqGeo, lightSqMat, 32);
+  const darkInst  = new THREE.InstancedMesh(sqGeo, darkSqMat, 32);
+  lightInst.receiveShadow = true;
+  darkInst.receiveShadow = true;
+
+  const dummyMatrix = new THREE.Matrix4();
+  let lIdx = 0, dIdx = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      dummyMatrix.makeTranslation((c - 3.5) * SQ_SIZE, 0.023, (r - 3.5) * SQ_SIZE);
+      if ((r + c) % 2 === 0) lightInst.setMatrixAt(lIdx++, dummyMatrix);
+      else darkInst.setMatrixAt(dIdx++, dummyMatrix);
+    }
+  }
+  lightInst.instanceMatrix.needsUpdate = true;
+  darkInst.instanceMatrix.needsUpdate = true;
+  boardPivot.add(lightInst, darkInst);
+
+  // Invisible raycast plane for exact square picking
+  const boardHitPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(SQ_SIZE * 8, SQ_SIZE * 8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  boardHitPlane.rotation.x = -Math.PI / 2;
+  boardHitPlane.position.y = 0.0255;
+  boardPivot.add(boardHitPlane);
+
+  // Coordinates Labels (a-h, 1-8) on frame border
+  const coordsGroup = new THREE.Group();
+  boardPivot.add(coordsGroup);
+  function buildBoardCoordinates() {
+    const files = ['a','b','c','d','e','f','g','h'];
+    const ranks = ['8','7','6','5','4','3','2','1'];
+    const makeStrip = (labels) => {
+      const cv = document.createElement('canvas');
+      cv.width = 1024; cv.height = 64;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, 1024, 64);
+      ctx.fillStyle = '#d6d3cd';
+      ctx.font = 'bold 34px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      labels.forEach((ch, i) => ctx.fillText(ch, (i + 0.5) * 128, 34));
+      const tex = new THREE.CanvasTexture(cv);
+      tex.anisotropy = 4;
+      return new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+    };
+    const stripLen = SQ_SIZE * 8;
+    const stripW = 0.024;
+    const edgeOffset = SQ_SIZE * 4 + 0.017;
+
+    const south = new THREE.Mesh(new THREE.PlaneGeometry(stripLen, stripW), makeStrip(files));
+    south.rotation.x = -Math.PI / 2; south.position.set(0, 0.023, edgeOffset);
+    const north = new THREE.Mesh(new THREE.PlaneGeometry(stripLen, stripW), makeStrip([...files].reverse()));
+    north.rotation.set(-Math.PI / 2, 0, Math.PI); north.position.set(0, 0.023, -edgeOffset);
+    const west = new THREE.Mesh(new THREE.PlaneGeometry(stripLen, stripW), makeStrip(ranks));
+    west.rotation.set(-Math.PI / 2, 0, Math.PI / 2); west.position.set(-edgeOffset, 0.023, 0);
+    const east = new THREE.Mesh(new THREE.PlaneGeometry(stripLen, stripW), makeStrip([...ranks].reverse()));
+    east.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); east.position.set(edgeOffset, 0.023, 0);
+    coordsGroup.add(south, north, west, east);
+  }
+  buildBoardCoordinates();
+
+  // Coordinate Helpers (algebraic 'e4' <-> {r, c} <-> boardPivot local Vector3)
+  function sqNameToRC(sq) {
+    return { c: sq.charCodeAt(0) - 97, r: 8 - parseInt(sq[1], 10) };
+  }
+  function rcToSqName(r, c) {
+    if (r < 0 || r > 7 || c < 0 || c > 7) return null;
+    return String.fromCharCode(97 + c) + (8 - r);
+  }
+  function rcToLocal(r, c, targetVec = new THREE.Vector3()) {
+    return targetVec.set((c - 3.5) * SQ_SIZE, 0.025, (r - 3.5) * SQ_SIZE);
+  }
+  function localToRC(x, z) {
+    const c = Math.floor(x / SQ_SIZE + 4);
+    const r = Math.floor(z / SQ_SIZE + 4);
+    if (r >= 0 && r < 8 && c >= 0 && c < 8) return { r, c };
+    return null;
+  }
+
+  // Highlight overlays (Selected square, Last Move, Hover square, Legal Move dots)
+  const overlayGeo = new THREE.PlaneGeometry(SQ_SIZE * 0.98, SQ_SIZE * 0.98);
+  const lastFromMesh = new THREE.Mesh(overlayGeo, new THREE.MeshBasicMaterial({ color: 0xf6f669, transparent: true, opacity: 0.45 }));
+  const lastToMesh   = new THREE.Mesh(overlayGeo, new THREE.MeshBasicMaterial({ color: 0xf6f669, transparent: true, opacity: 0.55 }));
+  const selectedSqMesh = new THREE.Mesh(overlayGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48 }));
+  const checkSqMesh  = new THREE.Mesh(overlayGeo, new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.62 }));
+  const hoverRingMesh = new THREE.Mesh(
+    new THREE.RingGeometry(SQ_SIZE * 0.34, SQ_SIZE * 0.44, 28),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+  );
+  [lastFromMesh, lastToMesh, selectedSqMesh, checkSqMesh, hoverRingMesh].forEach(m => {
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.0265;
+    m.visible = false;
+    boardPivot.add(m);
+  });
+
+  // Pool of legal move indicators (reused, zero per-frame allocations)
+  const legalDotPool = [];
+  const dotGeo = new THREE.CircleGeometry(SQ_SIZE * 0.16, 20);
+  const ringCapGeo = new THREE.RingGeometry(SQ_SIZE * 0.33, SQ_SIZE * 0.44, 24);
+  for (let i = 0; i < 28; i++) {
+    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x161512, transparent: true, opacity: 0.38 }));
+    dot.rotation.x = -Math.PI / 2; dot.position.y = 0.027; dot.visible = false;
+    const cap = new THREE.Mesh(ringCapGeo, new THREE.MeshBasicMaterial({ color: 0x161512, transparent: true, opacity: 0.48 }));
+    cap.rotation.x = -Math.PI / 2; cap.position.y = 0.027; cap.visible = false;
+    boardPivot.add(dot, cap);
+    legalDotPool.push({ dot, cap });
+  }
+
+  function clearLegalDots() {
+    for (let i = 0; i < legalDotPool.length; i++) {
+      legalDotPool[i].dot.visible = false;
+      legalDotPool[i].cap.visible = false;
+    }
+    selectedSqMesh.visible = false;
+  }
+
+  function showLegalDotsForSquare(sqName) {
+    clearLegalDots();
+    if (!sqName) return;
+    const { r, c } = sqNameToRC(sqName);
+    rcToLocal(r, c, selectedSqMesh.position);
+    selectedSqMesh.position.y = 0.0265;
+    selectedSqMesh.visible = true;
+
+    if (!state.showLegalDots) return;
+    const moves = state.chess.moves({ square: sqName, verbose: true });
+    const seen = new Set();
+    let idx = 0;
+    for (const m of moves) {
+      if (seen.has(m.to) || idx >= legalDotPool.length) continue;
+      seen.add(m.to);
+      const trc = sqNameToRC(m.to);
+      const target = m.captured ? legalDotPool[idx].cap : legalDotPool[idx].dot;
+      rcToLocal(trc.r, trc.c, target.position);
+      target.position.y = 0.027;
+      target.visible = true;
+      idx++;
+    }
+  }
+
+  // ============================================================================
+  // 7. HIGH-DETAIL SCULPTED STAUNTON PIECES (LatheGeometry + GLTFLoader Support)
+  // ============================================================================
+  const whitePieceMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e4, roughness: 0.24, metalness: 0.04 });
+  const blackPieceMat = new THREE.MeshStandardMaterial({ color: 0x21232a, roughness: 0.28, metalness: 0.14 });
+  const pieceGeomCache = {};
+  let customGltfModel = null;
+
+  function latheProfile(pts, segs = 22) {
+    const vecs = pts.map(([x, y]) => new THREE.Vector2(x, y));
+    return new THREE.LatheGeometry(vecs, segs);
+  }
+
+  function initPieceGeometries() {
+    pieceGeomCache.p = latheProfile([
+      [0,0],[0.019,0],[0.019,0.005],[0.015,0.009],[0.013,0.013],[0.008,0.027],
+      [0.011,0.030],[0.007,0.033],[0.010,0.041],[0.007,0.047],[0,0.049]
+    ]);
+    pieceGeomCache.r = latheProfile([
+      [0,0],[0.021,0],[0.021,0.006],[0.017,0.010],[0.014,0.015],[0.012,0.040],
+      [0.016,0.044],[0.016,0.054],[0.011,0.054],[0.011,0.049],[0,0.049]
+    ]);
+    pieceGeomCache.b = latheProfile([
+      [0,0],[0.021,0],[0.021,0.006],[0.017,0.010],[0.014,0.016],[0.009,0.038],
+      [0.013,0.042],[0.009,0.046],[0.012,0.056],[0.006,0.066],[0.004,0.070],[0,0.071]
+    ]);
+    pieceGeomCache.q = latheProfile([
+      [0,0],[0.022,0],[0.022,0.006],[0.018,0.011],[0.015,0.017],[0.010,0.048],
+      [0.016,0.053],[0.012,0.057],[0.017,0.068],[0.011,0.072],[0.005,0.077],[0,0.078]
+    ]);
+    pieceGeomCache.k = latheProfile([
+      [0,0],[0.023,0],[0.023,0.007],[0.019,0.012],[0.015,0.018],[0.011,0.054],
+      [0.017,0.059],[0.013,0.064],[0.017,0.075],[0.008,0.078],[0,0.078]
+    ]);
+    pieceGeomCache.nBase = latheProfile([
+      [0,0],[0.021,0],[0.021,0.006],[0.017,0.010],[0.014,0.016],[0.012,0.024],[0,0.024]
+    ]);
+  }
+  initPieceGeometries();
+
+  function buildPieceMesh(type, color) {
+    const mat = color === 'w' ? whitePieceMat : blackPieceMat;
+    const g = new THREE.Group();
+
+    if (customGltfModel) {
+      const clone = customGltfModel.clone();
+      clone.traverse(ch => { if (ch.isMesh) { ch.material = mat; ch.castShadow = true; ch.receiveShadow = true; } });
+      g.add(clone);
+      return g;
+    }
+
+    if (type === 'n') {
+      const base = new THREE.Mesh(pieceGeomCache.nBase, mat);
+      base.castShadow = true; base.receiveShadow = true;
+      g.add(base);
+      // Sculpted Knight silhouette
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.026, 0.022), mat);
+      neck.position.set(0, 0.036, 0.002); neck.rotation.x = -0.22; neck.castShadow = true;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.015, 0.026), mat);
+      head.position.set(0, 0.049, -0.008); head.rotation.x = 0.25; head.castShadow = true;
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.01, 5), mat);
+      earL.position.set(-0.004, 0.059, 0.002);
+      const earR = earL.clone(); earR.position.x = 0.004;
+      const groupHead = new THREE.Group();
+      groupHead.add(neck, head, earL, earR);
+      if (color === 'b') groupHead.rotation.y = Math.PI;
+      g.add(groupHead);
+    } else {
+      const body = new THREE.Mesh(pieceGeomCache[type], mat);
+      body.castShadow = true; body.receiveShadow = true;
+      g.add(body);
+      if (type === 'k') {
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.016, 0.0045), mat);
+        crossV.position.y = 0.086; crossV.castShadow = true;
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0045, 0.0045), mat);
+        crossH.position.y = 0.088; crossH.castShadow = true;
+        g.add(crossV, crossH);
+      }
+    }
+    return g;
+  }
+
+  // GLTFLoader custom model import
+  const gltfLoader = (typeof THREE.GLTFLoader === 'function') ? new THREE.GLTFLoader() : null;
+  document.getElementById('set-gltf-upload').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    if (!gltfLoader) { showToast('GLTFLoader недоступен офлайн'); URL.revokeObjectURL(url); return; }
+    gltfLoader.load(url, (gltf) => {
+      const root = gltf.scene;
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = 0.065 / maxDim;
+      root.scale.setScalar(scale);
+      customGltfModel = root;
+      syncBoardMeshesFromChess(false);
+      showToast('3D-модель GLTF загружена!');
+      URL.revokeObjectURL(url);
+    }, undefined, () => {
+      showToast('Ошибка чтения GLTF/GLB файла');
+      URL.revokeObjectURL(url);
+    });
+  });
+
+  // Active 3D Pieces Management + Smooth Move Animations
+  let pieceMeshes = []; // { mesh, square, type, color, anim }
+
+  function syncBoardMeshesFromChess(animateLastMove = false, lastMoveObj = null) {
+    // Clear existing
+    for (const p of pieceMeshes) boardPivot.remove(p.mesh);
+    pieceMeshes = [];
+
+    const b = state.chess.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = b[r][c];
+        if (!cell) continue;
+        const sq = rcToSqName(r, c);
+        const mesh = buildPieceMesh(cell.type, cell.color);
+        const dest = rcToLocal(r, c);
+        mesh.position.copy(dest);
+
+        const entity = { mesh, square: sq, type: cell.type, color: cell.color, anim: null };
+        mesh.traverse(ch => { if (ch.isMesh) ch.userData.pieceEntity = entity; });
+
+        if (animateLastMove && lastMoveObj && lastMoveObj.to === sq) {
+          const fromRC = sqNameToRC(lastMoveObj.from);
+          const startPos = rcToLocal(fromRC.r, fromRC.c);
+          mesh.position.copy(startPos);
+          entity.anim = {
+            start: startPos,
+            end: dest.clone(),
+            t: 0,
+            duration: 0.22,
+            arc: cell.type === 'n' ? 0.075 : 0.025
+          };
+        }
+
+        boardPivot.add(mesh);
+        pieceMeshes.push(entity);
+      }
+    }
+
+    // Highlight last move & check
+    if (lastMoveObj) {
+      const f = sqNameToRC(lastMoveObj.from);
+      const t = sqNameToRC(lastMoveObj.to);
+      rcToLocal(f.r, f.c, lastFromMesh.position); lastFromMesh.position.y = 0.0262; lastFromMesh.visible = true;
+      rcToLocal(t.r, t.c, lastToMesh.position);   lastToMesh.position.y = 0.0262;   lastToMesh.visible = true;
+    } else {
+      lastFromMesh.visible = false;
+      lastToMesh.visible = false;
+    }
+
+    if (state.chess.in_check()) {
+      const turn = state.chess.turn();
+      const kingEnt = pieceMeshes.find(p => p.type === 'k' && p.color === turn);
+      if (kingEnt) {
+        const krc = sqNameToRC(kingEnt.square);
+        rcToLocal(krc.r, krc.c, checkSqMesh.position);
+        checkSqMesh.position.y = 0.0264;
+        checkSqMesh.visible = true;
+      }
+    } else {
+      checkSqMesh.visible = false;
+    }
+  }
+
+  // ============================================================================
+  // 8. 3D ANALYSIS VISUALS (STRICTLY VISIBLE ONLY IN ANALYSIS MODE!)
+  // ============================================================================
+  const analysis3DGroup = new THREE.Group();
+  analysis3DGroup.visible = false;
+  boardPivot.add(analysis3DGroup);
+
+  function clearAnalysis3D() {
+    while (analysis3DGroup.children.length > 0) {
+      const ch = analysis3DGroup.children[0];
+      analysis3DGroup.remove(ch);
+      if (ch.geometry) ch.geometry.dispose();
+      if (ch.material) {
+        if (ch.material.map) ch.material.map.dispose();
+        ch.material.dispose();
+      }
+    }
+  }
+
+  function draw3DArrow(fromSq, toSq, hexColor, yOffset = 0.032) {
+    const f = sqNameToRC(fromSq), t = sqNameToRC(toSq);
+    const p1 = rcToLocal(f.r, f.c); p1.y = yOffset;
+    const p2 = rcToLocal(t.r, t.c); p2.y = yOffset;
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    if (len < 0.01) return;
+    dir.normalize();
+
+    const headLen = 0.022;
+    const shaftLen = Math.max(0.01, len - headLen);
+    const mat = new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.85 });
+
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.004, shaftLen), mat);
+    shaft.position.copy(p1).addScaledVector(dir, shaftLen / 2);
+    shaft.rotation.y = Math.atan2(dir.x, dir.z);
+
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.016, headLen, 3), mat);
+    head.rotation.x = Math.PI / 2;
+    const headWrap = new THREE.Group();
+    headWrap.position.copy(p1).addScaledVector(dir, shaftLen + headLen / 2);
+    headWrap.rotation.y = Math.atan2(dir.x, dir.z);
+    headWrap.add(head);
+
+    analysis3DGroup.add(shaft, headWrap);
+  }
+
+  function draw3DGradeBadge(sqName, symbol, bgColor) {
+    if (!symbol) return;
+    const rc = sqNameToRC(sqName);
+    const pos = rcToLocal(rc.r, rc.c);
+
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 128;
+    const ctx = cv.getContext('2d');
+    ctx.beginPath();
+    ctx.arc(64, 64, 56, 0, Math.PI * 2);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 54px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(symbol, 64, 68);
+
+    const tex = new THREE.CanvasTexture(cv);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+    sprite.position.set(pos.x + 0.022, 0.115, pos.z - 0.022);
+    sprite.scale.set(0.042, 0.042, 1);
+    analysis3DGroup.add(sprite);
+  }
+
+  function renderAnalysis3DOverlays(report, movedToSq) {
+    clearAnalysis3D();
+    // HARD GUARD: NEVER show hints/arrows/badges outside Analysis Mode!
+    if (!isAnalysisMode()) {
+      analysis3DGroup.visible = false;
+      return;
+    }
+    analysis3DGroup.visible = true;
+    if (!report) return;
+
+    if (movedToSq && report.grade && report.grade.symbol) {
+      draw3DGradeBadge(movedToSq, report.grade.symbol, report.grade.color);
+    }
+    if (report.bestLine) {
+      draw3DArrow(report.bestLine.from, report.bestLine.to, 0x81b64c, 0.032);
+    }
+    if (report.alternatives && report.alternatives[1]) {
+      draw3DArrow(report.alternatives[1].from, report.alternatives[1].to, 0x38bdf8, 0.029);
+    }
+  }
+
+  // ============================================================================
+  // 9. ENVIRONMENTS (STUDIO, TOURNAMENT, PARK, SPACE) + OPPONENT AVATAR
+  // ============================================================================
+  const envGroups = {
+    studio: new THREE.Group(),
+    tournament: new THREE.Group(),
+    park: new THREE.Group(),
+    space: new THREE.Group()
+  };
+  Object.values(envGroups).forEach(g => scene.add(g));
+
+  // Studio (Clean Chess.com Dark Hall)
+  (() => {
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(7, 36),
+      new THREE.MeshStandardMaterial({ color: 0x1b1a18, roughness: 0.7 })
+    );
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    envGroups.studio.add(floor);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.15, 48),
+      new THREE.MeshBasicMaterial({ color: 0x81b64c, transparent: true, opacity: 0.3, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002;
+    envGroups.studio.add(ring);
+  })();
+
+  // Tournament
+  (() => {
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 32), new THREE.MeshStandardMaterial({ color: 0x111520, roughness: 0.5 }));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    envGroups.tournament.add(floor);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.05, 0.24, 16), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 }));
+    cup.position.set(-1.1, 0.9, -0.8);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.78, 16), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    ped.position.set(-1.1, 0.39, -0.8);
+    envGroups.tournament.add(cup, ped);
+  })();
+
+  // Park
+  (() => {
+    const grass = new THREE.Mesh(new THREE.CircleGeometry(12, 32), new THREE.MeshStandardMaterial({ color: 0x2d5a27, roughness: 0.9 }));
+    grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true;
+    envGroups.park.add(grass);
+    const treeMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const t = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.2, 7), treeMat);
+      t.position.set(Math.cos(a) * 5, 1.1, Math.sin(a) * 5);
+      envGroups.park.add(t);
+    }
+  })();
+
+  // Space
+  (() => {
+    const deck = new THREE.Mesh(new THREE.CircleGeometry(4, 24), new THREE.MeshStandardMaterial({ color: 0x1e2433, metalness: 0.6, roughness: 0.35 }));
+    deck.rotation.x = -Math.PI / 2;
+    envGroups.space.add(deck);
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(3.8, 28, 20), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x0f172a }));
+    earth.position.set(0, 1.4, -7.8);
+    envGroups.space.add(earth);
+    const verts = [];
+    for (let i = 0; i < 450; i++) {
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), r = 16 + Math.random() * 8;
+      verts.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    envGroups.space.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.08 })));
+  })();
+
+  function applyLocation(loc) {
+    state.location = loc;
+    const isMR = state.xrMode === 'mr';
+    Object.keys(envGroups).forEach(k => { envGroups[k].visible = !isMR && k === loc; });
+    if (isMR) {
+      scene.background = null;
+      renderer.setClearColor(0x000000, 0);
+    } else if (loc === 'park') {
+      scene.background = new THREE.Color(0x7c2d12);
+      renderer.setClearColor(0x7c2d12, 1);
+    } else if (loc === 'space') {
+      scene.background = new THREE.Color(0x02040a);
+      renderer.setClearColor(0x02040a, 1);
+    } else if (loc === 'tournament') {
+      scene.background = new THREE.Color(0x090d16);
+      renderer.setClearColor(0x090d16, 1);
+    } else {
+      scene.background = new THREE.Color(0x16171a);
+      renderer.setClearColor(0x16171a, 1);
+    }
+  }
+
+  // Minimalist Stylized Opponent Bust across the table (only in vs_ai)
+  const oppGroup = new THREE.Group();
+  oppGroup.position.set(0, TABLE_Y - 0.14, -0.58);
+  worldRoot.add(oppGroup);
+  const oppBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.16, 0.36, 16),
+    new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.55 })
+  );
+  oppBody.position.y = 0.18;
+  const oppHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.105, 18, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe5b887, roughness: 0.5 })
+  );
+  oppHead.position.y = 0.47;
+  oppGroup.add(oppBody, oppHead);
+
+  function updateOpponentVisual() {
+    oppGroup.visible = state.mode === 'vs_ai';
+    const bot = BOTS[state.botId];
+    oppBody.material.color.setHex(bot.hex);
+    oppHead.material.color.setHex(bot.id === 'mittens' ? 0x1f2937 : 0xe5b887);
+  }
+
+  // ============================================================================
+  // 10. WEBXR CONTROLLERS & HAND TRACKING (FIXED COORDINATES, HANDEDNESS, XRFRAME)
+  // ============================================================================
+  const JOINT_NAMES = [
+    'wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip',
+    'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip',
+    'middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip',
+    'ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip',
+    'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'
+  ];
+
+  // Anatomically aligned controller hand (properly mirrored by handedness 'left' / 'right')
+  function createControllerHandModel(handedness) {
+    const root = new THREE.Group();
+    const isRight = handedness !== 'left';
+    const sign = isRight ? 1 : -1;
+
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x262522, roughness: 0.45, metalness: 0.15 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x81b64c, roughness: 0.35 });
+    const fingerMat = new THREE.MeshStandardMaterial({ color: 0xd9a87e, roughness: 0.5 });
+
+    // Palm aligned to Meta Quest 3S gripSpace (forward is -Z, up is +Y, inner palm faces -X for right hand)
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.022, 0.076), gloveMat);
+    palm.position.set(0, 0, 0.01);
+    root.add(palm);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.004, 0.012), accentMat);
+    stripe.position.set(0, 0.012, 0.02);
+    root.add(stripe);
+
+    const fingers = [];
+    const defs = [
+      { name: 'thumb',  x: -0.032 * sign, y: -0.002, z: -0.005, len: 0.026, rotY: 0.52 * sign },
+      { name: 'index',  x: -0.022 * sign, y: 0.002,  z: -0.030, len: 0.032, rotY: 0.04 * sign },
+      { name: 'middle', x: -0.007 * sign, y: 0.003,  z: -0.032, len: 0.036, rotY: 0 },
+      { name: 'ring',   x:  0.009 * sign, y: 0.002,  z: -0.030, len: 0.033, rotY: -0.04 * sign },
+      { name: 'pinky',  x:  0.023 * sign, y: 0.000,  z: -0.026, len: 0.026, rotY: -0.08 * sign }
+    ];
+
+    defs.forEach(d => {
+      const p1 = new THREE.Group();
+      p1.position.set(d.x, d.y, d.z);
+      p1.rotation.y = d.rotY;
+      const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0068, d.len, 8), fingerMat);
+      s1.rotation.x = Math.PI / 2; s1.position.z = -d.len / 2;
+      p1.add(s1);
+
+      const p2 = new THREE.Group();
+      p2.position.z = -d.len;
+      const s2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, d.len * 0.78, 8), fingerMat);
+      s2.rotation.x = Math.PI / 2; s2.position.z = -(d.len * 0.78) / 2;
+      p2.add(s2);
+      p1.add(p2);
+      root.add(p1);
+      fingers.push({ name: d.name, p1, p2 });
+    });
+
+    // Grab point indicator sphere at fingertip pinch center
+    const tipDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.007, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 })
+    );
+    tipDot.position.set(-0.015 * sign, -0.01, -0.062);
+    root.add(tipDot);
+
+    root.userData.tipLocal = tipDot.position;
+    root.userData.tipDot = tipDot;
+    root.userData.setCurl = (gripVal, triggerVal) => {
+      for (const f of fingers) {
+        let curl = gripVal * 1.1;
+        if (f.name === 'index') curl = triggerVal * 1.05;
+        else if (f.name === 'thumb') curl = Math.max(gripVal, triggerVal) * 0.65;
+        f.p1.rotation.x = -curl;
+        f.p2.rotation.x = -curl * 0.85;
+      }
+    };
+    return root;
+  }
+
+  // Hand Tracking 25-joint visual group
+  function createXRHandVisual() {
+    const group = new THREE.Group();
+    group.visible = false;
+    const jointGeo = new THREE.SphereGeometry(1, 8, 8);
+    const jointMat = new THREE.MeshStandardMaterial({ color: 0x81b64c, roughness: 0.35 });
+    const joints = {};
+    for (const name of JOINT_NAMES) {
+      const m = new THREE.Mesh(jointGeo, jointMat);
+      m.visible = false;
+      group.add(m);
+      joints[name] = m;
+    }
+    group.userData.joints = joints;
+    return group;
+  }
+
+  // Two XR input slots (strictly driven by XRFrame poses & inputSource.handedness)
+  const xrHands = [0, 1].map((slot) => {
+    const gripNode = new THREE.Group();
+    gripNode.visible = false;
+    playerRig.add(gripNode);
+
+    const rayNode = new THREE.Group();
+    rayNode.visible = false;
+    const rayLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -2.2)]),
+      new THREE.LineBasicMaterial({ color: 0x81b64c, transparent: true, opacity: 0.7 })
+    );
+    rayNode.add(rayLine);
+    playerRig.add(rayNode);
+
+    const handTrackingGroup = createXRHandVisual();
+    playerRig.add(handTrackingGroup);
+
+    return {
+      slot,
+      handedness: slot === 0 ? 'left' : 'right',
+      gripNode,
+      rayNode,
+      rayLine,
+      controllerModel: null,
+      handTrackingGroup,
+      grabWorldPos: new THREE.Vector3(),
+      smoothPos: new THREE.Vector3(),
+      smoothQuat: new THREE.Quaternion(),
+      hasPose: false,
+      isHandTracking: false,
+      grabbing: false,
+      prevGrab: false,
+      prevTrigger: false,
+      prevMenuBtn: false,
+      grabbedPiece: null,
+      grabOffsetLocal: new THREE.Vector3(),
+      hoveredPiece: null
+    };
+  });
+
+  function ensureHandModel(slotObj, handedness) {
+    if (slotObj.controllerModel && slotObj.handedness === handedness) return;
+    slotObj.handedness = handedness;
+    if (slotObj.controllerModel) slotObj.gripNode.remove(slotObj.controllerModel);
+    slotObj.controllerModel = createControllerHandModel(handedness);
+    slotObj.gripNode.add(slotObj.controllerModel);
+  }
+  ensureHandModel(xrHands[0], 'left');
+  ensureHandModel(xrHands[1], 'right');
+
+  // Reusable math objects (zero allocations in render loop!)
+  const _vecA = new THREE.Vector3();
+  const _vecB = new THREE.Vector3();
+  const _quatA = new THREE.Quaternion();
+  const _mat4A = new THREE.Matrix4();
+  const _xrRay = new THREE.Raycaster();
+
+  function pulseXR(inputSource, strength = 0.45, ms = 40) {
+    try {
+      const gp = inputSource && inputSource.gamepad;
+      if (gp && gp.hapticActuators && gp.hapticActuators[0]) {
+        gp.hapticActuators[0].pulse(strength, ms);
+      }
+    } catch (_) {}
+  }
+
+  // ============================================================================
+  // 11. 3D CURVED VR MENU & VR ANALYSIS PANEL (CONTROLLER + HAND-TRACKING READY)
+  // ============================================================================
+  const vrMenuGroup = new THREE.Group();
+  vrMenuGroup.visible = false;
+  scene.add(vrMenuGroup);
+
+  const vrButtons = [];
+
+  function buildVRMenu() {
+    while (vrMenuGroup.children.length) vrMenuGroup.remove(vrMenuGroup.children[0]);
+    vrButtons.length = 0;
+
+    const bg = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.1, 0.78, 28, 1, true, Math.PI * 0.72, Math.PI * 0.56),
+      new THREE.MeshBasicMaterial({ color: 0x181715, transparent: true, opacity: 0.94, side: THREE.DoubleSide })
+    );
+    vrMenuGroup.add(bg);
+
+    const addVRBtn = (text, ang, y, w, h, onClick, isActiveFn) => {
+      const cv = document.createElement('canvas');
+      cv.width = 320; cv.height = 84;
+      const ctx = cv.getContext('2d');
+      const tex = new THREE.CanvasTexture(cv);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      const r = 1.06;
+      mesh.position.set(Math.sin(ang) * r, y, -Math.cos(ang) * r);
+      mesh.rotation.y = -ang;
+      mesh.userData = {
+        onClick,
+        redraw: () => {
+          const active = isActiveFn ? isActiveFn() : false;
+          ctx.fillStyle = active ? '#81b64c' : '#2c2a27';
+          ctx.fillRect(0, 0, 320, 84);
+          ctx.strokeStyle = active ? '#d9f99d' : '#57534e';
+          ctx.lineWidth = 4; ctx.strokeRect(2, 2, 316, 80);
+          ctx.fillStyle = active ? '#161512' : '#f3f3f2';
+          ctx.font = 'bold 24px Inter, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(text, 160, 42);
+          tex.needsUpdate = true;
+        }
+      };
+      mesh.userData.redraw();
+      vrMenuGroup.add(mesh);
+      vrButtons.push(mesh);
+    };
+
+    // Row 1: Modes
+    addVRBtn('Против бота', -0.45, 0.26, 0.25, 0.068, () => setGameMode('vs_ai'), () => state.mode === 'vs_ai');
+    addVRBtn('На двоих', -0.15, 0.26, 0.25, 0.068, () => setGameMode('two_player'), () => state.mode === 'two_player');
+    addVRBtn('Свободная', 0.15, 0.26, 0.25, 0.068, () => setGameMode('free_play'), () => state.mode === 'free_play');
+    addVRBtn('Анализ', 0.45, 0.26, 0.25, 0.068, () => setGameMode('analysis'), () => state.mode === 'analysis');
+
+    // Row 2: Bots
+    Object.values(BOTS).forEach((b, i) => {
+      addVRBtn(b.name, -0.52 + i * 0.208, 0.12, 0.19, 0.064, () => { state.botId = b.id; startNewGame(); refreshVRMenu(); }, () => state.botId === b.id);
+    });
+
+    // Row 3: Board Scale & Rotate + Undo
+    addVRBtn('Доска -', -0.45, -0.02, 0.22, 0.064, () => { setBoardScale(Math.max(0.7, state.boardScale - 0.1)); }, () => false);
+    addVRBtn('Доска +', -0.18, -0.02, 0.22, 0.064, () => { setBoardScale(Math.min(1.5, state.boardScale + 0.1)); }, () => false);
+    addVRBtn('Поворот 180°', 0.14, -0.02, 0.26, 0.064, () => { setBoardRotation((state.boardRotationDeg + 180) % 360); }, () => false);
+    addVRBtn('Отменить ход', 0.45, -0.02, 0.26, 0.064, () => { undoMove(); }, () => false);
+
+    // Row 4: Navigation / Restart / Exit VR
+    addVRBtn('< Ход', -0.46, -0.18, 0.20, 0.068, () => { navigatePly(state.viewPly - 1); }, () => false);
+    addVRBtn('Ход >', -0.22, -0.18, 0.20, 0.068, () => { navigatePly(state.viewPly + 1); }, () => false);
+    addVRBtn('Новая партия', 0.08, -0.18, 0.26, 0.068, () => { startNewGame(); vrMenuGroup.visible = false; }, () => false);
+    addVRBtn('Выйти из VR', 0.42, -0.18, 0.26, 0.068, () => { exitVR(); }, () => false);
+  }
+
+  function refreshVRMenu() {
+    vrButtons.forEach(b => b.userData.redraw());
+  }
+
+  function toggleVRMenu() {
+    vrMenuGroup.visible = !vrMenuGroup.visible;
+    if (vrMenuGroup.visible) {
+      camera.getWorldPosition(_vecA);
+      camera.getWorldDirection(_vecB);
+      _vecB.y = 0;
+      if (_vecB.lengthSq() < 0.001) _vecB.set(0, 0, -1);
+      _vecB.normalize();
+      vrMenuGroup.position.copy(_vecA).addScaledVector(_vecB, 0.18);
+      vrMenuGroup.position.y = Math.max(1.1, _vecA.y - 0.06);
+      vrMenuGroup.rotation.y = Math.atan2(-_vecB.x, -_vecB.z);
+      refreshVRMenu();
+    }
+  }
+
+  // 3D Floating VR Analysis Card (visible ONLY in VR + Analysis Mode)
+  const vrAnalysisCanvas = document.createElement('canvas');
+  vrAnalysisCanvas.width = 512; vrAnalysisCanvas.height = 320;
+  const vrAnalysisCtx = vrAnalysisCanvas.getContext('2d');
+  const vrAnalysisTex = new THREE.CanvasTexture(vrAnalysisCanvas);
+  const vrAnalysisBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.46, 0.29),
+    new THREE.MeshBasicMaterial({ map: vrAnalysisTex })
+  );
+  vrAnalysisBoard.position.set(0.46, 0.22, -0.12);
+  vrAnalysisBoard.rotation.y = -0.45;
+  vrAnalysisBoard.visible = false;
+  tableGroup.add(vrAnalysisBoard);
+
+  function updateVRAnalysisBoard(title, evalText, gradeText, gradeColor, bestText, explainText) {
+    vrAnalysisBoard.visible = Boolean(state.xrSession && isAnalysisMode());
+    if (!vrAnalysisBoard.visible) return;
+    const ctx = vrAnalysisCtx;
+    ctx.fillStyle = '#181715'; ctx.fillRect(0, 0, 512, 320);
+    ctx.strokeStyle = '#81b64c'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 504, 312);
+    ctx.fillStyle = '#81b64c'; ctx.font = 'bold 22px Inter, sans-serif';
+    ctx.fillText('АНАЛИЗ ПАРТИИ • ' + evalText, 20, 38);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 26px Inter, sans-serif';
+    ctx.fillText(title, 20, 78);
+    ctx.fillStyle = gradeColor || '#94a3b8'; ctx.font = 'bold 24px Inter, sans-serif';
+    ctx.fillText(gradeText, 20, 115);
+    ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 20px monospace';
+    ctx.fillText(bestText, 20, 155);
+    ctx.fillStyle = '#d6d3cd'; ctx.font = '18px Inter, sans-serif';
+    const words = (explainText || '').split(' ');
+    let line = '', y = 195;
+    for (const w of words) {
+      if ((line + w).length > 42) { ctx.fillText(line, 20, y); line = w + ' '; y += 26; }
+      else line += w + ' ';
+    }
+    if (line) ctx.fillText(line, 20, y);
+    vrAnalysisTex.needsUpdate = true;
+  }
+
+  // ============================================================================
+  // 12. CORE CHESS GAMEPLAY, MOVE EXECUTION & STRICT ANALYSIS ISOLATION
+  // ============================================================================
+  function canHumanMovePiece(pieceColor) {
+    if (state.gameOver || state.botThinking) return false;
+    if (state.viewPly !== state.historyFens.length - 1) return false; // Must be at latest ply to make a live move (except analysis)
+    if (state.mode === 'vs_ai') return pieceColor === state.playerSide && state.chess.turn() === state.playerSide;
+    return state.chess.turn() === pieceColor;
+  }
+
+  function tryHumanMove(fromSq, toSq) {
+    const legal = state.chess.moves({ square: fromSq, verbose: true }).filter(m => m.to === toSq);
+    if (legal.length === 0) return false;
+
+    if (legal.some(m => m.promotion)) {
+      if (state.xrSession) {
+        // Fast auto-Queen in VR to avoid blocking modal
+        commitMove({ from: fromSq, to: toSq, promotion: 'q' });
+      } else {
+        state.pendingPromo = { from: fromSq, to: toSq };
+        document.getElementById('promo-modal').style.display = 'flex';
+      }
+      return true;
+    }
+    commitMove({ from: fromSq, to: toSq });
+    return true;
+  }
+
+  function commitMove(moveSpec) {
+    // If in analysis mode and browsing earlier ply, truncate future branch to explore variation
+    if (isAnalysisMode() && state.viewPly < state.historyFens.length - 1) {
+      state.historyFens = state.historyFens.slice(0, state.viewPly + 1);
+      state.historyMoves = state.historyMoves.slice(0, state.viewPly);
+      Object.keys(state.analysisCache).forEach(k => { if (Number(k) > state.viewPly) delete state.analysisCache[k]; });
+    }
+
+    const moveObj = state.chess.move(moveSpec);
+    if (!moveObj) return false;
+
+    state.gameStarted = true;
+    state.historyFens.push(state.chess.fen());
+    state.historyMoves.push(moveObj);
+    state.viewPly = state.historyFens.length - 1;
+
+    clearLegalDots();
+    syncBoardMeshesFromChess(true, moveObj);
+    soundFX.playMove(Boolean(moveObj.captured), state.chess.in_check());
+
+    checkGameOverState();
+    renderHistoryUI();
+    updateStatusText();
+
+    // STRICT RULE: Analysis runs ONLY in Analysis Mode!
+    if (isAnalysisMode()) {
+      runAnalysisForCurrentPly();
+    } else {
+      clearAnalysis3D();
+      if (!state.gameOver && state.mode === 'vs_ai' && state.chess.turn() !== state.playerSide) {
+        requestBotMove();
+      }
+    }
+    return true;
+  }
+
+  function checkGameOverState() {
+    if (state.chess.in_checkmate()) {
+      state.gameOver = true;
+      const winner = state.chess.turn() === 'w' ? 'Чёрные' : 'Белые';
+      setStatus(`Мат! Победили ${winner}. Нажмите «Анализ» для разбора партии.`);
+    } else if (state.chess.in_stalemate()) {
+      state.gameOver = true;
+      setStatus('Ничья (Пат).');
+    } else if (state.chess.in_threefold_repetition()) {
+      state.gameOver = true;
+      setStatus('Ничья (троекратное повторение).');
+    } else if (state.chess.insufficient_material()) {
+      state.gameOver = true;
+      setStatus('Ничья (недостаточно материала).');
+    } else if (state.chess.in_draw()) {
+      state.gameOver = true;
+      setStatus('Ничья (правило 50 ходов).');
+    }
+  }
+
+  async function requestBotMove() {
+    if (state.gameOver || state.mode !== 'vs_ai') return;
+    state.botThinking = true;
+    const bot = BOTS[state.botId];
+    setStatus(`${bot.name} думает...`);
+
+    const fenSnap = state.chess.fen();
+    const startT = performance.now();
+    const res = await callWorker({ type: 'botMove', fen: fenSnap, botEngine: bot.engine });
+    const elapsed = performance.now() - startT;
+    const waitMore = Math.max(0, bot.engine.thinkMs - elapsed);
+
+    setTimeout(() => {
+      state.botThinking = false;
+      if (state.gameOver || state.mode !== 'vs_ai' || state.chess.fen() !== fenSnap) return;
+      if (res && res.move) {
+        commitMove({ from: res.move.from, to: res.move.to, promotion: res.move.promotion || 'q' });
+      }
+    }, waitMore);
+  }
+
+  function undoMove() {
+    if (state.botThinking || state.historyMoves.length === 0) return;
+    const steps = (state.mode === 'vs_ai' && state.chess.turn() === state.playerSide && state.historyMoves.length >= 2) ? 2 : 1;
+    for (let i = 0; i < steps; i++) {
+      if (state.historyMoves.length === 0) break;
+      state.historyMoves.pop();
+      state.historyFens.pop();
+    }
+    state.gameOver = false;
+    state.viewPly = state.historyFens.length - 1;
+    state.chess.load(state.historyFens[state.viewPly]);
+    clearLegalDots();
+    syncBoardMeshesFromChess(false, state.historyMoves[state.viewPly - 1] || null);
+    renderHistoryUI();
+    updateStatusText();
+    if (isAnalysisMode()) runAnalysisForCurrentPly();
+    else clearAnalysis3D();
+    soundFX.playUI();
+  }
+
+  function navigatePly(ply) {
+    const clamped = Math.max(0, Math.min(state.historyFens.length - 1, ply));
+    state.viewPly = clamped;
+    state.chess.load(state.historyFens[clamped]);
+    clearLegalDots();
+    const lastM = clamped > 0 ? state.historyMoves[clamped - 1] : null;
+    syncBoardMeshesFromChess(false, lastM);
+    renderHistoryUI();
+    updateStatusText();
+    if (isAnalysisMode()) {
+      runAnalysisForCurrentPly();
+    } else {
+      clearAnalysis3D();
+    }
+    soundFX.playUI();
+  }
+
+  function startNewGame() {
+    state.chess.reset();
+    state.historyFens = [state.chess.fen()];
+    state.historyMoves = [];
+    state.analysisCache = {};
+    state.viewPly = 0;
+    state.gameStarted = false;
+    state.gameOver = false;
+    state.botThinking = false;
+    state.whiteTime = state.timeLimit;
+    state.blackTime = state.timeLimit;
+
+    // Orient board to player side
+    setBoardRotation(state.playerSide === 'b' ? 180 : 0);
+
+    clearLegalDots();
+    clearAnalysis3D();
+    syncBoardMeshesFromChess(false, null);
+    updateOpponentVisual();
+    renderHistoryUI();
+    renderClockUI();
+    updateAnalysisPanelVisibility();
+    updateStatusText();
+
+    if (state.mode === 'vs_ai' && state.playerSide === 'b') {
+      requestBotMove();
+    } else if (isAnalysisMode()) {
+      runAnalysisForCurrentPly();
+    }
+  }
+
+  function setGameMode(newMode) {
+    if (newMode !== 'analysis') state.previousPlayMode = newMode;
+    state.mode = newMode;
+    const modeNames = { vs_ai: 'Против бота', two_player: 'На двоих', free_play: 'Свободная игра', analysis: 'Анализ партии' };
+    document.getElementById('hud-mode-badge').textContent = modeNames[newMode];
+    updateOpponentVisual();
+    updateAnalysisPanelVisibility();
+
+    if (isAnalysisMode()) {
+      switchPanelTab('analysis');
+      runAnalysisForCurrentPly();
+    } else {
+      clearAnalysis3D();
+      vrAnalysisBoard.visible = false;
+      // Snap back to live ply when returning from analysis
+      if (state.viewPly !== state.historyFens.length - 1) {
+        navigatePly(state.historyFens.length - 1);
+      }
+      switchPanelTab('game');
+    }
+    refreshVRMenu();
+    updateStatusText();
+  }
+
+  // ============================================================================
+  // 13. ANALYSIS ENGINE & UI (STRICTLY ONLY IN ANALYSIS MODE!)
+  // ============================================================================
+  function updateAnalysisPanelVisibility() {
+    const locked = document.getElementById('analysis-locked-box');
+    const active = document.getElementById('analysis-active-box');
+    const toggleBtn = document.getElementById('hud-btn-analysis-toggle');
+    if (isAnalysisMode()) {
+      locked.style.display = 'none';
+      active.style.display = 'flex';
+      toggleBtn.classList.add('active-tab');
+    } else {
+      locked.style.display = 'block';
+      active.style.display = 'none';
+      toggleBtn.classList.remove('active-tab');
+      clearAnalysis3D();
+      vrAnalysisBoard.visible = false;
+    }
+  }
+
+  async function runAnalysisForCurrentPly() {
+    if (!isAnalysisMode()) return;
+    const ply = state.viewPly;
+    const fen = state.historyFens[ply];
+
+    if (ply === 0) {
+      const pos = await callWorker({ type: 'analyzePosition', fen, depth: 2 });
+      if (!isAnalysisMode() || state.viewPly !== 0) return;
+      renderAnalysisReportUI({
+        grade: { symbol: '', label: 'Начало', color: '#94a3b8' },
+        evalBefore: 0, evalAfter: pos.evalPawns, delta: 0,
+        bestLine: pos.lines[0] || null,
+        alternatives: pos.lines || [],
+        explanation: 'Начальная позиция. Сделайте ход или перейдите по истории партии для разбора.'
+      }, null);
+      return;
+    }
+
+    if (state.analysisCache[ply]) {
+      renderAnalysisReportUI(state.analysisCache[ply], state.historyMoves[ply - 1]);
+      return;
+    }
+
+    document.getElementById('analysis-explain').textContent = 'Анализ позиции в Web Worker...';
+    const moveObj = state.historyMoves[ply - 1];
+    const prevFen = state.historyFens[ply - 1];
+    const res = await callWorker({ type: 'analyzeMove', move: moveObj, prevFen, nextFen: fen, plyIndex: ply });
+    state.analysisCache[ply] = res.report;
+
+    if (!isAnalysisMode() || state.viewPly !== ply) return;
+    renderAnalysisReportUI(res.report, moveObj);
+    renderHistoryUI();
+  }
+
+  async function analyzeFullGame() {
+    if (!isAnalysisMode() || state.historyMoves.length === 0) return;
+    showToast('Анализ всей партии...');
+    for (let ply = 1; ply <= state.historyMoves.length; ply++) {
+      if (!isAnalysisMode()) break;
+      if (state.analysisCache[ply]) continue;
+      const res = await callWorker({
+        type: 'analyzeMove',
+        move: state.historyMoves[ply - 1],
+        prevFen: state.historyFens[ply - 1],
+        nextFen: state.historyFens[ply],
+        plyIndex: ply
+      });
+      state.analysisCache[ply] = res.report;
+      renderHistoryUI();
+    }
+    if (isAnalysisMode()) {
+      runAnalysisForCurrentPly();
+      showToast('Анализ завершён!');
+    }
+  }
+
+  function formatEval(pawns) {
+    if (Math.abs(pawns) > 800) return pawns > 0 ? '+M' : '-M';
+    return (pawns >= 0 ? '+' : '') + pawns.toFixed(1);
+  }
+
+  function renderAnalysisReportUI(report, moveObj) {
+    if (!isAnalysisMode()) return;
+
+    const evalNum = report.evalAfter || 0;
+    const clampedPct = Math.max(5, Math.min(95, 50 + evalNum * 8));
+    document.getElementById('eval-fill').style.width = clampedPct + '%';
+    document.getElementById('eval-score').textContent = formatEval(evalNum);
+
+    const title = moveObj ? `Ход: ${moveObj.san}` : 'Начальная позиция';
+    document.getElementById('analysis-move-title').textContent = title;
+
+    const badge = document.getElementById('analysis-grade-badge');
+    badge.textContent = (report.grade.symbol ? report.grade.symbol + ' ' : '') + report.grade.label;
+    badge.style.background = report.grade.color;
+    badge.style.color = '#ffffff';
+
+    const deltaStr = moveObj
+      ? `Оценка: ${formatEval(report.evalBefore)} → ${formatEval(report.evalAfter)} (Δ ${formatEval(report.delta)})`
+      : 'Стартовая оценка';
+    document.getElementById('analysis-delta').textContent = deltaStr;
+    document.getElementById('analysis-explain').textContent = report.explanation || '';
+
+    const linesEl = document.getElementById('analysis-lines');
+    linesEl.innerHTML = '';
+    (report.alternatives || []).forEach((ln, idx) => {
+      const row = document.createElement('div');
+      row.className = 'alt-line';
+      row.innerHTML = `<span>${idx === 0 ? '★ Лучший: ' : 'Вариант ' + (idx + 1) + ': '}<b>${ln.san}</b> (${ln.from}→${ln.to})</span><span style="color:var(--green); font-weight:800;">${formatEval(ln.evalCp / 100)}</span>`;
+      linesEl.appendChild(row);
+    });
+
+    renderAnalysis3DOverlays(report, moveObj ? moveObj.to : null);
+    updateVRAnalysisBoard(
+      title,
+      formatEval(evalNum),
+      badge.textContent,
+      report.grade.color,
+      report.bestLine ? `Лучший: ${report.bestLine.san} (${report.bestLine.from}→${report.bestLine.to})` : '',
+      report.explanation
+    );
+  }
+
+  // ============================================================================
+  // 14. DESKTOP MOUSE/TOUCH INTERACTION (CLICK OR DRAG)
+  // ============================================================================
+  const mouseRay = new THREE.Raycaster();
+  const mouseNDC = new THREE.Vector2();
+  let pcSelectedSq = null;
+  let pcDraggedPiece = null;
+  let pcDragging = false;
+  const pcDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(TABLE_Y + 0.045));
+
+  function setPointerNDC(e) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    mouseNDC.x = ((cx - rect.left) / rect.width) * 2 - 1;
+    mouseNDC.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  }
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (state.xrSession || e.button === 2) return;
+    soundFX.init();
+    setPointerNDC(e);
+    mouseRay.setFromCamera(mouseNDC, camera);
+
+    // Check if clicking a piece
+    const pHits = mouseRay.intersectObjects(pieceMeshes.map(p => p.mesh), true);
+    if (pHits.length > 0) {
+      let obj = pHits[0].object;
+      while (obj && !obj.userData.pieceEntity) obj = obj.parent;
+      const ent = obj && obj.userData.pieceEntity;
+      if (ent) {
+        // If we already selected a piece and clicked an enemy piece -> try capture!
+        if (pcSelectedSq && ent.square !== pcSelectedSq) {
+          if (tryHumanMove(pcSelectedSq, ent.square)) {
+            pcSelectedSq = null;
+            return;
+          }
+        }
+        if (canHumanMovePiece(ent.color) || (isAnalysisMode() && ent.color === state.chess.turn())) {
+          pcSelectedSq = ent.square;
+          pcDraggedPiece = ent;
+          pcDragging = true;
+          controls.enabled = false;
+          showLegalDotsForSquare(ent.square);
+          soundFX.playGrab();
+          return;
+        }
+      }
+    }
+
+    // Check clicking a board square
+    const bHits = mouseRay.intersectObject(boardHitPlane, false);
+    if (bHits.length > 0 && pcSelectedSq) {
+      const localPt = boardPivot.worldToLocal(bHits[0].point.clone());
+      const rc = localToRC(localPt.x, localPt.z);
+      if (rc) {
+        const sq = rcToSqName(rc.r, rc.c);
+        if (tryHumanMove(pcSelectedSq, sq)) {
+          pcSelectedSq = null;
+          return;
+        }
+      }
+      pcSelectedSq = null;
+      clearLegalDots();
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!pcDragging || !pcDraggedPiece || state.xrSession) return;
+    setPointerNDC(e);
+    mouseRay.setFromCamera(mouseNDC, camera);
+    if (mouseRay.ray.intersectPlane(pcDragPlane, _vecA)) {
+      const localPt = boardPivot.worldToLocal(_vecA.clone());
+      pcDraggedPiece.mesh.position.set(localPt.x, 0.065, localPt.z);
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!pcDragging || !pcDraggedPiece || state.xrSession) return;
+    pcDragging = false;
+    controls.enabled = true;
+    const ent = pcDraggedPiece;
+    pcDraggedPiece = null;
+
+    const rc = localToRC(ent.mesh.position.x, ent.mesh.position.z);
+    const targetSq = rc ? rcToSqName(rc.r, rc.c) : null;
+    if (targetSq && targetSq !== ent.square && tryHumanMove(ent.square, targetSq)) {
+      pcSelectedSq = null;
+    } else {
+      // Snap cleanly back to origin square
+      const orig = sqNameToRC(ent.square);
+      rcToLocal(orig.r, orig.c, ent.mesh.position);
+    }
+  });
+
+  // ============================================================================
+  // 15. WEBXR FRAME UPDATE: EXACT XRFRAME POSES + HAND TRACKING + GRAB/RELEASE
+  // ============================================================================
+  function updateXRFrame(frame, dt) {
+    const session = state.xrSession;
+    if (!session || !frame) return;
+    const refSpace = renderer.xr.getReferenceSpace();
+    if (!refSpace) return;
+
+    const sources = Array.from(session.inputSources || []);
+    xrHands.forEach(h => { h.hasPose = false; h.gripNode.visible = false; h.rayNode.visible = false; h.handTrackingGroup.visible = false; });
+
+    let activeHoverSquare = null;
+
+    for (let i = 0; i < sources.length; i++) {
+      const src = sources[i];
+      const slotIdx = src.handedness === 'left' ? 0 : (src.handedness === 'right' ? 1 : (i % 2));
+      const h = xrHands[slotIdx];
+      ensureHandModel(h, src.handedness || (slotIdx === 0 ? 'left' : 'right'));
+
+      let triggerVal = 0, gripVal = 0, menuPressed = false;
+      let isPinching = false;
+
+      // 1) HAND TRACKING PATH (Meta Quest 3S native XRHand)
+      if (src.hand && typeof frame.getJointPose === 'function') {
+        h.isHandTracking = true;
+        h.handTrackingGroup.visible = true;
+        const joints = h.handTrackingGroup.userData.joints;
+        let thumbPos = null, indexPos = null;
+
+        for (const jName of JOINT_NAMES) {
+          const jSpace = src.hand.get(jName);
+          const jMesh = joints[jName];
+          if (!jSpace || !jMesh) continue;
+          const jPose = frame.getJointPose(jSpace, refSpace);
+          if (jPose) {
+            jMesh.visible = true;
+            jMesh.position.set(jPose.transform.position.x, jPose.transform.position.y, jPose.transform.position.z);
+            const rad = jPose.radius || 0.008;
+            jMesh.scale.setScalar(rad);
+            if (jName === 'thumb-tip') thumbPos = jMesh.position;
+            if (jName === 'index-finger-tip') indexPos = jMesh.position;
+          } else {
+            jMesh.visible = false;
+          }
+        }
+
+        if (thumbPos && indexPos) {
+          h.hasPose = true;
+          const pinchDist = thumbPos.distanceTo(indexPos);
+          isPinching = pinchDist < 0.025;
+          // Grab point is midpoint between thumb and index tip in world space
+          _vecA.addVectors(thumbPos, indexPos).multiplyScalar(0.5);
+          playerRig.localToWorld(_vecA);
+          h.grabWorldPos.copy(_vecA);
+          triggerVal = isPinching ? 1 : 0;
+          gripVal = isPinching ? 1 : 0;
+        }
+      }
+      // 2) CONTROLLER PATH (Meta Quest 3S Touch Plus via exact XRFrame gripSpace)
+      else if (src.gripSpace) {
+        h.isHandTracking = false;
+        const gripPose = frame.getPose(src.gripSpace, refSpace);
+        if (gripPose && !Number.isNaN(gripPose.transform.position.x)) {
+          h.hasPose = true;
+          h.gripNode.visible = true;
+          const p = gripPose.transform.position;
+          const q = gripPose.transform.orientation;
+          _vecA.set(p.x, p.y, p.z);
+          _quatA.set(q.x, q.y, q.z, q.w);
+
+          // Anti-jitter smoothing (high alpha = responsive, zero lag, zero micro-shake)
+          if (state.handSmoothing && h.smoothPos.lengthSq() > 0.0001 && h.smoothPos.distanceTo(_vecA) < 0.25) {
+            h.smoothPos.lerp(_vecA, 0.72);
+            h.smoothQuat.slerp(_quatA, 0.72);
+          } else {
+            h.smoothPos.copy(_vecA);
+            h.smoothQuat.copy(_quatA);
+          }
+          h.gripNode.position.copy(h.smoothPos);
+          h.gripNode.quaternion.copy(h.smoothQuat);
+          h.gripNode.updateMatrixWorld(true);
+
+          // Exact fingertip grab position in world coordinates
+          h.grabWorldPos.copy(h.controllerModel.userData.tipLocal);
+          h.gripNode.localToWorld(h.grabWorldPos);
+        }
+
+        const gp = src.gamepad;
+        if (gp) {
+          triggerVal = gp.buttons[0] ? gp.buttons[0].value : 0;
+          gripVal = gp.buttons[1] ? gp.buttons[1].value : 0;
+          menuPressed = Boolean((gp.buttons[4] && gp.buttons[4].pressed) || (gp.buttons[5] && gp.buttons[5].pressed));
+          if (h.controllerModel) h.controllerModel.userData.setCurl(gripVal, triggerVal);
+
+          // MR table height/position fine adjustment via thumbstick
+          if (state.xrMode === 'mr' && gp.axes && gp.axes.length >= 4) {
+            const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
+            if (Math.abs(ay) > 0.25) {
+              if (h.handedness === 'right') worldRoot.position.y -= ay * dt * 0.35;
+              else worldRoot.position.z += ay * dt * 0.45;
+            }
+            if (Math.abs(ax) > 0.25 && h.handedness === 'left') {
+              worldRoot.position.x += ax * dt * 0.45;
+            }
+          }
+        }
+      }
+
+      // Target ray for 3D VR Menu interaction
+      if (src.targetRaySpace && vrMenuGroup.visible) {
+        const rayPose = frame.getPose(src.targetRaySpace, refSpace);
+        if (rayPose) {
+          h.rayNode.visible = true;
+          h.rayNode.position.set(rayPose.transform.position.x, rayPose.transform.position.y, rayPose.transform.position.z);
+          h.rayNode.quaternion.set(rayPose.transform.orientation.x, rayPose.transform.orientation.y, rayPose.transform.orientation.z, rayPose.transform.orientation.w);
+          h.rayNode.updateMatrixWorld(true);
+        }
+      }
+
+      // Toggle VR Menu on Y/B button press
+      if (menuPressed && !h.prevMenuBtn) {
+        toggleVRMenu();
+        pulseXR(src, 0.35, 30);
+      }
+      h.prevMenuBtn = menuPressed;
+
+      const triggerDown = triggerVal > 0.62;
+      const triggerJustPressed = triggerDown && !h.prevTrigger;
+      h.prevTrigger = triggerDown;
+
+      // VR Menu button click
+      if (vrMenuGroup.visible && h.rayNode.visible && triggerJustPressed) {
+        _mat4A.identity().extractRotation(h.rayNode.matrixWorld);
+        _xrRay.ray.origin.setFromMatrixPosition(h.rayNode.matrixWorld);
+        _xrRay.ray.direction.set(0, 0, -1).applyMatrix4(_mat4A);
+        const hits = _xrRay.intersectObjects(vrButtons, false);
+        if (hits.length > 0 && hits[0].object.userData.onClick) {
+          pulseXR(src, 0.5, 40);
+          soundFX.playUI();
+          hits[0].object.userData.onClick();
+        }
+        continue;
+      }
+
+      if (!h.hasPose) continue;
+
+      // Hover detection (ONLY grab when hovering over a valid piece!)
+      const grabActive = gripVal > 0.58 || triggerDown || isPinching;
+      if (!h.grabbedPiece) {
+        let bestPiece = null, bestDist = 0.068 * state.boardScale;
+        for (const p of pieceMeshes) {
+          const movable = canHumanMovePiece(p.color) || (isAnalysisMode() && p.color === state.chess.turn());
+          if (!movable) continue;
+          p.mesh.getWorldPosition(_vecB);
+          _vecB.y += 0.032 * state.boardScale;
+          const d = h.grabWorldPos.distanceTo(_vecB);
+          if (d < bestDist) { bestDist = d; bestPiece = p; }
+        }
+
+        if (bestPiece !== h.hoveredPiece) {
+          if (bestPiece) pulseXR(src, 0.18, 18);
+          h.hoveredPiece = bestPiece;
+        }
+        if (bestPiece) activeHoverSquare = bestPiece.square;
+
+        // Visual feedback on fingertip dot
+        if (h.controllerModel && h.controllerModel.userData.tipDot) {
+          h.controllerModel.userData.tipDot.material.color.setHex(bestPiece ? 0x81b64c : 0x38bdf8);
+        }
+
+        // Start grab ONLY if hovering over bestPiece
+        if (grabActive && !h.prevGrab && bestPiece) {
+          h.grabbedPiece = bestPiece;
+          bestPiece.anim = null;
+          // Record local offset so piece NEVER jumps or teleports on grab!
+          const handLocal = boardPivot.worldToLocal(h.grabWorldPos.clone());
+          h.grabOffsetLocal.subVectors(bestPiece.mesh.position, handLocal);
+          h.grabOffsetLocal.y = Math.max(-0.02, Math.min(0.02, h.grabOffsetLocal.y));
+          showLegalDotsForSquare(bestPiece.square);
+          pulseXR(src, 0.45, 35);
+          soundFX.playGrab();
+        }
+      } else if (grabActive) {
+        // Follow controller accurately with zero drift
+        const handLocal = boardPivot.worldToLocal(h.grabWorldPos.clone());
+        h.grabbedPiece.mesh.position.copy(handLocal).add(h.grabOffsetLocal);
+        h.grabbedPiece.mesh.position.y = Math.max(0.032, h.grabbedPiece.mesh.position.y);
+
+        // Show hover ring on nearest target square
+        const rc = localToRC(h.grabbedPiece.mesh.position.x, h.grabbedPiece.mesh.position.z);
+        if (rc) activeHoverSquare = rcToSqName(rc.r, rc.c);
+      } else {
+        // Released -> snap to nearest legal square or cleanly return to origin
+        const pe = h.grabbedPiece;
+        h.grabbedPiece = null;
+        clearLegalDots();
+
+        const rc = localToRC(pe.mesh.position.x, pe.mesh.position.z);
+        const targetSq = rc ? rcToSqName(rc.r, rc.c) : null;
+        if (targetSq && targetSq !== pe.square && tryHumanMove(pe.square, targetSq)) {
+          pulseXR(src, 0.65, 55);
+        } else {
+          const orig = sqNameToRC(pe.square);
+          pe.anim = {
+            start: pe.mesh.position.clone(),
+            end: rcToLocal(orig.r, orig.c),
+            t: 0, duration: 0.16, arc: 0.02
+          };
+          pulseXR(src, 0.25, 25);
+        }
+      }
+
+      h.prevGrab = grabActive;
+    }
+
+    // Update hover ring
+    if (activeHoverSquare) {
+      const hrc = sqNameToRC(activeHoverSquare);
+      rcToLocal(hrc.r, hrc.c, hoverRingMesh.position);
+      hoverRingMesh.position.y = 0.0275;
+      hoverRingMesh.visible = true;
+    } else {
+      hoverRingMesh.visible = false;
+    }
+  }
+
+  // ============================================================================
+  // 16. MAIN RENDER & ANIMATION LOOP (ZERO EXTRA ALLOCATIONS)
+  // ============================================================================
+  let lastFrameTime = performance.now();
+
+  renderer.setAnimationLoop((now, frame) => {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    // Clocks (only in timed live games, never in free_play or analysis)
+    if (state.gameStarted && !state.gameOver && state.timeLimit > 0 && (state.mode === 'vs_ai' || state.mode === 'two_player')) {
+      if (state.chess.turn() === 'w') {
+        state.whiteTime = Math.max(0, state.whiteTime - dt);
+        if (state.whiteTime <= 0) {
+          state.gameOver = true;
+          setStatus('Время белых вышло! Победили чёрные.');
+        }
+      } else {
+        state.blackTime = Math.max(0, state.blackTime - dt);
+        if (state.blackTime <= 0) {
+          state.gameOver = true;
+          setStatus('Время чёрных вышло! Победили белые.');
+        }
+      }
+      renderClockUI();
+    }
+
+    // Piece smooth movement animations
+    for (let i = 0; i < pieceMeshes.length; i++) {
+      const p = pieceMeshes[i];
+      if (!p.anim) continue;
+      p.anim.t += dt;
+      const u = Math.min(1, p.anim.t / p.anim.duration);
+      const ease = 1 - Math.pow(1 - u, 3);
+      p.mesh.position.lerpVectors(p.anim.start, p.anim.end, ease);
+      p.mesh.position.y += Math.sin(u * Math.PI) * p.anim.arc;
+      if (u >= 1) {
+        p.mesh.position.copy(p.anim.end);
+        p.anim = null;
+      }
+    }
+
+    if (state.xrSession) {
+      updateXRFrame(frame, dt);
+    } else {
+      controls.update();
+    }
+
+    renderer.render(scene, camera);
+  });
+
+  // ============================================================================
+  // 17. WEBXR SESSION LIFECYCLE (CLEAN ENTRY, EXIT & RE-ENTRY)
+  // ============================================================================
+  async function launchXR(mode) {
+    soundFX.init();
+    const msgEl = document.getElementById('xr-status-msg');
+    msgEl.textContent = '';
+
+    if (!navigator.xr) {
+      msgEl.textContent = 'WebXR недоступен в этом браузере. Откройте в Meta Quest Browser или нажмите «Играть на экране».';
+      showToast('WebXR недоступен на этом устройстве');
+      return;
+    }
+
+    const sessionType = mode === 'mr' ? 'immersive-ar' : 'immersive-vr';
+    try {
+      const supported = await navigator.xr.isSessionSupported(sessionType);
+      if (!supported) {
+        msgEl.textContent = `Режим ${sessionType} не поддерживается на этом устройстве.`;
+        return;
+      }
+      const session = await navigator.xr.requestSession(sessionType, {
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+      });
+      state.xrSession = session;
+      state.xrMode = mode;
+
+      renderer.xr.setReferenceSpaceType('local-floor');
+      await renderer.xr.setSession(session);
+
+      document.getElementById('main-menu').style.display = 'none';
+      document.getElementById('desktop-hud').style.display = 'none';
+
+      // Position rig behind the board so both camera & hands share the exact same XR origin!
+      playerRig.position.set(0, 0, 0.56);
+      playerRig.rotation.set(0, 0, 0);
+      applyLocation(state.location);
+      buildVRMenu();
+
+      session.addEventListener('end', () => {
+        state.xrSession = null;
+        state.xrMode = 'pc';
+        vrMenuGroup.visible = false;
+        vrAnalysisBoard.visible = false;
+        playerRig.position.set(0, 0, 0);
+        playerRig.rotation.set(0, 0, 0);
+        worldRoot.position.set(0, 0, 0);
+        camera.position.set(0, 1.48, 0.72);
+        controls.target.set(0, 0.80, 0);
+        controls.update();
+        applyLocation(state.location);
+        document.getElementById('desktop-hud').style.display = 'block';
+      });
+    } catch (err) {
+      msgEl.textContent = 'Ошибка запуска WebXR: ' + (err && err.message ? err.message : String(err));
+    }
+  }
+
+  function exitVR() {
+    if (state.xrSession) state.xrSession.end().catch(() => {});
+  }
+
+  // ============================================================================
+  // 18. UI RENDERING & EVENT BINDINGS
+  // ============================================================================
+  function showToast(text) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function setStatus(text) {
+    document.getElementById('status-bar').textContent = text;
+  }
+
+  function updateStatusText() {
+    if (state.gameOver) return;
+    if (isAnalysisMode()) {
+      setStatus(`Режим анализа • Ход ${state.viewPly} из ${state.historyMoves.length}`);
+      return;
+    }
+    const turnStr = state.chess.turn() === 'w' ? 'Ход белых' : 'Ход чёрных';
+    const chk = state.chess.in_check() ? ' • ШАХ!' : '';
+    setStatus(`${turnStr}${chk}`);
+  }
+
+  function fmtClock(sec) {
+    if (state.timeLimit === 0) return '∞';
+    const s = Math.max(0, Math.ceil(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function renderClockUI() {
+    const topEl = document.getElementById('hud-clock-top');
+    const botEl = document.getElementById('hud-clock-bot');
+    const topColor = state.playerSide === 'w' ? 'b' : 'w';
+    const botColor = state.playerSide;
+    const topSec = topColor === 'w' ? state.whiteTime : state.blackTime;
+    const botSec = botColor === 'w' ? state.whiteTime : state.blackTime;
+
+    topEl.textContent = (topColor === 'w' ? '♔ ' : '♚ ') + fmtClock(topSec);
+    botEl.textContent = (botColor === 'w' ? '♔ ' : '♚ ') + fmtClock(botSec);
+
+    const activeTimers = state.gameStarted && !state.gameOver && state.timeLimit > 0 && (state.mode === 'vs_ai' || state.mode === 'two_player');
+    topEl.className = 'clock-box' + (activeTimers && state.chess.turn() === topColor ? ' running' : '') + (state.timeLimit > 0 && topSec < 15 ? ' low' : '');
+    botEl.className = 'clock-box' + (activeTimers && state.chess.turn() === botColor ? ' running' : '') + (state.timeLimit > 0 && botSec < 15 ? ' low' : '');
+  }
+
+  function renderHistoryUI() {
+    const list = document.getElementById('move-history-list');
+    list.innerHTML = '';
+    if (state.historyMoves.length === 0) {
+      list.innerHTML = '<div style="color:var(--text-muted); padding:8px; text-align:center;">Партия ещё не началась</div>';
+      return;
+    }
+    for (let i = 0; i < state.historyMoves.length; i += 2) {
+      const row = document.createElement('div');
+      row.className = 'move-row';
+      const num = document.createElement('span');
+      num.className = 'move-num';
+      num.textContent = (i / 2 + 1) + '.';
+      row.appendChild(num);
+
+      [i, i + 1].forEach((idx) => {
+        const cell = document.createElement('div');
+        cell.className = 'move-cell';
+        if (idx < state.historyMoves.length) {
+          const ply = idx + 1;
+          const m = state.historyMoves[idx];
+          if (ply === state.viewPly) cell.classList.add('current');
+          let badgeHtml = '';
+          // STRICT RULE: Show move grade symbols ONLY in Analysis Mode!
+          if (isAnalysisMode() && state.analysisCache[ply] && state.analysisCache[ply].grade.symbol) {
+            const g = state.analysisCache[ply].grade;
+            badgeHtml = `<span style="color:${g.color}; font-weight:900;">${g.symbol}</span>`;
+          }
+          cell.innerHTML = `<span>${m.san}</span>${badgeHtml}`;
+          cell.addEventListener('click', () => navigatePly(ply));
+        }
+        row.appendChild(cell);
+      });
+      list.appendChild(row);
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function renderBotCards() {
+    const list = document.getElementById('menu-bot-list');
+    list.innerHTML = '';
+    Object.values(BOTS).forEach(b => {
+      const card = document.createElement('button');
+      card.className = 'bot-card' + (state.botId === b.id ? ' active' : '');
+      card.innerHTML = `
+        <div class="bot-avatar" style="background:${b.color}22; border-color:${b.color};">${b.avatar}</div>
+        <div class="bot-meta">
+          <div class="b-name">${b.name}</div>
+          <div class="b-elo">${b.elo} ELO</div>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        state.botId = b.id;
+        renderBotCards();
+      });
+      list.appendChild(card);
+    });
+
+    const cur = BOTS[state.botId];
+    const html = `
+      <div class="bot-profile-top">
+        <div class="bot-avatar" style="background:${cur.color}28; border-color:${cur.color};">${cur.avatar}</div>
+        <div>
+          <div style="font-size:14px; font-weight:800;">${cur.name} <span style="color:var(--green);">(${cur.elo})</span></div>
+          <span class="bot-style-pill">${cur.style}</span>
+        </div>
+      </div>
+      <div class="bot-bio">${cur.bio}</div>
+    `;
+    document.getElementById('menu-bot-preview').innerHTML = html;
+    document.getElementById('hud-bot-card').innerHTML = html;
+  }
+
+  function setBoardScale(val) {
+    state.boardScale = val;
+    boardPivot.scale.setScalar(val);
+    document.getElementById('set-board-scale').value = val;
+  }
+
+  function setBoardRotation(deg) {
+    state.boardRotationDeg = deg;
+    boardPivot.rotation.y = THREE.MathUtils.degToRad(deg);
+    document.getElementById('set-board-rot').value = deg;
+  }
+
+  function switchPanelTab(tabName) {
+    document.querySelectorAll('.ptab').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + tabName));
+  }
+
+  function applyMenuSelectionsAndStart(targetMode) {
+    const sideSel = document.getElementById('menu-side').value;
+    state.playerSide = sideSel === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : sideSel;
+    state.timeLimit = parseInt(document.getElementById('menu-time').value, 10);
+    renderBotCards();
+    startNewGame();
+    setGameMode(state.mode);
+    if (targetMode === 'pc') {
+      document.getElementById('main-menu').style.display = 'none';
+      document.getElementById('desktop-hud').style.display = 'block';
+    } else {
+      launchXR(targetMode);
+    }
+  }
+
+  // Menu Listeners
+  document.querySelectorAll('#menu-mode-grid .mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#menu-mode-grid .mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mode = btn.dataset.mode;
+    });
+  });
+
+  document.getElementById('btn-start-vr').addEventListener('click', () => applyMenuSelectionsAndStart('vr'));
+  document.getElementById('btn-start-mr').addEventListener('click', () => applyMenuSelectionsAndStart('mr'));
+  document.getElementById('btn-start-pc').addEventListener('click', () => { soundFX.init(); applyMenuSelectionsAndStart('pc'); });
+
+  // HUD Listeners
+  document.getElementById('hud-btn-menu').addEventListener('click', () => {
+    document.getElementById('main-menu').style.display = 'flex';
+  });
+  document.getElementById('hud-btn-vr-quick').addEventListener('click', () => launchXR('vr'));
+  document.getElementById('hud-btn-analysis-toggle').addEventListener('click', () => {
+    setGameMode(isAnalysisMode() ? state.previousPlayMode : 'analysis');
+  });
+  document.getElementById('hud-btn-flip').addEventListener('click', () => {
+    setBoardRotation((state.boardRotationDeg + 180) % 360);
+  });
+  document.getElementById('hud-btn-panel').addEventListener('click', () => {
+    document.getElementById('side-panel').classList.toggle('collapsed');
+  });
+
+  document.querySelectorAll('.ptab').forEach(btn => {
+    btn.addEventListener('click', () => switchPanelTab(btn.dataset.tab));
+  });
+
+  document.getElementById('nav-first').addEventListener('click', () => navigatePly(0));
+  document.getElementById('nav-prev').addEventListener('click', () => navigatePly(state.viewPly - 1));
+  document.getElementById('nav-next').addEventListener('click', () => navigatePly(state.viewPly + 1));
+  document.getElementById('nav-last').addEventListener('click', () => navigatePly(state.historyFens.length - 1));
+  document.getElementById('btn-undo').addEventListener('click', undoMove);
+  document.getElementById('btn-restart').addEventListener('click', startNewGame);
+  document.getElementById('btn-enter-analysis').addEventListener('click', () => setGameMode('analysis'));
+  document.getElementById('btn-switch-to-analysis').addEventListener('click', () => setGameMode('analysis'));
+  document.getElementById('btn-resume-from-analysis').addEventListener('click', () => setGameMode(state.previousPlayMode));
+  document.getElementById('btn-analyze-full').addEventListener('click', analyzeFullGame);
+
+  // Settings Listeners
+  document.getElementById('set-board-scale').addEventListener('input', (e) => setBoardScale(parseFloat(e.target.value)));
+  document.getElementById('set-board-rot').addEventListener('input', (e) => setBoardRotation(parseInt(e.target.value, 10)));
+  document.getElementById('set-location').addEventListener('change', (e) => applyLocation(e.target.value));
+  document.getElementById('set-shadows').addEventListener('change', (e) => {
+    state.shadowsEnabled = e.target.checked;
+    renderer.shadowMap.enabled = e.target.checked;
+    keyLight.castShadow = e.target.checked;
+  });
+  document.getElementById('set-legal-dots').addEventListener('change', (e) => {
+    state.showLegalDots = e.target.checked;
+    if (!state.showLegalDots) clearLegalDots();
+  });
+  document.getElementById('set-coords').addEventListener('change', (e) => {
+    state.showCoords = e.target.checked;
+    coordsGroup.visible = e.target.checked;
+  });
+  document.getElementById('set-hand-smooth').addEventListener('change', (e) => {
+    state.handSmoothing = e.target.checked;
+  });
+  document.getElementById('set-sound').addEventListener('change', (e) => {
+    soundFX.enabled = e.target.checked;
+  });
+
+  // Promotion Modal
+  document.querySelectorAll('.promo-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('promo-modal').style.display = 'none';
+      if (state.pendingPromo) {
+        const { from, to } = state.pendingPromo;
+        state.pendingPromo = null;
+        commitMove({ from, to, promotion: btn.dataset.promo });
+      }
+    });
+  });
+
+  // Resize
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Initial boot
+  window.onload = () => {
+    renderBotCards();
+    applyLocation('studio');
+    startNewGame();
+  };
+})();
+</script>
+</body>
+</html>
