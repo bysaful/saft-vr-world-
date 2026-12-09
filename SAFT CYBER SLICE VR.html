@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAFT CYBER SLICE VR — Meta Quest 3/3S</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+        }
+        body {
+            background: #03050a;
+            color: #ffffff;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+        #game-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        #hud-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 32px 24px;
+            pointer-events: none;
+            background: radial-gradient(circle at center, rgba(30, 107, 255, 0.14) 0%, rgba(3, 5, 10, 0.82) 100%);
+        }
+        .glass-panel {
+            pointer-events: auto;
+            background: rgba(10, 16, 30, 0.82);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(77, 142, 255, 0.45);
+            border-radius: 28px;
+            padding: 26px 34px;
+            text-align: center;
+            max-width: 480px;
+            width: 100%;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 35px rgba(30, 107, 255, 0.25);
+        }
+        .badge {
+            display: inline-block;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: rgba(30, 107, 255, 0.25);
+            border: 1px solid #4d8eff;
+            color: #6ea3ff;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+        }
+        h1 {
+            font-size: 32px;
+            font-weight: 900;
+            letter-spacing: -0.5px;
+            margin-bottom: 8px;
+        }
+        h1 span {
+            color: #1E6BFF;
+        }
+        p {
+            font-size: 14px;
+            color: #cbd5e1;
+            line-height: 1.5;
+            margin-bottom: 22px;
+        }
+        .vr-start-btn {
+            width: 100%;
+            padding: 16px 24px;
+            border-radius: 18px;
+            border: 1px solid #82b4ff;
+            background: linear-gradient(135deg, #1E6BFF, #0d47b8);
+            color: #ffffff;
+            font-size: 17px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 0 30px rgba(30, 107, 255, 0.75);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .vr-start-btn:hover {
+            transform: scale(1.03);
+            box-shadow: 0 0 42px rgba(30, 107, 255, 0.95);
+        }
+        .desktop-btn {
+            margin-top: 12px;
+            width: 100%;
+            padding: 12px 20px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.08);
+            color: #e2e8f0;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .footer-tag {
+            pointer-events: auto;
+            padding: 8px 18px;
+            border-radius: 999px;
+            background: rgba(10, 16, 30, 0.8);
+            border: 1px solid rgba(30, 107, 255, 0.4);
+            font-size: 13px;
+            font-weight: 700;
+            color: #94a3b8;
+        }
+        .footer-tag span {
+            color: #4d8eff;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="hud-overlay">
+        <div class="footer-tag">SAFT VR WORLD • <span>WebXR Action</span></div>
+
+        <div class="glass-panel">
+            <div class="badge">META QUEST 3 / 3S • 90 FPS</div>
+            <h1>SAFT <span>CYBER SLICE</span></h1>
+            <p>Руби кибер-дронов двумя неоновыми катанами и отбивай красные плазменные заряды обратно во врагов!</p>
+            <button id="enter-vr-btn" class="vr-start-btn">⚔️ ВОЙТИ В VR И НАЧАТЬ</button>
+            <button id="desktop-play-btn" class="desktop-btn">🖥 Тест на экране (мышью)</button>
+        </div>
+
+        <div class="footer-tag">created <span>by saful</span></div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. СИНТЕЗАТОР ЗВУКОВ (БЕЗ ВНЕШНИХ ФАЙЛОВ)
+        // =========================================================================
+        let audioCtx = null;
+        function playSound(type) {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+
+                if (type === 'slice') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(680, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                } else if (type === 'deflect') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(1280, now + 0.12);
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                    osc.start(now);
+                    osc.stop(now + 0.14);
+                } else if (type === 'hit') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(45, now + 0.25);
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+                    osc.start(now);
+                    osc.stop(now + 0.27);
+                } else if (type === 'start') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(330, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.22);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                }
+            } catch (e) {}
+        }
+
+        // =========================================================================
+        // 2. THREE.JS СЦЕНА И НЕОНОВАЯ АРЕНА
+        // =========================================================================
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.xr.enabled = true;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x03050a);
+        scene.fog = new THREE.FogExp2(0x03050a, 0.032);
+
+        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
+        camera.position.set(0, 1.6, 0);
+
+        const ambientLight = new THREE.AmbientLight(0x4d8eff, 0.8);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        dirLight.position.set(2, 6, 3);
+        scene.add(dirLight);
+
+        // Кибер-пол и неоновые направляющие коридора
+        const gridHelper = new THREE.GridHelper(40, 40, 0x1E6BFF, 0x0a152e);
+        scene.add(gridHelper);
+
+        const platformRing = new THREE.Mesh(
+            new THREE.RingGeometry(1.15, 1.22, 64),
+            new THREE.MeshBasicMaterial({ color: 0x1E6BFF, side: THREE.DoubleSide })
+        );
+        platformRing.rotation.x = -Math.PI / 2;
+        platformRing.position.y = 0.01;
+        scene.add(platformRing);
+
+        // Неоновые арки туннеля
+        const arches = [];
+        for (let i = 1; i <= 7; i++) {
+            const arch = new THREE.Mesh(
+                new THREE.TorusGeometry(3.2, 0.03, 8, 48, Math.PI),
+                new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x1E6BFF : 0x0f3b8c })
+            );
+            arch.position.set(0, 0, -i * 4.5);
+            scene.add(arch);
+            arches.push(arch);
+        }
+
+        // =========================================================================
+        // 3. 3D-ТАБЛО СЧЁТА И СТАТУСА В ПРОСТРАНСТВЕ
+        // =========================================================================
+        const hudCanvas = document.createElement('canvas');
+        hudCanvas.width = 768;
+        hudCanvas.height = 240;
+        const hudCtx = hudCanvas.getContext('2d');
+        const hudTexture = new THREE.CanvasTexture(hudCanvas);
+
+        const hudBoard = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.4, 0.75),
+            new THREE.MeshBasicMaterial({ map: hudTexture, transparent: true })
+        );
+        hudBoard.position.set(0, 2.85, -4.8);
+        hudBoard.rotation.x = 0.18;
+        scene.add(hudBoard);
+
+        let score = 0;
+        let combo = 1;
+        let shield = 100;
+        let isGameOver = false;
+        let gameActive = false;
+
+        function update3DHud() {
+            hudCtx.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
+
+            hudCtx.fillStyle = 'rgba(8, 15, 32, 0.86)';
+            hudCtx.beginPath();
+            hudCtx.roundRect(10, 10, 748, 220, 36);
+            hudCtx.fill();
+
+            hudCtx.strokeStyle = isGameOver ? '#ff2a5f' : '#1E6BFF';
+            hudCtx.lineWidth = 5;
+            hudCtx.stroke();
+
+            if (isGameOver) {
+                hudCtx.fillStyle = '#ff2a5f';
+                hudCtx.font = '900 50px sans-serif';
+                hudCtx.textAlign = 'center';
+                hudCtx.fillText('ЩИТ ПРОБИТ • GAME OVER', 384, 88);
+
+                hudCtx.fillStyle = '#ffffff';
+                hudCtx.font = 'bold 34px sans-serif';
+                hudCtx.fillText(`ИТОГОВЫЙ СЧЁТ: ${score}`, 384, 145);
+
+                hudCtx.fillStyle = '#6ea3ff';
+                hudCtx.font = 'bold 24px sans-serif';
+                hudCtx.fillText('Нажми курок (Trigger) на контроллере для рестарта', 384, 195);
+            } else {
+                hudCtx.fillStyle = '#6ea3ff';
+                hudCtx.font = 'bold 24px sans-serif';
+                hudCtx.textAlign = 'left';
+                hudCtx.fillText('СЧЁТ', 50, 62);
+
+                hudCtx.fillStyle = '#ffffff';
+                hudCtx.font = '900 62px sans-serif';
+                hudCtx.fillText(String(score), 50, 130);
+
+                hudCtx.fillStyle = '#4d8eff';
+                hudCtx.font = 'bold 28px sans-serif';
+                hudCtx.fillText(`КОМБО x${combo}`, 50, 185);
+
+                // Полоса щита справа
+                hudCtx.textAlign = 'right';
+                hudCtx.fillStyle = shield > 35 ? '#4d8eff' : '#ff2a5f';
+                hudCtx.font = 'bold 26px sans-serif';
+                hudCtx.fillText(`ЩИТ: ${shield}%`, 714, 65);
+
+                hudCtx.fillStyle = 'rgba(255,255,255,0.14)';
+                hudCtx.beginPath();
+                hudCtx.roundRect(414, 90, 300, 34, 17);
+                hudCtx.fill();
+
+                hudCtx.fillStyle = shield > 35 ? '#1E6BFF' : '#ff2a5f';
+                hudCtx.beginPath();
+                hudCtx.roundRect(414, 90, Math.max(0, (shield / 100) * 300), 34, 17);
+                hudCtx.fill();
+
+                hudCtx.fillStyle = '#94a3b8';
+                hudCtx.font = '20px sans-serif';
+                hudCtx.fillText('SAFT CYBER SLICE • by saful', 714, 185);
+            }
+
+            hudTexture.needsUpdate = true;
+        }
+        update3DHud();
+
+        // =========================================================================
+        // 4. СОЗДАНИЕ ДВУХ НЕОНОВЫХ КАТАН НА КОНТРОЛЛЕРАХ QUEST 3 / 3S
+        // =========================================================================
+        function createCyberKatana(bladeColor) {
+            const swordGroup = new THREE.Group();
+
+            // Рукоять
+            const hilt = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.018, 0.022, 0.22, 16),
+                new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.8, roughness: 0.3 })
+            );
+            hilt.rotation.x = Math.PI / 2;
+            hilt.position.z = 0.06;
+            swordGroup.add(hilt);
+
+            // Гарда
+            const guard = new THREE.Mesh(
+                new THREE.BoxGeometry(0.09, 0.03, 0.018),
+                new THREE.MeshBasicMaterial({ color: bladeColor })
+            );
+            guard.position.z = -0.05;
+            swordGroup.add(guard);
+
+            // Светящееся лезвие
+            const bladeLength = 0.92;
+            const blade = new THREE.Mesh(
+                new THREE.BoxGeometry(0.014, 0.038, bladeLength),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            blade.position.z = -0.05 - bladeLength / 2;
+            swordGroup.add(blade);
+
+            // Неоновая аура вокруг лезвия
+            const aura = new THREE.Mesh(
+                new THREE.BoxGeometry(0.032, 0.058, bladeLength + 0.02),
+                new THREE.MeshBasicMaterial({ color: bladeColor, transparent: true, opacity: 0.55 })
+            );
+            aura.position.z = -0.05 - bladeLength / 2;
+            swordGroup.add(aura);
+
+            // Точка кончика лезвия для расчёта скорости взмаха
+            const tip = new THREE.Object3D();
+            tip.position.set(0, 0, -0.05 - bladeLength);
+            swordGroup.add(tip);
+
+            swordGroup.userData = {
+                tip,
+                prevTipPos: new THREE.Vector3(),
+                velocity: 0
+            };
+            return swordGroup;
+        }
+
+        const ctrl0 = renderer.xr.getController(0);
+        const ctrl1 = renderer.xr.getController(1);
+        const katanaLeft = createCyberKatana(0x1E6BFF);
+        const katanaRight = createCyberKatana(0x00d4ff);
+
+        ctrl0.add(katanaLeft);
+        ctrl1.add(katanaRight);
+        scene.add(ctrl0);
+        scene.add(ctrl1);
+
+        const swords = [
+            { ctrl: ctrl0, mesh: katanaLeft, index: 0 },
+            { ctrl: ctrl1, mesh: katanaRight, index: 1 }
+        ];
+
+        // Десктопная катана для теста мышью без шлема
+        const desktopKatana = createCyberKatana(0x1E6BFF);
+        desktopKatana.position.set(0.35, 1.35, -0.65);
+        desktopKatana.visible = false;
+        scene.add(desktopKatana);
+
+        // =========================================================================
+        // 5. ДРОНЫ, ЛАЗЕРНЫЕ ЗАРЯДЫ И ЧАСТИЦЫ РАЗРУШЕНИЯ
+        // =========================================================================
+        const enemies = [];
+        const projectiles = [];
+        const particles = [];
+
+        function spawnParticles(pos, color, count = 14) {
+            const geo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+            const mat = new THREE.MeshBasicMaterial({ color });
+            for (let i = 0; i < count; i++) {
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(pos);
+                p.userData = {
+                    vel: new THREE.Vector3(
+                        (Math.random() - 0.5) * 6,
+                        (Math.random() - 0.2) * 5,
+                        (Math.random() - 0.5) * 6
+                    ),
+                    life: 0.65
+                };
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        function spawnEnemy() {
+            if (!gameActive || isGameOver) return;
+
+            const isShooter = Math.random() < 0.35;
+            const droneGroup = new THREE.Group();
+
+            const coreColor = isShooter ? 0xff2a5f : 0x1E6BFF;
+            const core = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.24, 0),
+                new THREE.MeshStandardMaterial({
+                    color: 0x0b132b,
+                    emissive: coreColor,
+                    emissiveIntensity: 0.85,
+                    metalness: 0.7,
+                    roughness: 0.2
+                })
+            );
+            droneGroup.add(core);
+
+            const ring = new THREE.Mesh(
+                new THREE.TorusGeometry(0.32, 0.02, 8, 24),
+                new THREE.MeshBasicMaterial({ color: coreColor })
+            );
+            droneGroup.add(ring);
+
+            const laneX = (Math.random() - 0.5) * 1.4;
+            const laneY = 1.05 + Math.random() * 0.75;
+            droneGroup.position.set(laneX, laneY, -16);
+
+            droneGroup.userData = {
+                isShooter,
+                speed: 4.8 + Math.min(4.5, score * 0.03),
+                hasShot: false,
+                rotSpeed: (Math.random() - 0.5) * 4
+            };
+
+            scene.add(droneGroup);
+            enemies.push(droneGroup);
+        }
+
+        function spawnEnemyBolt(origin) {
+            const bolt = new THREE.Mesh(
+                new THREE.SphereGeometry(0.11, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0xff2a5f })
+            );
+            bolt.position.copy(origin);
+
+            const target = new THREE.Vector3(
+                (Math.random() - 0.5) * 0.5,
+                1.35 + (Math.random() - 0.5) * 0.3,
+                0
+            );
+            const dir = target.sub(origin).normalize();
+
+            bolt.userData = {
+                vel: dir.multiplyScalar(7.2),
+                reflected: false
+            };
+
+            scene.add(bolt);
+            projectiles.push(bolt);
+        }
+
+        function pulseController(ctrlIndex, strength = 0.85, duration = 90) {
+            const session = renderer.xr.getSession();
+            if (!session || !session.inputSources) return;
+            let idx = 0;
+            for (const src of session.inputSources) {
+                if (idx === ctrlIndex && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
+                    src.gamepad.hapticActuators[0].pulse(strength, duration);
+                }
+                idx++;
+            }
+        }
+
+        function resetGame() {
+            enemies.forEach(e => scene.remove(e));
+            projectiles.forEach(p => scene.remove(p));
+            enemies.length = 0;
+            projectiles.length = 0;
+
+            score = 0;
+            combo = 1;
+            shield = 100;
+            isGameOver = false;
+            gameActive = true;
+            playSound('start');
+            update3DHud();
+        }
+
+        // Рестарт по нажатию курка в VR при Game Over
+        [ctrl0, ctrl1].forEach(ctrl => {
+            ctrl.addEventListener('selectstart', () => {
+                if (isGameOver) resetGame();
+            });
+        });
+
+        // =========================================================================
+        // 6. ЗАПУСК VR И ДЕСКТОПНОГО РЕЖИМА
+        // =========================================================================
+        const enterVrBtn = document.getElementById('enter-vr-btn');
+        const desktopPlayBtn = document.getElementById('desktop-play-btn');
+        const hudOverlay = document.getElementById('hud-overlay');
+
+        enterVrBtn.addEventListener('click', async () => {
+            if (!navigator.xr) {
+                enterVrBtn.textContent = 'Открой в браузере Meta Quest 3 / 3S';
+                return;
+            }
+            try {
+                const ok = await navigator.xr.isSessionSupported('immersive-vr');
+                if (!ok) {
+                    enterVrBtn.textContent = 'VR-шлем не обнаружен';
+                    return;
+                }
+                const session = await navigator.xr.requestSession('immersive-vr', {
+                    optionalFeatures: ['local-floor', 'bounded-floor']
+                });
+                renderer.xr.setSession(session);
+                hudOverlay.style.display = 'none';
+                desktopKatana.visible = false;
+                resetGame();
+
+                session.addEventListener('end', () => {
+                    gameActive = false;
+                    hudOverlay.style.display = 'flex';
+                });
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        desktopPlayBtn.addEventListener('click', () => {
+            hudOverlay.style.display = 'none';
+            desktopKatana.visible = true;
+            resetGame();
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!desktopKatana.visible) return;
+            const nx = (e.clientX / window.innerWidth) * 2 - 1;
+            const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+            desktopKatana.position.set(nx * 0.9, 1.35 + ny * 0.6, -0.75);
+            desktopKatana.rotation.z = -nx * 0.8;
+            desktopKatana.rotation.x = ny * 0.5;
+        });
+
+        window.addEventListener('click', () => {
+            if (desktopKatana.visible && isGameOver) resetGame();
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // =========================================================================
+        // 7. ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ (90 FPS)
+        // =========================================================================
+        const clock = new THREE.Clock();
+        let spawnTimer = 0;
+        const tempTipWorld = new THREE.Vector3();
+        const tempSwordWorld = new THREE.Vector3();
+
+        renderer.setAnimationLoop(() => {
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            // Анимация тоннеля
+            arches.forEach((a, i) => {
+                a.position.z += dt * 4.5;
+                if (a.position.z > 2) a.position.z = -29.5;
+                a.rotation.z = Math.sin(elapsed + i) * 0.06;
+            });
+
+            // Обновление скорости кончиков катан
+            const activeBlades = [];
+            if (renderer.xr.isPresenting) {
+                swords.forEach(s => {
+                    s.mesh.userData.tip.getWorldPosition(tempTipWorld);
+                    const dist = tempTipWorld.distanceTo(s.mesh.userData.prevTipPos);
+                    s.mesh.userData.velocity = dt > 0 ? dist / dt : 0;
+                    s.mesh.userData.prevTipPos.copy(tempTipWorld);
+                    s.mesh.getWorldPosition(tempSwordWorld);
+                    activeBlades.push({
+                        pos: tempSwordWorld.clone(),
+                        tip: tempTipWorld.clone(),
+                        vel: s.mesh.userData.velocity,
+                        ctrlIndex: s.index
+                    });
+                });
+            } else if (desktopKatana.visible) {
+                desktopKatana.userData.tip.getWorldPosition(tempTipWorld);
+                desktopKatana.getWorldPosition(tempSwordWorld);
+                activeBlades.push({
+                    pos: tempSwordWorld.clone(),
+                    tip: tempTipWorld.clone(),
+                    vel: 5.0,
+                    ctrlIndex: -1
+                });
+            }
+
+            if (gameActive && !isGameOver) {
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    spawnEnemy();
+                    spawnTimer = Math.max(0.55, 1.45 - score * 0.008);
+                }
+
+                // Обновление дронов
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const drone = enemies[i];
+                    drone.position.z += drone.userData.speed * dt;
+                    drone.rotation.y += drone.userData.rotSpeed * dt;
+                    drone.children[1].rotation.x += dt * 3;
+
+                    // Стреляющий дрон выпускает плазменный шар на дистанции -9м
+                    if (drone.userData.isShooter && !drone.userData.hasShot && drone.position.z > -9.5) {
+                        drone.userData.hasShot = true;
+                        spawnEnemyBolt(drone.position);
+                    }
+
+                    // Проверка разрубания катаной
+                    let sliced = false;
+                    for (const b of activeBlades) {
+                        const midBlade = b.pos.clone().lerp(b.tip, 0.55);
+                        if (drone.position.distanceTo(midBlade) < 0.65 || drone.position.distanceTo(b.tip) < 0.55) {
+                            sliced = true;
+                            if (b.ctrlIndex >= 0) pulseController(b.ctrlIndex, 0.9, 100);
+                            break;
+                        }
+                    }
+
+                    if (sliced) {
+                        playSound('slice');
+                        spawnParticles(drone.position, drone.userData.isShooter ? 0xff2a5f : 0x1E6BFF, 16);
+                        scene.remove(drone);
+                        enemies.splice(i, 1);
+                        score += 10 * combo;
+                        combo = Math.min(8, combo + 1);
+                        update3DHud();
+                        continue;
+                    }
+
+                    // Дрон пролетел мимо игрока
+                    if (drone.position.z > 0.4) {
+                        playSound('hit');
+                        scene.remove(drone);
+                        enemies.splice(i, 1);
+                        combo = 1;
+                        shield = Math.max(0, shield - 15);
+                        if (shield === 0) isGameOver = true;
+                        update3DHud();
+                    }
+                }
+
+                // Обновление лазерных снарядов
+                for (let i = projectiles.length - 1; i >= 0; i--) {
+                    const bolt = projectiles[i];
+                    bolt.position.addScaledVector(bolt.userData.vel, dt);
+
+                    if (!bolt.userData.reflected) {
+                        // Проверка отбивания катаной обратно во врага
+                        for (const b of activeBlades) {
+                            const midBlade = b.pos.clone().lerp(b.tip, 0.55);
+                            if (bolt.position.distanceTo(midBlade) < 0.6 || bolt.position.distanceTo(b.tip) < 0.5) {
+                                bolt.userData.reflected = true;
+                                bolt.material.color.setHex(0x00ffcc);
+                                bolt.userData.vel.set(0, 0, -18);
+                                playSound('deflect');
+                                if (b.ctrlIndex >= 0) pulseController(b.ctrlIndex, 1.0, 120);
+                                score += 25 * combo;
+                                update3DHud();
+                                break;
+                            }
+                        }
+
+                        if (!bolt.userData.reflected && bolt.position.z > 0.2) {
+                            playSound('hit');
+                            spawnParticles(bolt.position, 0xff2a5f, 10);
+                            scene.remove(bolt);
+                            projectiles.splice(i, 1);
+                            combo = 1;
+                            shield = Math.max(0, shield - 20);
+                            if (shield === 0) isGameOver = true;
+                            update3DHud();
+                        }
+                    } else {
+                        // Отбитый заряд уничтожает любого дрона на пути
+                        let hitEnemy = false;
+                        for (let j = enemies.length - 1; j >= 0; j--) {
+                            if (bolt.position.distanceTo(enemies[j].position) < 0.7) {
+                                spawnParticles(enemies[j].position, 0x00ffcc, 20);
+                                scene.remove(enemies[j]);
+                                enemies.splice(j, 1);
+                                hitEnemy = true;
+                                score += 50;
+                                playSound('slice');
+                                update3DHud();
+                                break;
+                            }
+                        }
+                        if (hitEnemy || bolt.position.z < -22) {
+                            scene.remove(bolt);
+                            projectiles.splice(i, 1);
+                        }
+                    }
+                }
+            }
+
+            // Обновление осколков
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.position.addScaledVector(p.userData.vel, dt);
+                p.userData.vel.y -= 9.8 * dt;
+                p.userData.life -= dt;
+                p.scale.setScalar(Math.max(0.01, p.userData.life * 1.4));
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        });
+    </script>
+</body>
+</html>
