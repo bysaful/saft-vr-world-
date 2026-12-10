@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAFT: I Am Forger VR — Meta Quest 3/3S</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+        }
+        body {
+            background: #2b2118;
+            color: #fffaf2;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+        #game-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        #hud-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 28px 20px;
+            pointer-events: none;
+            background: radial-gradient(circle at center, rgba(245, 198, 130, 0.16) 0%, rgba(36, 24, 15, 0.84) 100%);
+        }
+        .studio-card {
+            pointer-events: auto;
+            background: rgba(45, 31, 21, 0.88);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 2px solid rgba(235, 184, 114, 0.55);
+            border-radius: 28px;
+            padding: 26px 32px;
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        }
+        .badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(217, 119, 6, 0.25);
+            border: 1px solid #f59e0b;
+            color: #fcd34d;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            margin-bottom: 12px;
+        }
+        h1 {
+            font-size: 31px;
+            font-weight: 900;
+            letter-spacing: -0.4px;
+            margin-bottom: 8px;
+            color: #fffbeb;
+        }
+        h1 span {
+            color: #f59e0b;
+        }
+        p {
+            font-size: 14px;
+            color: #e7d8c5;
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+        .vr-start-btn {
+            width: 100%;
+            padding: 16px 22px;
+            border-radius: 18px;
+            border: 1px solid #fde68a;
+            background: linear-gradient(135deg, #d97706, #b45309);
+            color: #ffffff;
+            font-size: 17px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(217, 119, 6, 0.5);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .vr-start-btn:hover {
+            transform: scale(1.03);
+            box-shadow: 0 14px 36px rgba(217, 119, 6, 0.7);
+        }
+        .desktop-btn {
+            margin-top: 12px;
+            width: 100%;
+            padding: 12px 20px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 245, 230, 0.25);
+            background: rgba(255, 255, 255, 0.08);
+            color: #fef3c7;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .desktop-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+        .pill-tag {
+            pointer-events: auto;
+            padding: 8px 18px;
+            border-radius: 999px;
+            background: rgba(45, 31, 21, 0.85);
+            border: 1px solid rgba(235, 184, 114, 0.4);
+            font-size: 13px;
+            font-weight: 700;
+            color: #e7d8c5;
+        }
+        .pill-tag span {
+            color: #fbbf24;
+        }
+        #desktop-hint {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            display: none;
+            padding: 10px 20px;
+            border-radius: 999px;
+            background: rgba(38, 26, 17, 0.9);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            color: #fef3c7;
+            font-size: 13px;
+            font-weight: 700;
+            text-align: center;
+            pointer-events: none;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="hud-overlay">
+        <div class="pill-tag">SAFT VR WORLD • <span>Sandbox Art Studio</span></div>
+
+        <div class="studio-card">
+            <div class="badge">META QUEST 3 / 3S • РУЧНАЯ ФИЗИКА</div>
+            <h1>SAFT: <span>I Am Forger</span></h1>
+            <p>Макай кисть в банки с краской, рисуй подделки мировых шедевров руками, бей по звонку на столе и впаривай картины экспертам за кэш!</p>
+            <button id="enter-vr-btn" class="vr-start-btn">🎨 ВОЙТИ В МАСТЕРСКУЮ VR</button>
+            <button id="desktop-play-btn" class="desktop-btn">🖥 Тест на экране (мышью)</button>
+        </div>
+
+        <div class="pill-tag">created <span>by saful</span></div>
+    </div>
+
+    <div id="desktop-hint">
+        ЛКМ по банкам = макнуть кисть • ЛКМ по холсту = рисовать • ЛКМ по звонку = сдать картину • [1-4] выбор предмета • [G] швырнуть
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. ЗВУКОВОЙ ДВИЖОК (ТЁПЛЫЕ АКУСТИЧЕСКИЕ ЗВУКИ МАСТЕРСКОЙ)
+        // =========================================================================
+        let audioCtx = null;
+        let radioPlaying = false;
+        let radioInterval = null;
+
+        function getAudio() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+
+        function playSound(type) {
+            try {
+                const ctx = getAudio();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'dip') {
+                    // Бульк густой краски
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(480, now + 0.09);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                    osc.start(now);
+                    osc.stop(now + 0.12);
+                } else if (type === 'brush') {
+                    // Мягкий шорох кисти
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(140 + Math.random() * 60, now);
+                    gain.gain.setValueAtTime(0.03, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                    osc.start(now);
+                    osc.stop(now + 0.045);
+                } else if (type === 'bell') {
+                    // Звонкий настольный звонок "Дзинь!"
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1760, now);
+                    gain.gain.setValueAtTime(0.24, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+                    osc.start(now);
+                    osc.stop(now + 0.86);
+
+                    const osc2 = ctx.createOscillator();
+                    const gain2 = ctx.createGain();
+                    osc2.type = 'sine';
+                    osc2.frequency.setValueAtTime(2637, now);
+                    gain2.gain.setValueAtTime(0.12, now);
+                    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+                    osc2.connect(gain2);
+                    gain2.connect(ctx.destination);
+                    osc2.start(now);
+                    osc2.stop(now + 0.66);
+                } else if (type === 'cash') {
+                    // Звук пачки денег / кассы
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880, now + 0.09);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.36);
+                } else if (type === 'grab') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.exponentialRampToValueAtTime(290, now + 0.06);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                } else if (type === 'bonk') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(65, now + 0.12);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                    osc.start(now);
+                    osc.stop(now + 0.14);
+                } else if (type === 'mumble') {
+                    // Смешное бормотание эксперта в духе I Am Cat
+                    for (let i = 0; i < 4; i++) {
+                        const o = ctx.createOscillator();
+                        const g = ctx.createGain();
+                        o.type = 'sawtooth';
+                        o.frequency.setValueAtTime(140 + Math.random() * 90, now + i * 0.11);
+                        g.gain.setValueAtTime(0.07, now + i * 0.11);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.09);
+                        o.connect(g);
+                        g.connect(ctx.destination);
+                        o.start(now + i * 0.11);
+                        o.stop(now + i * 0.11 + 0.095);
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function toggleStudioRadio() {
+            radioPlaying = !radioPlaying;
+            if (radioPlaying) {
+                const notes = [261.63, 329.63, 392.00, 493.88, 392.00, 329.63];
+                let step = 0;
+                radioInterval = setInterval(() => {
+                    if (!radioPlaying) return;
+                    try {
+                        const ctx = getAudio();
+                        if (!ctx) return;
+                        const now = ctx.currentTime;
+                        const o = ctx.createOscillator();
+                        const g = ctx.createGain();
+                        o.type = 'sine';
+                        o.frequency.setValueAtTime(notes[step % notes.length], now);
+                        g.gain.setValueAtTime(0.045, now);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                        o.connect(g);
+                        g.connect(ctx.destination);
+                        o.start(now);
+                        o.stop(now + 0.4);
+                        step++;
+                    } catch (e) {}
+                }, 420);
+            } else {
+                clearInterval(radioInterval);
+            }
+        }
+
+        // =========================================================================
+        // 2. ИНИЦИАЛИЗАЦИЯ THREE.JS И ДНЕВНОЙ МАСТЕРСКОЙ (БЕЗ НЕОНА)
+        // =========================================================================
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.xr.enabled = true;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xdbeafe); // Ясное утреннее небо за окном
+        scene.fog = new THREE.Fog(0xefe6d8, 8, 24);
+
+        const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 50);
+        camera.position.set(0, 1.48, 0.15);
+
+        // Тёплый естественный свет из окна и потолочной лампы
+        const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x8c6239, 0.92);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff3d6, 1.15);
+        sunLight.position.set(-3.5, 4.2, 2.2);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        scene.add(sunLight);
+
+        // Процедурные реалистичные текстуры дерева и штукатурки
+        function createWoodTexture(baseHex, grainHex) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 512, 512);
+            ctx.fillStyle = grainHex;
+            for (let i = 0; i < 140; i++) {
+                ctx.globalAlpha = 0.08 + Math.random() * 0.12;
+                ctx.fillRect(0, Math.random() * 512, 512, 1 + Math.random() * 4);
+            }
+            ctx.globalAlpha = 0.22;
+            for (let y = 0; y < 512; y += 64) {
+                ctx.fillRect(0, y, 512, 2);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        const floorWoodTex = createWoodTexture('#8b5a2b', '#4a2e14');
+        floorWoodTex.repeat.set(4, 4);
+        const deskWoodTex = createWoodTexture('#a46b38', '#5c3818');
+        const wallPlasterTex = createWoodTexture('#f3eadc', '#dfd2be');
+
+        // Комната мастерской
+        const floor = new THREE.Mesh(
+            new THREE.PlaneGeometry(8, 8),
+            new THREE.MeshStandardMaterial({ map: floorWoodTex, roughness: 0.78 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        const wallMat = new THREE.MeshStandardMaterial({ map: wallPlasterTex, roughness: 0.9 });
+        const backWall = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), wallMat);
+        backWall.position.set(0, 2, -2.4);
+        backWall.receiveShadow = true;
+        scene.add(backWall);
+
+        const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), wallMat);
+        rightWall.position.set(2.8, 2, 0);
+        rightWall.rotation.y = -Math.PI / 2;
+        scene.add(rightWall);
+
+        // Окно слева с солнечным светом и зеленью снаружи
+        const windowFrame = new THREE.Group();
+        windowFrame.position.set(-2.3, 1.75, -0.8);
+        windowFrame.rotation.y = Math.PI / 2;
+        const skyPane = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.2, 1.8),
+            new THREE.MeshBasicMaterial({ color: 0xbae6fd })
+        );
+        windowFrame.add(skyPane);
+        const sunDisc = new THREE.Mesh(
+            new THREE.CircleGeometry(0.28, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        sunDisc.position.set(0.45, 0.42, 0.01);
+        windowFrame.add(sunDisc);
+        // Деревянные переплёты окна
+        const sashMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.6 });
+        const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.85, 0.08), sashMat);
+        const hBar = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.08, 0.08), sashMat);
+        windowFrame.add(vBar, hBar);
+        scene.add(windowFrame);
+
+        // Главный верстак / стол художника
+        const TABLE_Y = 0.76;
+        const deskGroup = new THREE.Group();
+        const tableTop = new THREE.Mesh(
+            new THREE.BoxGeometry(1.85, 0.07, 0.92),
+            new THREE.MeshStandardMaterial({ map: deskWoodTex, roughness: 0.62 })
+        );
+        tableTop.position.set(0, TABLE_Y - 0.035, -0.62);
+        tableTop.castShadow = true;
+        tableTop.receiveShadow = true;
+        deskGroup.add(tableTop);
+
+        const legGeo = new THREE.BoxGeometry(0.08, TABLE_Y - 0.05, 0.08);
+        [[-0.84, -0.22], [0.84, -0.22], [-0.84, -1.02], [0.84, -1.02]].forEach(([lx, lz]) => {
+            const leg = new THREE.Mesh(legGeo, sashMat);
+            leg.position.set(lx, (TABLE_Y - 0.05) / 2, lz);
+            deskGroup.add(leg);
+        });
+        scene.add(deskGroup);
+
+        // =========================================================================
+        // 3. МОЛЬБЕРТЫ: ОРИГИНАЛ ШЕДЕВРА (СЛЕВА) И ХОЛСТ ИГРОКА (ПО ЦЕНТРУ)
+        // =========================================================================
+        const MASTERPIECES = [
+            { id: 'mona', title: 'Мона Лиза', reward: 220 },
+            { id: 'scream', title: 'Крик (Мунк)', reward: 250 },
+            { id: 'starry', title: 'Звёздная ночь', reward: 280 },
+            { id: 'sunflowers', title: 'Подсолнухи', reward: 240 },
+            { id: 'pearl', title: 'Жемчужная серёжка', reward: 260 },
+            { id: 'cat', title: 'Кот-Аристократ', reward: 320 }
+        ];
+        let currentOrderIdx = 0;
+
+        function drawMasterpieceToContext(ctx, id) {
+            const w = ctx.canvas.width;
+            const h = ctx.canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            if (id === 'mona') {
+                // Тёплый пейзаж
+                const sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+                sky.addColorStop(0, '#789b88');
+                sky.addColorStop(1, '#c5b887');
+                ctx.fillStyle = sky;
+                ctx.fillRect(0, 0, w, h);
+
+                ctx.fillStyle = '#556b49';
+                ctx.fillRect(0, h * 0.45, w, h * 0.55);
+
+                // Волосы и плащ
+                ctx.fillStyle = '#291d16';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.44, w * 0.24, h * 0.3, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#3b281c';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.85, w * 0.36, h * 0.32, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Лицо и шея
+                ctx.fillStyle = '#e5b887';
+                ctx.fillRect(w * 0.43, h * 0.52, w * 0.14, h * 0.18);
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.4, w * 0.14, h * 0.18, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Глаза и знаменитая улыбка
+                ctx.fillStyle = '#1f1610';
+                ctx.beginPath();
+                ctx.arc(w * 0.45, h * 0.37, w * 0.02, 0, Math.PI * 2);
+                ctx.arc(w * 0.55, h * 0.37, w * 0.02, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#7c2d12';
+                ctx.lineWidth = w * 0.015;
+                ctx.beginPath();
+                ctx.arc(w * 0.5, h * 0.44, w * 0.05, 0.2, Math.PI - 0.2);
+                ctx.stroke();
+            } else if (id === 'scream') {
+                // Оранжевое небо
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(0, 0, w, h * 0.42);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(0, h * 0.14, w, h * 0.1);
+
+                // Синий фьорд и мост
+                ctx.fillStyle = '#1e3a8a';
+                ctx.fillRect(0, h * 0.42, w, h * 0.58);
+
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.moveTo(0, h * 0.45);
+                ctx.lineTo(w, h * 0.85);
+                ctx.lineTo(w, h);
+                ctx.lineTo(0, h);
+                ctx.fill();
+
+                // Кричащая фигура
+                ctx.fillStyle = '#171717';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.78, w * 0.16, h * 0.24, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fde68a';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.5, w * 0.11, h * 0.15, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Глаза и открытый рот
+                ctx.fillStyle = '#171717';
+                ctx.beginPath();
+                ctx.arc(w * 0.46, h * 0.47, w * 0.022, 0, Math.PI * 2);
+                ctx.arc(w * 0.54, h * 0.47, w * 0.022, 0, Math.PI * 2);
+                ctx.ellipse(w * 0.5, h * 0.56, w * 0.032, h * 0.05, 0, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (id === 'starry') {
+                // Ночное небо Ван Гога
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(0, 0, w, h);
+
+                ctx.fillStyle = '#60a5fa';
+                ctx.beginPath();
+                ctx.arc(w * 0.45, h * 0.35, w * 0.22, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Луна и звёзды
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(w * 0.8, h * 0.22, w * 0.1, 0, Math.PI * 2);
+                ctx.arc(w * 0.25, h * 0.2, w * 0.05, 0, Math.PI * 2);
+                ctx.arc(w * 0.55, h * 0.18, w * 0.04, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Деревня снизу и кипарис слева
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+                ctx.fillStyle = '#14532d';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.12, h);
+                ctx.lineTo(w * 0.2, h * 0.22);
+                ctx.lineTo(w * 0.28, h);
+                ctx.fill();
+            } else if (id === 'sunflowers') {
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(0, 0, w, h * 0.72);
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+                // Ваза
+                ctx.fillStyle = '#b45309';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.74, w * 0.18, h * 0.2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Подсолнухи
+                const flowers = [[0.36, 0.42], [0.64, 0.42], [0.5, 0.28], [0.42, 0.56], [0.58, 0.55]];
+                flowers.forEach(([fx, fy]) => {
+                    ctx.fillStyle = '#eab308';
+                    ctx.beginPath();
+                    ctx.arc(w * fx, h * fy, w * 0.11, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#451a03';
+                    ctx.beginPath();
+                    ctx.arc(w * fx, h * fy, w * 0.05, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            } else if (id === 'pearl') {
+                ctx.fillStyle = '#1c1917';
+                ctx.fillRect(0, 0, w, h);
+
+                // Синий тюрбан и жёлтая лента
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                ctx.arc(w * 0.5, h * 0.36, w * 0.22, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#eab308';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.58, h * 0.35);
+                ctx.lineTo(w * 0.76, h * 0.65);
+                ctx.lineTo(w * 0.62, h * 0.68);
+                ctx.fill();
+
+                // Лицо и куртка
+                ctx.fillStyle = '#ca8a04';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.48, h * 0.82, w * 0.26, h * 0.24, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fed7aa';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.46, h * 0.46, w * 0.15, h * 0.18, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Жемчужная серёжка
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(w * 0.57, h * 0.54, w * 0.032, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // Кот-Аристократ (мем-босс)
+                ctx.fillStyle = '#166534';
+                ctx.fillRect(0, 0, w, h);
+
+                // Пиджак
+                ctx.fillStyle = '#1f2937';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.5, h * 0.86, w * 0.34, h * 0.26, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Рыжая голова и уши кота
+                ctx.fillStyle = '#ea580c';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.3, h * 0.4);
+                ctx.lineTo(w * 0.34, h * 0.16);
+                ctx.lineTo(w * 0.46, h * 0.3);
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(w * 0.7, h * 0.4);
+                ctx.lineTo(w * 0.66, h * 0.16);
+                ctx.lineTo(w * 0.54, h * 0.3);
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(w * 0.5, h * 0.46, w * 0.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Глаза и золотой монокль
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(w * 0.42, h * 0.43, w * 0.035, 0, Math.PI * 2);
+                ctx.arc(w * 0.58, h * 0.43, w * 0.035, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#fde047';
+                ctx.lineWidth = w * 0.016;
+                ctx.beginPath();
+                ctx.arc(w * 0.58, h * 0.43, w * 0.055, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+
+        // Создаём мольберт
+        function createEaselMesh(withGoldFrame) {
+            const group = new THREE.Group();
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.65 });
+
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 0.03), woodMat);
+            leftLeg.position.set(-0.18, 0.38, 0);
+            leftLeg.rotation.z = -0.14;
+            leftLeg.rotation.x = -0.15;
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 0.03), woodMat);
+            rightLeg.position.set(0.18, 0.38, 0);
+            rightLeg.rotation.z = 0.14;
+            rightLeg.rotation.x = -0.15;
+            group.add(rightLeg);
+
+            const backLeg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.74, 0.03), woodMat);
+            backLeg.position.set(0, 0.35, -0.16);
+            backLeg.rotation.x = 0.32;
+            group.add(backLeg);
+
+            const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.035, 0.06), woodMat);
+            ledge.position.set(0, 0.24, 0.02);
+            ledge.rotation.x = -0.15;
+            group.add(ledge);
+
+            return group;
+        }
+
+        // 3.1. Оригинал слева на столе
+        const refCanvas = document.createElement('canvas');
+        refCanvas.width = 256;
+        refCanvas.height = 256;
+        const refCtx = refCanvas.getContext('2d');
+        const refTex = new THREE.CanvasTexture(refCanvas);
+
+        const refEasel = createEaselMesh(true);
+        refEasel.position.set(-0.56, TABLE_Y, -0.78);
+        refEasel.rotation.y = 0.36;
+        scene.add(refEasel);
+
+        const refBoard = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.42, 0.42),
+            new THREE.MeshStandardMaterial({ map: refTex, roughness: 0.5 })
+        );
+        refBoard.position.set(0, 0.47, 0.01);
+        refBoard.rotation.x = -0.15;
+        refEasel.add(refBoard);
+
+        const refFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(0.46, 0.46, 0.02),
+            new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.65, roughness: 0.3 })
+        );
+        refFrame.position.set(0, 0.47, -0.005);
+        refFrame.rotation.x = -0.15;
+        refEasel.add(refFrame);
+
+        // 3.2. Холст игрока по центру (512x512 для плавных мазков)
+        const paintCanvas = document.createElement('canvas');
+        paintCanvas.width = 512;
+        paintCanvas.height = 512;
+        const paintCtx = paintCanvas.getContext('2d');
+        const paintTex = new THREE.CanvasTexture(paintCanvas);
+
+        function clearPlayerCanvas() {
+            paintCtx.fillStyle = '#faf6ee';
+            paintCtx.fillRect(0, 0, 512, 512);
+            // Лёгкая фактура льняного холста
+            paintCtx.fillStyle = 'rgba(180, 160, 130, 0.06)';
+            for (let i = 0; i < 512; i += 4) {
+                paintCtx.fillRect(i, 0, 1, 512);
+                paintCtx.fillRect(0, i, 512, 1);
+            }
+            paintTex.needsUpdate = true;
+        }
+        clearPlayerCanvas();
+
+        const playerEasel = createEaselMesh(false);
+        playerEasel.position.set(0, TABLE_Y, -0.78);
+        scene.add(playerEasel);
+
+        const playerBoard = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.48, 0.48),
+            new THREE.MeshStandardMaterial({ map: paintTex, roughness: 0.72 })
+        );
+        playerBoard.position.set(0, 0.49, 0.015);
+        playerBoard.rotation.x = -0.15;
+        playerEasel.add(playerBoard);
+
+        const playerGoldFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(0.53, 0.53, 0.022),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.75, roughness: 0.25 })
+        );
+        playerGoldFrame.position.set(0, 0.49, 0);
+        playerGoldFrame.rotation.x = -0.15;
+        playerGoldFrame.visible = false; // Открывается за кэш в магазине!
+        playerEasel.add(playerGoldFrame);
+
+        function setOrder(idx) {
+            currentOrderIdx = (idx + MASTERPIECES.length) % MASTERPIECES.length;
+            const order = MASTERPIECES[currentOrderIdx];
+            drawMasterpieceToContext(refCtx, order.id);
+            refTex.needsUpdate = true;
+            clearPlayerCanvas();
+            updateWallBoard();
+        }
+
+        // =========================================================================
+        // 4. БАНКИ С КРАСКОЙ, КИСТЬ, ГУБКА, ЗВОНОК И ФИЗИЧЕСКИЕ ПРЕДМЕТЫ
+        // =========================================================================
+        const PAINT_COLORS = [
+            { name: 'Красный', hex: '#dc2626', x: -0.36, z: -0.42 },
+            { name: 'Синий', hex: '#2563eb', x: -0.25, z: -0.39 },
+            { name: 'Жёлтый', hex: '#eab308', x: -0.14, z: -0.38 },
+            { name: 'Зелёный', hex: '#16a34a', x: -0.03, z: -0.38 },
+            { name: 'Коричневый', hex: '#78350f', x: 0.08, z: -0.38 },
+            { name: 'Белый', hex: '#ffffff', x: 0.19, z: -0.39 },
+            { name: 'Чёрный', hex: '#171717', x: 0.30, z: -0.42 }
+        ];
+
+        const paintJars = [];
+        let activePaintColor = '#dc2626';
+        let brushRadius = 18; // Тонкая (10), Средняя (18), Широкая (32)
+        let hasSpatulaUpgrade = false;
+
+        PAINT_COLORS.forEach(p => {
+            const jarGroup = new THREE.Group();
+            jarGroup.position.set(p.x, TABLE_Y, p.z);
+
+            const glass = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.036, 0.038, 0.068, 18),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.45, roughness: 0.2 })
+            );
+            glass.position.y = 0.034;
+            jarGroup.add(glass);
+
+            const paintFill = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.032, 0.034, 0.052, 18),
+                new THREE.MeshStandardMaterial({ color: p.hex, roughness: 0.35 })
+            );
+            paintFill.position.y = 0.028;
+            jarGroup.add(paintFill);
+
+            jarGroup.userData = { colorHex: p.hex, name: p.name };
+            scene.add(jarGroup);
+            paintJars.push(jarGroup);
+        });
+
+        // Физические интерактивные предметы (можно хватать, ронять и кидать как в I Am Cat!)
+        const grabbables = [];
+
+        // 4.1. Кисть художника
+        const brushObj = new THREE.Group();
+        const brushHandle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.008, 0.011, 0.24, 12),
+            new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.5 })
+        );
+        brushHandle.rotation.x = Math.PI / 2;
+        brushObj.add(brushHandle);
+
+        const ferrule = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.011, 0.011, 0.03, 12),
+            new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.85, roughness: 0.2 })
+        );
+        ferrule.rotation.x = Math.PI / 2;
+        ferrule.position.z = -0.13;
+        brushObj.add(ferrule);
+
+        const bristlesMat = new THREE.MeshStandardMaterial({ color: activePaintColor, roughness: 0.4 });
+        const bristles = new THREE.Mesh(
+            new THREE.ConeGeometry(0.014, 0.045, 14),
+            bristlesMat
+        );
+        bristles.rotation.x = -Math.PI / 2;
+        bristles.position.z = -0.165;
+        brushObj.add(bristles);
+
+        const brushTipPoint = new THREE.Object3D();
+        brushTipPoint.position.set(0, 0, -0.185);
+        brushObj.add(brushTipPoint);
+
+        brushObj.position.set(0.45, TABLE_Y + 0.02, -0.35);
+        brushObj.rotation.y = 0.4;
+        brushObj.userData = {
+            kind: 'brush',
+            homePos: new THREE.Vector3(0.45, TABLE_Y + 0.02, -0.35),
+            vel: new THREE.Vector3(),
+            heldBy: null
+        };
+        scene.add(brushObj);
+        grabbables.push(brushObj);
+
+        // 4.2. Жёлтая поролоновая губка (стирает краску)
+        const spongeObj = new THREE.Mesh(
+            new THREE.BoxGeometry(0.09, 0.04, 0.06),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.9 })
+        );
+        spongeObj.position.set(-0.48, TABLE_Y + 0.02, -0.34);
+        spongeObj.userData = {
+            kind: 'sponge',
+            homePos: new THREE.Vector3(-0.48, TABLE_Y + 0.02, -0.34),
+            vel: new THREE.Vector3(),
+            heldBy: null
+        };
+        scene.add(spongeObj);
+        grabbables.push(spongeObj);
+
+        // 4.3. Кружка с кофе и яблоко (для фанового бросания как в I Am Cat)
+        const mugObj = new THREE.Group();
+        const mugBody = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.038, 0.035, 0.085, 16),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })
+        );
+        mugBody.position.y = 0.042;
+        const coffeeTop = new THREE.Mesh(
+            new THREE.CircleGeometry(0.034, 16),
+            new THREE.MeshStandardMaterial({ color: 0x3e1f0d, roughness: 0.2 })
+        );
+        coffeeTop.rotation.x = -Math.PI / 2;
+        coffeeTop.position.y = 0.08;
+        mugObj.add(mugBody, coffeeTop);
+        mugObj.position.set(-0.66, TABLE_Y, -0.34);
+        mugObj.userData = {
+            kind: 'prop',
+            homePos: new THREE.Vector3(-0.66, TABLE_Y, -0.34),
+            vel: new THREE.Vector3(),
+            heldBy: null
+        };
+        scene.add(mugObj);
+        grabbables.push(mugObj);
+
+        // 4.4. Настольный звонок сдачи картины ("Дзинь!")
+        const bellGroup = new THREE.Group();
+        bellGroup.position.set(0.62, TABLE_Y, -0.45);
+        const bellBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.055, 0.062, 0.018, 20),
+            new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.5 })
+        );
+        bellBase.position.y = 0.009;
+        const bellDome = new THREE.Mesh(
+            new THREE.SphereGeometry(0.048, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 })
+        );
+        bellDome.position.y = 0.018;
+        const bellPin = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.008, 0.008, 0.022, 10),
+            new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9 })
+        );
+        bellPin.position.y = 0.072;
+        bellGroup.add(bellBase, bellDome, bellPin);
+        scene.add(bellGroup);
+
+        // =========================================================================
+        // 5. ИНТЕРАКТИВНАЯ ДОСКА МАСТЕРСКОЙ (МЕНЮ И ПРОКАЧКА В МИРЕ)
+        // =========================================================================
+        let playerCash = 100;
+        let lastScoreText = 'Нарисуй картину и нажми звонок!';
+
+        const boardCanvas = document.createElement('canvas');
+        boardCanvas.width = 512;
+        boardCanvas.height = 640;
+        const boardCtx = boardCanvas.getContext('2d');
+        const boardTex = new THREE.CanvasTexture(boardCanvas);
+
+        const wallBoardMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.68, 0.85),
+            new THREE.MeshBasicMaterial({ map: boardTex })
+        );
+        wallBoardMesh.position.set(0.76, 1.32, -0.78);
+        wallBoardMesh.rotation.y = -0.46;
+        scene.add(wallBoardMesh);
+
+        const boardFrameMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.73, 0.9, 0.03),
+            sashMat
+        );
+        boardFrameMesh.position.set(0.76, 1.32, -0.798);
+        boardFrameMesh.rotation.y = -0.46;
+        scene.add(boardFrameMesh);
+
+        // Кнопки на доске (в UV координатах Y от 0 до 1)
+        const BOARD_BUTTONS = [
+            { yMin: 0.34, yMax: 0.45, action: 'nextOrder' },
+            { yMin: 0.47, yMax: 0.58, action: 'clearCanvas' },
+            { yMin: 0.60, yMax: 0.71, action: 'toggleBrush' },
+            { yMin: 0.73, yMax: 0.84, action: 'buyGoldFrame' },
+            { yMin: 0.86, yMax: 0.96, action: 'buyRadio' }
+        ];
+
+        function updateWallBoard() {
+            const ctx = boardCtx;
+            ctx.fillStyle = '#243028'; // Тёмно-зелёная школьная доска
+            ctx.fillRect(0, 0, 512, 640);
+
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(8, 8, 496, 624);
+
+            // Баланс и текущий заказ
+            ctx.fillStyle = '#fde047';
+            ctx.font = '900 34px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`КАССА: $${playerCash}`, 28, 56);
+
+            const order = MASTERPIECES[currentOrderIdx];
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.fillText(`Заказ: ${order.title}`, 28, 98);
+
+            ctx.fillStyle = '#86efac';
+            ctx.font = 'bold 20px sans-serif';
+            ctx.fillText(`Награда: до $${order.reward}`, 28, 130);
+
+            ctx.fillStyle = '#fcd34d';
+            ctx.font = '18px sans-serif';
+            ctx.fillText(lastScoreText.slice(0, 34), 28, 168);
+
+            const drawBtn = (yPx, label, sub, active) => {
+                ctx.fillStyle = active ? 'rgba(217, 119, 6, 0.38)' : 'rgba(255, 255, 255, 0.08)';
+                ctx.beginPath();
+                ctx.roundRect(24, yPx, 464, 66, 16);
+                ctx.fill();
+                ctx.strokeStyle = active ? '#fbbf24' : 'rgba(255,255,255,0.25)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 22px sans-serif';
+                ctx.fillText(label, 42, yPx + 30);
+
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = '16px sans-serif';
+                ctx.fillText(sub, 42, yPx + 53);
+            };
+
+            const sizeLabel = brushRadius === 10 ? 'Тонкая' : (brushRadius === 18 ? 'Средняя' : 'Широкая');
+            drawBtn(218, '🔄 Сменить картину', 'Следующий шедевр для подделки', false);
+            drawBtn(300, '🧽 Очистить холст', 'Начать рисунок заново', false);
+            drawBtn(382, `🖌 Размер кисти: ${sizeLabel}`, 'Нажми для переключения', true);
+            drawBtn(
+                464,
+                playerGoldFrame.visible ? '✅ Золотая рама куплена' : '🖼 Золотая рама ($300)',
+                '+35% к цене каждой проданной картины!',
+                playerGoldFrame.visible
+            );
+            drawBtn(
+                546,
+                radioPlaying ? '📻 Радио: ВКЛ (Выключить)' : '📻 Включить радио в студии',
+                'Уютная музыка для творчества',
+                radioPlaying
+            );
+
+            boardTex.needsUpdate = true;
+        }
+
+        function handleBoardAction(action) {
+            playSound('grab');
+            if (action === 'nextOrder') {
+                setOrder(currentOrderIdx + 1);
+            } else if (action === 'clearCanvas') {
+                clearPlayerCanvas();
+                lastScoreText = 'Холст очищен!';
+                updateWallBoard();
+            } else if (action === 'toggleBrush') {
+                brushRadius = brushRadius === 10 ? 18 : (brushRadius === 18 ? 32 : 10);
+                updateWallBoard();
+            } else if (action === 'buyGoldFrame') {
+                if (!playerGoldFrame.visible && playerCash >= 300) {
+                    playerCash -= 300;
+                    playerGoldFrame.visible = true;
+                    playSound('cash');
+                    lastScoreText = 'Куплена Золотая Рама!';
+                    updateWallBoard();
+                } else if (!playerGoldFrame.visible) {
+                    lastScoreText = 'Не хватает денег ($300)!';
+                    updateWallBoard();
+                }
+            } else if (action === 'buyRadio') {
+                toggleStudioRadio();
+                updateWallBoard();
+            }
+        }
+
+        // =========================================================================
+        // 6. ЭКСПЕРТ-ПОКУПАТЕЛЬ, ПРОВЕРКА ТОЧНОСТИ И ПАЧКИ ДЕНЕГ
+        // =========================================================================
+        const buyerGroup = new THREE.Group();
+        buyerGroup.position.set(0, 0, -1.65);
+        buyerGroup.visible = false;
+
+        // Голова, берет, монокль и костюм эксперта
+        const buyerTorso = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.2, 0.55, 16),
+            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+        );
+        buyerTorso.position.y = 0.85;
+        buyerGroup.add(buyerTorso);
+
+        const buyerHead = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 18, 18),
+            new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.6 })
+        );
+        buyerHead.position.y = 1.28;
+        buyerGroup.add(buyerHead);
+
+        const beret = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.15, 0.13, 0.05, 16),
+            new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.8 })
+        );
+        beret.position.set(0.02, 1.4, 0);
+        beret.rotation.z = -0.2;
+        buyerGroup.add(beret);
+
+        const monocle = new THREE.Mesh(
+            new THREE.TorusGeometry(0.032, 0.005, 8, 20),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9 })
+        );
+        monocle.position.set(0.05, 1.3, 0.135);
+        buyerGroup.add(monocle);
+
+        // Табличка с вердиктом над головой покупателя
+        const verdictCanvas = document.createElement('canvas');
+        verdictCanvas.width = 512;
+        verdictCanvas.height = 180;
+        const verdictCtx = verdictCanvas.getContext('2d');
+        const verdictTex = new THREE.CanvasTexture(verdictCanvas);
+        const verdictSign = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.78, 0.28),
+            new THREE.MeshBasicMaterial({ map: verdictTex, transparent: true })
+        );
+        verdictSign.position.set(0, 1.66, 0.05);
+        buyerGroup.add(verdictSign);
+        scene.add(buyerGroup);
+
+        const cashStacks = [];
+        function spawnCashStack(amount) {
+            const count = Math.min(6, Math.max(1, Math.floor(amount / 45)));
+            for (let i = 0; i < count; i++) {
+                const bill = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.08, 0.018, 0.04),
+                    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 })
+                );
+                bill.position.set(0.32 + (Math.random() - 0.5) * 0.12, TABLE_Y + 0.12 + i * 0.03, -0.52 + (Math.random() - 0.5) * 0.1);
+                bill.rotation.y = Math.random() * Math.PI;
+                scene.add(bill);
+                cashStacks.push(bill);
+                if (cashStacks.length > 24) {
+                    const old = cashStacks.shift();
+                    scene.remove(old);
+                }
+            }
+        }
+
+        let bellCooldown = 0;
+        let buyerTimer = 0;
+
+        function evaluatePainting() {
+            if (bellCooldown > 0) return;
+            bellCooldown = 1.6;
+            playSound('bell');
+            bellDome.position.y = 0.011;
+            setTimeout(() => { bellDome.position.y = 0.018; }, 160);
+
+            // Попиксельное сравнение холста игрока и оригинала (сетка 32x32)
+            const s = 32;
+            const c1 = document.createElement('canvas');
+            c1.width = s; c1.height = s;
+            const ctx1 = c1.getContext('2d');
+            ctx1.drawImage(refCanvas, 0, 0, s, s);
+            const d1 = ctx1.getImageData(0, 0, s, s).data;
+
+            const c2 = document.createElement('canvas');
+            c2.width = s; c2.height = s;
+            const ctx2 = c2.getContext('2d');
+            ctx2.drawImage(paintCanvas, 0, 0, s, s);
+            const d2 = ctx2.getImageData(0, 0, s, s).data;
+
+            let paintedPixels = 0;
+            let totalSimilarity = 0;
+
+            for (let i = 0; i < d1.length; i += 4) {
+                const r2 = d2[i], g2 = d2[i + 1], b2 = d2[i + 2];
+                // Проверяем, закрасил ли игрок этот пиксель (не пустой кремовый фон холста)
+                const isBlank = (r2 > 238 && g2 > 232 && b2 > 222);
+                if (!isBlank) paintedPixels++;
+
+                const dr = d1[i] - r2;
+                const dg = d1[i + 1] - g2;
+                const db = d1[i + 2] - b2;
+                const dist = Math.sqrt(dr * dr + dg * dg + db * db); // 0..441
+                const sim = Math.max(0, 1 - dist / 260);
+                totalSimilarity += isBlank ? sim * 0.15 : sim;
+            }
+
+            const totalPx = s * s;
+            const coverageRatio = paintedPixels / totalPx;
+            let accuracy = 0;
+            if (coverageRatio > 0.04) {
+                accuracy = Math.round((totalSimilarity / totalPx) * 118);
+                accuracy = Math.max(5, Math.min(99, accuracy));
+            }
+
+            const order = MASTERPIECES[currentOrderIdx];
+            const frameBonus = playerGoldFrame.visible ? 1.35 : 1.0;
+            const earned = Math.round((accuracy / 100) * order.reward * frameBonus);
+
+            let comment = 'Это что, кот лапой рисовал?!';
+            if (accuracy >= 80) comment = 'ШЕДЕВР! Не отличить от оригинала!';
+            else if (accuracy >= 55) comment = 'Неплохая подделка, беру!';
+            else if (accuracy >= 25) comment = 'Кривовато, но сойдёт для музея...';
+
+            playerCash += earned;
+            lastScoreText = `Точность: ${accuracy}% (+$${earned})`;
+            updateWallBoard();
+
+            // Показываем эксперта-покупателя
+            buyerGroup.visible = true;
+            buyerGroup.position.z = -1.25;
+            buyerTimer = 4.5;
+            playSound('mumble');
+
+            verdictCtx.clearRect(0, 0, 512, 180);
+            verdictCtx.fillStyle = 'rgba(38, 26, 17, 0.94)';
+            verdictCtx.beginPath();
+            verdictCtx.roundRect(10, 10, 492, 160, 28);
+            verdictCtx.fill();
+            verdictCtx.strokeStyle = accuracy >= 55 ? '#22c55e' : '#f59e0b';
+            verdictCtx.lineWidth = 5;
+            verdictCtx.stroke();
+
+            verdictCtx.fillStyle = '#fde047';
+            verdictCtx.font = '900 32px sans-serif';
+            verdictCtx.textAlign = 'center';
+            verdictCtx.fillText(`СХОДСТВО: ${accuracy}% • +$${earned}`, 256, 68);
+
+            verdictCtx.fillStyle = '#ffffff';
+            verdictCtx.font = 'bold 22px sans-serif';
+            verdictCtx.fillText(comment, 256, 122);
+            verdictTex.needsUpdate = true;
+
+            if (earned > 0) {
+                setTimeout(() => {
+                    playSound('cash');
+                    spawnCashStack(earned);
+                }, 400);
+            }
+        }
+
+        // =========================================================================
+        // 7. РИСОВАНИЕ НА ХОЛСТЕ (ИНТЕРПОЛИРОВАННЫЕ МАЗКИ)
+        // =========================================================================
+        let lastUV = null;
+
+        function paintAtUV(u, v, isErase) {
+            const x = u * 512;
+            const y = (1 - v) * 512;
+
+            paintCtx.lineCap = 'round';
+            paintCtx.lineJoin = 'round';
+
+            if (isErase) {
+                paintCtx.strokeStyle = '#faf6ee';
+                paintCtx.fillStyle = '#faf6ee';
+                paintCtx.lineWidth = 38;
+            } else {
+                paintCtx.strokeStyle = activePaintColor;
+                paintCtx.fillStyle = activePaintColor;
+                paintCtx.lineWidth = brushRadius;
+            }
+
+            if (lastUV) {
+                const lx = lastUV.x * 512;
+                const ly = (1 - lastUV.y) * 512;
+                paintCtx.beginPath();
+                paintCtx.moveTo(lx, ly);
+                paintCtx.lineTo(x, y);
+                paintCtx.stroke();
+            } else {
+                paintCtx.beginPath();
+                paintCtx.arc(x, y, (isErase ? 38 : brushRadius) / 2, 0, Math.PI * 2);
+                paintCtx.fill();
+            }
+
+            lastUV = { x: u, y: v };
+            paintTex.needsUpdate = true;
+            if (Math.random() < 0.35) playSound('brush');
+        }
+
+        // =========================================================================
+        // 8. КОНТРОЛЛЕРЫ QUEST 3 / 3S (ХВАТ ПРЕДМЕТОВ И РИСОВАНИЕ РУКАМИ)
+        // =========================================================================
+        function createArtistHandMesh(isLeft) {
+            const hand = new THREE.Group();
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.65 });
+            const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+
+            const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.085), skinMat);
+            hand.add(palm);
+
+            const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.09, 14), sleeveMat);
+            cuff.rotation.x = Math.PI / 2;
+            cuff.position.z = 0.075;
+            hand.add(cuff);
+
+            // Указательный палец (можно рисовать даже пальцем!)
+            const indexFinger = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.055, 10), skinMat);
+            indexFinger.rotation.x = Math.PI / 2;
+            indexFinger.position.set(isLeft ? 0.022 : -0.022, 0.004, -0.065);
+            hand.add(indexFinger);
+
+            return hand;
+        }
+
+        const ctrl0 = renderer.xr.getController(0);
+        const ctrl1 = renderer.xr.getController(1);
+        const hand0 = createArtistHandMesh(true);
+        const hand1 = createArtistHandMesh(false);
+        ctrl0.add(hand0);
+        ctrl1.add(hand1);
+        scene.add(ctrl0, ctrl1);
+
+        const vrHands = [
+            { ctrl: ctrl0, held: null, prevPos: new THREE.Vector3(), vel: new THREE.Vector3(), index: 0 },
+            { ctrl: ctrl1, held: null, prevPos: new THREE.Vector3(), vel: new THREE.Vector3(), index: 1 }
+        ];
+
+        function pulseHaptic(idx, strength = 0.6, duration = 60) {
+            const session = renderer.xr.getSession();
+            if (!session || !session.inputSources) return;
+            let i = 0;
+            for (const src of session.inputSources) {
+                if (i === idx && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
+                    src.gamepad.hapticActuators[0].pulse(strength, duration);
+                }
+                i++;
+            }
+        }
+
+        function tryGrabNearest(handObj) {
+            const hPos = new THREE.Vector3();
+            handObj.ctrl.getWorldPosition(hPos);
+
+            // Проверка удара по звонку рукой
+            if (hPos.distanceTo(bellGroup.position) < 0.14) {
+                evaluatePainting();
+                pulseHaptic(handObj.index, 0.9, 100);
+                return;
+            }
+
+            let closest = null;
+            let minDist = 0.22;
+            grabbables.forEach(item => {
+                if (item.userData.heldBy) return;
+                const d = hPos.distanceTo(item.position);
+                if (d < minDist) {
+                    minDist = d;
+                    closest = item;
+                }
+            });
+
+            if (closest) {
+                handObj.held = closest;
+                closest.userData.heldBy = handObj;
+                closest.userData.vel.set(0, 0, 0);
+                handObj.ctrl.attach(closest);
+                closest.position.set(0, -0.01, -0.04);
+                closest.rotation.set(0, 0, 0);
+                playSound('grab');
+                pulseHaptic(handObj.index, 0.5, 50);
+            }
+        }
+
+        function releaseHeld(handObj) {
+            if (!handObj.held) return;
+            const item = handObj.held;
+            scene.attach(item);
+            item.userData.vel.copy(handObj.vel).multiplyScalar(1.35);
+            item.userData.heldBy = null;
+            handObj.held = null;
+        }
+
+        // Луч с контроллеров для удобного нажатия на доску заказов
+        const raycaster = new THREE.Raycaster();
+        const tempMat4 = new THREE.Matrix4();
+
+        vrHands.forEach(h => {
+            const line = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1.6)]),
+                new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45 })
+            );
+            h.ctrl.add(line);
+
+            h.ctrl.addEventListener('squeezestart', () => tryGrabNearest(h));
+            h.ctrl.addEventListener('squeezeend', () => releaseHeld(h));
+
+            h.ctrl.addEventListener('selectstart', () => {
+                // Проверяем попадание луча в доску меню
+                tempMat4.identity().extractRotation(h.ctrl.matrixWorld);
+                raycaster.ray.origin.setFromMatrixPosition(h.ctrl.matrixWorld);
+                raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMat4);
+
+                const boardHits = raycaster.intersectObject(wallBoardMesh);
+                if (boardHits.length > 0 && boardHits[0].uv) {
+                    const uy = 1 - boardHits[0].uv.y;
+                    for (const btn of BOARD_BUTTONS) {
+                        if (uy >= btn.yMin && uy <= btn.yMax) {
+                            handleBoardAction(btn.action);
+                            pulseHaptic(h.index, 0.6, 60);
+                            return;
+                        }
+                    }
+                }
+
+                // Проверка клика по звонку
+                const bellHits = raycaster.intersectObject(bellDome);
+                if (bellHits.length > 0) {
+                    evaluatePainting();
+                    pulseHaptic(h.index, 0.9, 100);
+                    return;
+                }
+
+                // Иначе пытаемся схватить предмет
+                if (!h.held) tryGrabNearest(h);
+            });
+
+            h.ctrl.addEventListener('selectend', () => {
+                // Если не зажат grip, оставляем кисть в руке для удобства (как в I Am Cat)
+            });
+        });
+
+        // =========================================================================
+        // 9. ДЕСКТОПНОЕ УПРАВЛЕНИЕ ДЛЯ ТЕСТА МЫШЬЮ
+        // =========================================================================
+        let desktopMode = false;
+        let isMouseDown = false;
+        const mouseVec = new THREE.Vector2();
+
+        document.getElementById('desktop-play-btn').addEventListener('click', () => {
+            desktopMode = true;
+            document.getElementById('hud-overlay').style.display = 'none';
+            document.getElementById('desktop-hint').style.display = 'block';
+            // Берём кисть в руку автоматически на ПК
+            brushObj.position.set(0.15, TABLE_Y + 0.35, -0.58);
+            brushObj.rotation.set(-0.35, 0, 0);
+        });
+
+        window.addEventListener('pointerdown', (e) => {
+            if (!desktopMode) return;
+            isMouseDown = true;
+            lastUV = null;
+
+            mouseVec.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseVec.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouseVec, camera);
+
+            // 1. Клик по банкам с краской
+            const jarMeshes = paintJars.map(j => j.children[1]);
+            const jarHits = raycaster.intersectObjects(jarMeshes);
+            if (jarHits.length > 0) {
+                const parentJar = jarHits[0].object.parent;
+                activePaintColor = parentJar.userData.colorHex;
+                bristlesMat.color.set(activePaintColor);
+                playSound('dip');
+                return;
+            }
+
+            // 2. Клик по звонку сдачи картины
+            const bellHits = raycaster.intersectObjects(bellGroup.children);
+            if (bellHits.length > 0) {
+                evaluatePainting();
+                return;
+            }
+
+            // 3. Клик по доске заказов/магазина
+            const boardHits = raycaster.intersectObject(wallBoardMesh);
+            if (boardHits.length > 0 && boardHits[0].uv) {
+                const uy = 1 - boardHits[0].uv.y;
+                for (const btn of BOARD_BUTTONS) {
+                    if (uy >= btn.yMin && uy <= btn.yMax) {
+                        handleBoardAction(btn.action);
+                        return;
+                    }
+                }
+            }
+
+            // 4. Клик по губке = очистить холст
+            const spongeHits = raycaster.intersectObject(spongeObj);
+            if (spongeHits.length > 0) {
+                clearPlayerCanvas();
+                playSound('brush');
+                return;
+            }
+
+            handleDesktopDraw();
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!desktopMode) return;
+            mouseVec.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseVec.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouseVec, camera);
+
+            // Двигаем кисть за курсором над столом
+            const hitBoard = raycaster.intersectObject(playerBoard);
+            if (hitBoard.length > 0) {
+                const pt = hitBoard[0].point;
+                brushObj.position.set(pt.x, pt.y + 0.04, pt.z + 0.17);
+                if (isMouseDown && hitBoard[0].uv) {
+                    paintAtUV(hitBoard[0].uv.x, hitBoard[0].uv.y, e.shiftKey);
+                }
+            } else {
+                lastUV = null;
+                brushObj.position.set(mouseVec.x * 0.65, TABLE_Y + 0.25 + mouseVec.y * 0.25, -0.52);
+            }
+        });
+
+        window.addEventListener('pointerup', () => {
+            isMouseDown = false;
+            lastUV = null;
+        });
+
+        function handleDesktopDraw() {
+            const hitBoard = raycaster.intersectObject(playerBoard);
+            if (hitBoard.length > 0 && hitBoard[0].uv) {
+                paintAtUV(hitBoard[0].uv.x, hitBoard[0].uv.y, false);
+            }
+        }
+
+        // =========================================================================
+        // 10. ВХОД В WEBXR НА META QUEST 3 / 3S
+        // =========================================================================
+        const enterVrBtn = document.getElementById('enter-vr-btn');
+        enterVrBtn.addEventListener('click', async () => {
+            if (!navigator.xr) {
+                enterVrBtn.textContent = 'Открой в браузере Meta Quest 3 / 3S';
+                return;
+            }
+            try {
+                const ok = await navigator.xr.isSessionSupported('immersive-vr');
+                if (!ok) {
+                    enterVrBtn.textContent = 'Шлем Quest 3 / 3S не обнаружен';
+                    return;
+                }
+                const session = await navigator.xr.requestSession('immersive-vr', {
+                    optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+                });
+                renderer.xr.setSession(session);
+                document.getElementById('hud-overlay').style.display = 'none';
+                playSound('bell');
+
+                session.addEventListener('end', () => {
+                    document.getElementById('hud-overlay').style.display = 'flex';
+                });
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Инициализируем первый заказ
+        setOrder(0);
+
+        // =========================================================================
+        // 11. ГЛАВНЫЙ ЦИКЛ ФИЗИКИ, РИСОВАНИЯ РУКАМИ И АНИМАЦИИ
+        // =========================================================================
+        const clock = new THREE.Clock();
+        const worldTipPos = new THREE.Vector3();
+        const localTipPos = new THREE.Vector3();
+
+        renderer.setAnimationLoop(() => {
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            if (bellCooldown > 0) bellCooldown -= dt;
+
+            // Анимация ухода покупателя после оценки
+            if (buyerGroup.visible) {
+                buyerTimer -= dt;
+                if (buyerTimer <= 0) {
+                    buyerGroup.visible = false;
+                }
+            }
+
+            // Гравитация пачек денег на столе
+            cashStacks.forEach(bill => {
+                if (bill.position.y > TABLE_Y + 0.01) {
+                    bill.position.y = Math.max(TABLE_Y + 0.01, bill.position.y - dt * 0.6);
+                }
+            });
+
+            // Физика свободных предметов (если кинул со стола — падают на пол и возвращаются)
+            grabbables.forEach(item => {
+                if (item.userData.heldBy || (desktopMode && item === brushObj)) return;
+                const onDeskX = Math.abs(item.position.x) < 0.9;
+                const onDeskZ = item.position.z > -1.06 && item.position.z < -0.18;
+                const floorLevel = (onDeskX && onDeskZ && item.position.y >= TABLE_Y - 0.02) ? TABLE_Y + 0.02 : 0.03;
+
+                if (item.position.y > floorLevel || item.userData.vel.lengthSq() > 0.001) {
+                    item.userData.vel.y -= 9.8 * dt;
+                    item.position.addScaledVector(item.userData.vel, dt);
+                    if (item.position.y <= floorLevel) {
+                        item.position.y = floorLevel;
+                        if (Math.abs(item.userData.vel.y) > 0.8) playSound('bonk');
+                        item.userData.vel.y *= -0.25;
+                        item.userData.vel.x *= 0.75;
+                        item.userData.vel.z *= 0.75;
+                    }
+                    // Если предмет улетел далеко за пределы студии — возвращаем на стол
+                    if (item.position.length() > 4.5) {
+                        item.position.copy(item.userData.homePos);
+                        item.userData.vel.set(0, 0, 0);
+                    }
+                }
+            });
+
+            // Взаимодействие в VR (макание в банки и рисование по холсту!)
+            if (renderer.xr.isPresenting) {
+                let anyPaintingThisFrame = false;
+
+                vrHands.forEach(h => {
+                    const curPos = new THREE.Vector3();
+                    h.ctrl.getWorldPosition(curPos);
+                    if (dt > 0) h.vel.subVectors(curPos, h.prevPos).divideScalar(dt);
+                    h.prevPos.copy(curPos);
+
+                    // Определяем активную точку касания: кончик кисти, губка или указательный палец
+                    let activeTool = 'finger';
+                    if (h.held && h.held.userData.kind === 'brush') {
+                        brushTipPoint.getWorldPosition(worldTipPos);
+                        activeTool = 'brush';
+                    } else if (h.held && h.held.userData.kind === 'sponge') {
+                        h.held.getWorldPosition(worldTipPos);
+                        activeTool = 'sponge';
+                    } else {
+                        worldTipPos.copy(curPos);
+                        worldTipPos.z -= 0.06;
+                    }
+
+                    // 1. Макание кисти или пальца в банки с краской
+                    if (activeTool === 'brush' || activeTool === 'finger') {
+                        for (const jar of paintJars) {
+                            const jarTop = jar.position.clone();
+                            jarTop.y += 0.05;
+                            if (worldTipPos.distanceTo(jarTop) < 0.055) {
+                                if (activePaintColor !== jar.userData.colorHex) {
+                                    activePaintColor = jar.userData.colorHex;
+                                    bristlesMat.color.set(activePaintColor);
+                                    playSound('dip');
+                                    pulseHaptic(h.index, 0.7, 70);
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Рисование или стирание при касании холста
+                    localTipPos.copy(worldTipPos);
+                    playerBoard.worldToLocal(localTipPos);
+                    // Размер холста 0.48 x 0.48 -> локальные координаты X, Y в [-0.24, 0.24]
+                    if (
+                        Math.abs(localTipPos.x) <= 0.24 &&
+                        Math.abs(localTipPos.y) <= 0.24 &&
+                        Math.abs(localTipPos.z) < 0.045
+                    ) {
+                        const u = (localTipPos.x + 0.24) / 0.48;
+                        const v = (localTipPos.y + 0.24) / 0.48;
+                        paintAtUV(u, v, activeTool === 'sponge');
+                        anyPaintingThisFrame = true;
+                        pulseHaptic(h.index, 0.25, 25);
+                    }
+                });
+
+                if (!anyPaintingThisFrame) {
+                    lastUV = null;
+                }
+            }
+
+            renderer.render(scene, camera);
+        });
+    </script>
+</body>
+</html>
