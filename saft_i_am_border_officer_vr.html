@@ -1,0 +1,2707 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SAFT: I Am Border Officer VR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --saft-bg: #050505;
+    --saft-blue: #1E6BFF;
+    --saft-orange: #FF6B00;
+    --saft-green: #16C784;
+    --saft-red: #FF3B30;
+    --saft-panel: rgba(8, 10, 16, 0.86);
+    --saft-border: rgba(30, 107, 255, 0.35);
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--saft-bg);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #F2F5FA;
+  }
+  #game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Subtle top bar for Desktop (hidden automatically in VR) */
+  #desktop-hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .hud-pill {
+    pointer-events: auto;
+    background: var(--saft-panel);
+    border: 1px solid var(--saft-border);
+    backdrop-filter: blur(8px);
+    border-radius: 12px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .saft-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #fff;
+  }
+  .saft-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--saft-blue);
+    box-shadow: 0 0 10px var(--saft-blue);
+  }
+  .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #C7D2E6;
+  }
+  .stat-val { color: #fff; font-variant-numeric: tabular-nums; }
+  .strikes-wrap { display: flex; gap: 4px; }
+  .strike-led {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.25);
+    transition: all 0.25s;
+  }
+  .strike-led.active {
+    background: var(--saft-red);
+    box-shadow: 0 0 10px var(--saft-red);
+    border-color: #ff9a95;
+  }
+
+  .hud-actions {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .btn-top {
+    background: var(--saft-panel);
+    border: 1px solid var(--saft-border);
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.12s, background 0.15s, border-color 0.15s;
+  }
+  .btn-top:hover { background: rgba(30, 107, 255, 0.28); border-color: var(--saft-blue); }
+  .btn-top:active { transform: scale(0.96); }
+  .btn-vr {
+    background: linear-gradient(135deg, #1E6BFF, #0044CC);
+    border: 1px solid #6EA4FF;
+    box-shadow: 0 0 16px rgba(30, 107, 255, 0.4);
+  }
+  .btn-vr:hover { background: linear-gradient(135deg, #337BFF, #1455DD); }
+
+  /* Speech / Visitor subtitle banner */
+  #visitor-speech {
+    position: fixed;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(560px, 92vw);
+    background: rgba(8, 10, 16, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-left: 4px solid var(--saft-blue);
+    border-radius: 12px;
+    padding: 10px 16px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 18;
+    opacity: 0;
+    transition: opacity 0.25s, border-color 0.3s;
+  }
+  #visitor-speech.visible { opacity: 1; }
+  #visitor-speech.creepy {
+    border-left-color: var(--saft-red);
+    background: rgba(18, 4, 8, 0.92);
+    box-shadow: 0 0 28px rgba(255, 59, 48, 0.3);
+  }
+  #speech-name {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #8BA3CE;
+    margin-bottom: 3px;
+    font-weight: 700;
+  }
+  #speech-text {
+    font-size: 15px;
+    font-weight: 600;
+    color: #F7FAFF;
+    line-height: 1.35;
+  }
+
+  /* Bottom interactive desk controls for desktop / touch play */
+  #desk-controls {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 96vw;
+    z-index: 20;
+    pointer-events: auto;
+  }
+  .desk-btn {
+    background: var(--saft-panel);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #EEF3FC;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: transform 0.12s, background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    backdrop-filter: blur(8px);
+  }
+  .desk-btn:hover { transform: translateY(-2px); border-color: var(--saft-blue); background: rgba(20, 32, 56, 0.92); }
+  .desk-btn:active { transform: scale(0.96); }
+  .desk-btn.active { border-color: var(--saft-orange); box-shadow: 0 0 14px rgba(255, 107, 0, 0.4); }
+  .desk-btn.approve { border-color: rgba(22, 199, 132, 0.55); }
+  .desk-btn.approve:hover { background: rgba(22, 199, 132, 0.22); border-color: var(--saft-green); }
+  .desk-btn.deny { border-color: rgba(255, 59, 48, 0.55); }
+  .desk-btn.deny:hover { background: rgba(255, 59, 48, 0.22); border-color: var(--saft-red); }
+  .desk-btn.lever { border-color: rgba(255, 107, 0, 0.65); background: rgba(255, 107, 0, 0.16); }
+  .desk-btn.lever:hover { background: rgba(255, 107, 0, 0.3); border-color: var(--saft-orange); }
+  .desk-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+  /* Inspection overlay for Passport / Ticket / X-Ray on Desktop */
+  #inspect-overlay {
+    position: fixed;
+    right: 16px;
+    top: 68px;
+    width: min(320px, 88vw);
+    background: rgba(8, 11, 18, 0.94);
+    border: 1px solid var(--saft-border);
+    border-radius: 16px;
+    padding: 12px;
+    z-index: 25;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  }
+  #inspect-overlay.open { display: flex; }
+  .inspect-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #9BB8EE;
+  }
+  .inspect-close {
+    background: rgba(255,255,255,0.1);
+    border: none;
+    color: #fff;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 800;
+  }
+  .inspect-close:hover { background: rgba(255, 59, 48, 0.45); }
+  #inspect-canvas {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: #0c1018;
+  }
+  #inspect-hint {
+    font-size: 12px;
+    color: #A7B7D3;
+    line-height: 1.35;
+  }
+
+  /* Rules modal */
+  #rules-modal {
+    position: fixed;
+    left: 16px;
+    top: 68px;
+    width: min(290px, 86vw);
+    background: rgba(10, 12, 18, 0.94);
+    border: 1px solid rgba(255, 107, 0, 0.5);
+    border-radius: 14px;
+    padding: 14px;
+    z-index: 24;
+    display: none;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.6);
+  }
+  #rules-modal.open { display: block; }
+  #rules-modal h3 {
+    margin: 0 0 8px 0;
+    font-size: 13px;
+    color: var(--saft-orange);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  #rules-modal ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #D8E2F2;
+  }
+  #rules-modal li { margin-bottom: 4px; }
+
+  /* Toast feedback */
+  #toast {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.92);
+    padding: 14px 24px;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 35;
+    transition: opacity 0.2s, transform 0.2s;
+    text-align: center;
+    max-width: 88vw;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #toast.good { background: rgba(16, 128, 84, 0.94); border: 2px solid #4DF2B2; color: #fff; }
+  #toast.bad { background: rgba(180, 22, 26, 0.95); border: 2px solid #FF8A80; color: #fff; }
+  #toast.warn { background: rgba(185, 86, 0, 0.95); border: 2px solid #FFB366; color: #fff; }
+
+  /* Jumpscare & Alarm vignette */
+  #alarm-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 15;
+    opacity: 0;
+    transition: opacity 0.15s;
+    background: radial-gradient(circle, transparent 42%, rgba(255, 20, 20, 0.65) 100%);
+  }
+  #alarm-vignette.active { opacity: 1; animation: alarmPulse 0.45s infinite alternate; }
+  @keyframes alarmPulse {
+    from { opacity: 0.25; }
+    to { opacity: 0.92; }
+  }
+
+  /* Start / Game Over screen */
+  #start-screen, #gameover-screen {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 35%, rgba(18, 32, 62, 0.92), rgba(5, 5, 8, 0.97));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: 20px;
+  }
+  #gameover-screen { display: none; }
+  .menu-card {
+    width: min(500px, 94vw);
+    background: rgba(10, 13, 20, 0.94);
+    border: 1px solid rgba(30, 107, 255, 0.45);
+    border-radius: 22px;
+    padding: 26px 24px;
+    text-align: center;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+  }
+  .menu-tag {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(30, 107, 255, 0.18);
+    border: 1px solid rgba(30, 107, 255, 0.5);
+    color: #7BB0FF;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 10px;
+  }
+  .menu-title {
+    margin: 0 0 8px 0;
+    font-size: clamp(24px, 5vw, 32px);
+    font-weight: 900;
+    line-height: 1.15;
+  }
+  .menu-title span { color: var(--saft-orange); }
+  .menu-desc {
+    margin: 0 0 18px 0;
+    font-size: 14px;
+    color: #B4C2DC;
+    line-height: 1.5;
+  }
+  .menu-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+    text-align: left;
+  }
+  .menu-tip {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    color: #D2DCF0;
+  }
+  .menu-tip b { color: #fff; display: block; margin-bottom: 2px; }
+  .menu-btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #1E6BFF, #0A4AD8);
+    border: 1px solid #72A8FF;
+    color: #fff;
+    padding: 13px 22px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(30, 107, 255, 0.35);
+    transition: transform 0.14s, filter 0.15s;
+  }
+  .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.08); }
+  .btn-orange {
+    background: linear-gradient(135deg, #FF6B00, #CC4B00);
+    border: 1px solid #FFA366;
+    box-shadow: 0 10px 26px rgba(255, 107, 0, 0.35);
+  }
+  .hover-hint {
+    position: fixed;
+    bottom: 74px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(5, 8, 14, 0.85);
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #DCE7FB;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 19;
+  }
+  .hover-hint.show { opacity: 1; }
+
+  @media (max-width: 640px) {
+    .hud-pill { padding: 6px 10px; gap: 8px; font-size: 11.5px; }
+    .desk-btn { padding: 8px 10px; font-size: 12px; }
+    .menu-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+<div id="alarm-vignette"></div>
+
+<div id="desktop-hud">
+  <div class="hud-pill">
+    <div class="saft-badge"><span class="saft-dot"></span> SAFT КПП-07</div>
+    <div class="stat-item">Счёт: <span class="stat-val" id="hud-score">0</span></div>
+    <div class="stat-item">Гости: <span class="stat-val" id="hud-count">0</span></div>
+    <div class="stat-item">Ошибки:
+      <div class="strikes-wrap">
+        <span class="strike-led" id="led-0"></span>
+        <span class="strike-led" id="led-1"></span>
+        <span class="strike-led" id="led-2"></span>
+      </div>
+    </div>
+  </div>
+  <div class="hud-actions">
+    <button class="btn-top" id="btn-rules" type="button">📋 Правила</button>
+    <button class="btn-top" id="btn-mute" type="button">🔊 Звук</button>
+    <button class="btn-top btn-vr" id="btn-vr-top" type="button">🥽 VR Quest 3S</button>
+  </div>
+</div>
+
+<div id="visitor-speech">
+  <div id="speech-name">ПОСЕТИТЕЛЬ</div>
+  <div id="speech-text">...</div>
+</div>
+
+<div id="rules-modal">
+  <h3>📋 Инструкция КПП SAFT</h3>
+  <ul>
+    <li><b>Год сейчас: 2026.</b> Просроченные паспорта (&lt; 2026) — <b>ОТКАЗ</b>!</li>
+    <li><b>Сверяй лицо и фото:</b> кот вместо лица, лишние глаза или другая дата — <b>ОТКАЗ</b>!</li>
+    <li><b>Рентген чемодана:</b> уточки, колбаса, баян, кот — <b>МОЖНО</b>. Бомба, нож, бластер, щупальца, череп — <b>ОТКАЗ</b>!</li>
+    <li><b>Аномалии:</b> если гость не моргает, дёргает головой или свет мигает — проверяй вдвойне! Пропустишь шпиона — <b>ТРЕВОГА</b>!</li>
+  </ul>
+</div>
+
+<div id="inspect-overlay">
+  <div class="inspect-head">
+    <span id="inspect-title">ПАСПОРТ</span>
+    <button class="inspect-close" id="inspect-close" type="button">✕</button>
+  </div>
+  <canvas id="inspect-canvas" width="512" height="360"></canvas>
+  <div id="inspect-hint">Сверь фото, срок действия и имя с гостем в окне.</div>
+</div>
+
+<div class="hover-hint" id="hover-hint">Кликни, чтобы взаимодействовать</div>
+
+<div id="desk-controls">
+  <button class="desk-btn" id="act-passport" type="button">🛂 Паспорт [1]</button>
+  <button class="desk-btn" id="act-ticket" type="button">🎫 Билет [2]</button>
+  <button class="desk-btn" id="act-xray" type="button">📡 Рентген [3]</button>
+  <button class="desk-btn approve" id="act-green" type="button">✅ Штамп [G]</button>
+  <button class="desk-btn deny" id="act-red" type="button">❌ Отказ [R]</button>
+  <button class="desk-btn lever" id="act-lever" type="button">🚧 Рычаг [Space]</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="start-screen">
+  <div class="menu-card">
+    <div class="menu-tag">SAFT OS • WEBXR QUEST 3S + DESKTOP</div>
+    <h1 class="menu-title">SAFT: <span>I Am Border Officer</span> VR</h1>
+    <p class="menu-desc">
+      Добро пожаловать на дневную смену КПП-07! Проверяй странных гостей, просвечивай чемоданы, шлёпай штампы и дёргай рычаг шлагбаума. Днём тут смешно... пока к окну не подойдёт тот, кто не моргает.
+    </p>
+    <div class="menu-grid">
+      <div class="menu-tip"><b>🛂 Документы руками</b>Хватай паспорт и билет в VR (или кликай на столе), сверяй фото и срок (2026+).</div>
+      <div class="menu-tip"><b>📡 Рентген SAFT</b>Просвечивай чемоданы: уточки и колбаса ок, но бомбы и щупальца — в бан!</div>
+      <div class="menu-tip"><b>🟢🔴 Штамп и Рычаг</b>Ставь зелёный/красный штамп и дёргай рычаг шлагбаума.</div>
+      <div class="menu-tip"><b>🚨 Шпионы и Аномалии</b>Пропустил шпиона или подмену? Сирена, темнота и сюрприз в окне!</div>
+    </div>
+    <div class="menu-btns">
+      <button class="btn-primary" id="btn-start-desktop" type="button">▶ Начать смену</button>
+      <button class="btn-primary btn-orange" id="btn-start-vr" type="button">🥽 Войти в VR (Quest 3S)</button>
+    </div>
+  </div>
+</div>
+
+<div id="gameover-screen">
+  <div class="menu-card">
+    <div class="menu-tag" style="border-color:rgba(255,59,48,0.6);color:#FF8B85;background:rgba(255,59,48,0.16);">СМЕНА ОКОНЧЕНА</div>
+    <h1 class="menu-title" id="go-title">КПП-07 <span>ПОД ТРЕВОГОЙ!</span></h1>
+    <p class="menu-desc" id="go-desc">Слишком много ошибок на посту. Шпионы прорвались через границу!</p>
+    <div class="menu-grid">
+      <div class="menu-tip"><b>🏆 Финальный счёт</b><span id="go-score">0</span> очков</div>
+      <div class="menu-tip"><b>🛂 Проверено гостей</b><span id="go-guests">0</span> чел.</div>
+      <div class="menu-tip"><b>⭐ Лучший рекорд</b><span id="go-best">0</span> очков</div>
+      <div class="menu-tip"><b>🚨 Поймано угроз</b><span id="go-caught">0</span> шт.</div>
+    </div>
+    <div class="menu-btns">
+      <button class="btn-primary" id="btn-restart" type="button">🔄 Новая смена</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // =========================================================================
+  // 1. PROCEDURAL WEB AUDIO ENGINE (SFX, AMBIENCE, HORROR DRONE, SIREN)
+  // =========================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.droneOsc = null;
+      this.droneGain = null;
+      this.alarmInterval = null;
+      this.ambienceStarted = false;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.startAmbience();
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.droneGain && this.ctx) {
+        this.droneGain.gain.setTargetAtTime(this.muted ? 0 : this.targetDrone, this.ctx.currentTime, 0.1);
+      }
+      return this.muted;
+    }
+
+    startAmbience() {
+      if (this.ambienceStarted || !this.ctx) return;
+      this.ambienceStarted = true;
+      this.targetDrone = 0.0;
+
+      // Low horror sub-bass drone (volume raised when creepy visitor approaches)
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 46;
+      osc2.type = 'sine';
+      osc2.frequency.value = 49.5;
+      filter.type = 'lowpass';
+      filter.frequency.value = 120;
+      gain.gain.value = 0.0001;
+      osc.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc2.start();
+      this.droneOsc = osc;
+      this.droneGain = gain;
+    }
+
+    setCreepyLevel(level) {
+      this.targetDrone = level * 0.14;
+      if (!this.ctx || !this.droneGain) return;
+      const val = this.muted ? 0.0001 : Math.max(0.0001, this.targetDrone);
+      this.droneGain.gain.setTargetAtTime(val, this.ctx.currentTime, 0.45);
+    }
+
+    playPaper() {
+      if (this.muted || !this.ctx) return;
+      const dur = 0.12;
+      const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * dur, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.04));
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1800;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.25;
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(this.ctx.destination);
+      src.start();
+    }
+
+    playStamp(isGreen) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isGreen ? 170 : 120, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+      g.gain.setValueAtTime(0.55, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+
+      // Crisp chime or dull buzz accent
+      const acc = this.ctx.createOscillator();
+      const ag = this.ctx.createGain();
+      acc.type = isGreen ? 'sine' : 'sawtooth';
+      acc.frequency.setValueAtTime(isGreen ? 660 : 140, now + 0.04);
+      if (isGreen) acc.frequency.setValueAtTime(880, now + 0.1);
+      ag.gain.setValueAtTime(0.14, now + 0.04);
+      ag.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      acc.connect(ag);
+      ag.connect(this.ctx.destination);
+      acc.start(now + 0.04);
+      acc.stop(now + 0.24);
+    }
+
+    playXray(isDanger) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.linearRampToValueAtTime(isDanger ? 920 : 620, now + 0.35);
+      g.gain.setValueAtTime(0.16, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.44);
+
+      if (isDanger) {
+        for (let i = 0; i < 3; i++) {
+          const b = this.ctx.createOscillator();
+          const bg = this.ctx.createGain();
+          b.type = 'square';
+          b.frequency.value = 880;
+          bg.gain.setValueAtTime(0.12, now + 0.38 + i * 0.14);
+          bg.gain.exponentialRampToValueAtTime(0.001, now + 0.46 + i * 0.14);
+          b.connect(bg);
+          bg.connect(this.ctx.destination);
+          b.start(now + 0.38 + i * 0.14);
+          b.stop(now + 0.48 + i * 0.14);
+        }
+      }
+    }
+
+    playLever() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(95, now);
+      osc.frequency.linearRampToValueAtTime(160, now + 0.45);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = 400;
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.52);
+    }
+
+    playVoice(isCreepy) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const count = isCreepy ? 4 : 5;
+      for (let i = 0; i < count; i++) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = isCreepy ? 'sawtooth' : 'triangle';
+        const base = isCreepy ? 85 : 220 + Math.random() * 140;
+        osc.frequency.setValueAtTime(base + (Math.random() - 0.5) * 40, now + i * 0.08);
+        g.gain.setValueAtTime(isCreepy ? 0.14 : 0.1, now + i * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.07);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now + i * 0.08);
+        osc.stop(now + i * 0.08 + 0.08);
+      }
+    }
+
+    playGlassBang() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.25);
+      g.gain.setValueAtTime(0.75, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+
+    playSuccess() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.14, now + idx * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.2);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.22);
+      });
+    }
+
+    playSadTrombone() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [311, 293, 277, 246].forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.value = 650;
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        if (idx === 3) osc.frequency.linearRampToValueAtTime(210, now + idx * 0.16 + 0.35);
+        g.gain.setValueAtTime(0.14, now + idx * 0.16);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + (idx === 3 ? 0.38 : 0.15));
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.4);
+      });
+    }
+
+    playAlarmAndScare(isAnomaly) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      // Siren klaxon bursts
+      for (let i = 0; i < 4; i++) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(480, now + i * 0.42);
+        osc.frequency.linearRampToValueAtTime(780, now + i * 0.42 + 0.22);
+        osc.frequency.linearRampToValueAtTime(480, now + i * 0.42 + 0.4);
+        g.gain.setValueAtTime(0.22, now + i * 0.42);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.42 + 0.4);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now + i * 0.42);
+        osc.stop(now + i * 0.42 + 0.41);
+      }
+
+      if (isAnomaly) {
+        // Distorted horror screech + bass impact
+        const osc = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc2.type = 'square';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.18);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.9);
+        osc2.frequency.setValueAtTime(173, now);
+        osc2.frequency.exponentialRampToValueAtTime(1040, now + 0.2);
+        g.gain.setValueAtTime(0.32, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+        osc.connect(g);
+        osc2.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc2.start(now);
+        osc.stop(now + 1.0);
+        osc2.stop(now + 1.0);
+      }
+    }
+  }
+
+  const sfx = new SoundEngine();
+
+  // =========================================================================
+  // 2. VISITOR TEMPLATES (FUNNY + GOOFY SPIES + CREEPY ANOMALIES)
+  // =========================================================================
+  const VISITORS = [
+    {
+      id: 'borisych',
+      name: 'Дед Борисыч',
+      passportName: 'БОРИСЫЧ И.П.',
+      ticketName: 'БОРИСЫЧ И.П.',
+      country: 'СОЛНЕЧНАЯ САФТИЯ',
+      birth: '1958',
+      expiry: 2028,
+      purpose: 'Подарить тёще 14 уточек',
+      speech: 'Здорово, сынок! Везу тёще 14 резиновых уточек, всё по закону!',
+      denyQuote: 'Эх ты! Тёща без уточек останется, поставлю 1 звезду!',
+      approveQuote: 'Красавчик! Кря-кря тебе в карму!',
+      shouldApprove: true,
+      isCreepy: false,
+      threatType: 'none',
+      reason: 'Документы в норме, уточки разрешены.',
+      skin: '#F1C29B',
+      coat: '#3B5E47',
+      hat: 'ushanka',
+      glasses: false,
+      mustache: true,
+      eyeStyle: 'normal',
+      photoMismatch: 'none',
+      luggageType: 'ducks',
+      luggageLabel: '14 РЕЗИНОВЫХ УТОЧЕК (ОК)'
+    },
+    {
+      id: 'vasya_spy',
+      name: 'Вася «Не Шпион»',
+      passportName: 'ВАСИЛИЙ П.',
+      ticketName: 'ВАСИЛИЙ П.',
+      country: 'СЫРСТАН',
+      birth: '1988',
+      expiry: 1998,
+      purpose: 'Обычный туризм (не взрыв)',
+      speech: 'Привет! Я точно не шпион. А тикает в сумке... эээ... будильник!',
+      denyQuote: 'Чёрт! Надо было кота получше вклеить!',
+      approveQuote: 'ХА-ХА! Граница прорвана! МИССИЯ ВЫПОЛНЕНА!',
+      shouldApprove: false,
+      isCreepy: false,
+      threatType: 'spy',
+      reason: 'Просроченный паспорт (1998), фото кота и БОМБА в чемодане!',
+      skin: '#EAC09E',
+      coat: '#2E2F36',
+      hat: 'fedora',
+      glasses: true,
+      mustache: true,
+      eyeStyle: 'shifty',
+      photoMismatch: 'cat',
+      luggageType: 'bomb',
+      luggageLabel: '⚠ ТИКАЮЩИЙ ДИНАМИТ! ⚠'
+    },
+    {
+      id: 'zina',
+      name: 'Тётя Зина',
+      passportName: 'ЗИНАИДА М.',
+      ticketName: 'ЗИНАИДА М.',
+      country: 'РЕСПУБЛИКА УТКОВО',
+      birth: '1965',
+      expiry: 2029,
+      purpose: 'Везу борщ и колбасу сыну',
+      speech: 'Ой, милок, проверь быстренько — колбаса и банки остынут!',
+      denyQuote: 'Да как так-то?! Там же домашний борщ!',
+      approveQuote: 'Спасибо, золотой! Держи конфетку мысленно!',
+      shouldApprove: true,
+      isCreepy: false,
+      threatType: 'none',
+      reason: 'Честная пассажирка, колбаса разрешена.',
+      skin: '#F4CBB0',
+      coat: '#8E3557',
+      hat: 'scarf',
+      glasses: true,
+      mustache: false,
+      eyeStyle: 'normal',
+      photoMismatch: 'none',
+      luggageType: 'sausage',
+      luggageLabel: 'КОЛБАСА И БАНКИ (ОК)'
+    },
+    {
+      id: 'smiling_neighbor',
+      name: 'Улыбающийся Сосед',
+      passportName: 'ИВАНОВ А.А.',
+      ticketName: 'ИВАНОВ А.А.',
+      country: 'СЕКТОР-00',
+      birth: '1892',
+      expiry: 2027,
+      purpose: 'Мне очень нужно войти.',
+      speech: 'Добрый день. Открой шлагбаум. Я абсолютно обычный человек.',
+      denyQuote: 'Т-ТЫ ПОЖАЛЕЕШЬ... Я ПРИДУ НОЧЬЮ...',
+      approveQuote: 'СПАСИБО... ТЫ ВПУСТИЛ МЕНЯ...',
+      shouldApprove: false,
+      isCreepy: true,
+      threatType: 'anomaly',
+      reason: 'АНОМАЛИЯ: год рождения 1892, пустые глаза на фото и ЩУПАЛЬЦА в чемодане!',
+      skin: '#D6D8D0',
+      coat: '#262930',
+      hat: 'none',
+      glasses: false,
+      mustache: false,
+      eyeStyle: 'hollow',
+      photoMismatch: 'hollow',
+      luggageType: 'tentacle',
+      luggageLabel: '⚠ ЖИВЫЕ ЩУПАЛЬЦА! ⚠'
+    },
+    {
+      id: 'maks_fisher',
+      name: 'Рыбак Макс',
+      passportName: 'МАКСИМ С.',
+      ticketName: 'МАКСИМ С.',
+      country: 'СОЛНЕЧНАЯ САФТИЯ',
+      birth: '1999',
+      expiry: 2030,
+      purpose: 'На реку Сунжу ловить сома',
+      speech: 'Салам! Еду на Сунжу с новой удочкой SAFT Pro, пропустишь?',
+      denyQuote: 'Брат, клёв же уходит! У меня все доки чистые!',
+      approveQuote: 'От души! Привезу тебе сома на 50 кг!',
+      shouldApprove: true,
+      isCreepy: false,
+      threatType: 'none',
+      reason: 'Чистые документы, в сумке снасти и баян.',
+      skin: '#EBC09D',
+      coat: '#1E6BFF',
+      hat: 'cap',
+      glasses: false,
+      mustache: false,
+      eyeStyle: 'normal',
+      photoMismatch: 'none',
+      luggageType: 'accordion',
+      luggageLabel: 'СНАСТИ И БАЯН (ОК)'
+    },
+    {
+      id: 'agent_zero',
+      name: 'Агент 00-Ноль',
+      passportName: 'ПЕТРОВ С.С.',
+      ticketName: 'ДЖЕЙМС БОНДОВ',
+      country: 'ТАЙНОГРАД',
+      birth: '1990',
+      expiry: 2027,
+      purpose: 'Починить кран на базе',
+      speech: 'Я обычный сантехник. Лазер в чемодане — это паяльник!',
+      denyQuote: 'Агент 00-Ноль провалился... Вызываю эвакуацию!',
+      approveQuote: 'Секретные чертежи SAFT теперь мои! Тревога!',
+      shouldApprove: false,
+      isCreepy: false,
+      threatType: 'spy',
+      reason: 'Разные имена в паспорте и билете + ЛАЗЕРНЫЙ БЛАСТЕР в сумке!',
+      skin: '#DFB695',
+      coat: '#181C24',
+      hat: 'none',
+      glasses: true,
+      mustache: false,
+      eyeStyle: 'shifty',
+      photoMismatch: 'none',
+      luggageType: 'blaster',
+      luggageLabel: '⚠ ЛАЗЕРНЫЙ БЛАСТЕР! ⚠'
+    },
+    {
+      id: 'mr_mur',
+      name: 'Мистер Мур',
+      passportName: 'МУРЗИК К.',
+      ticketName: 'МУРЗИК К.',
+      country: 'КОТЛЯНДИЯ',
+      birth: '2018',
+      expiry: 2029,
+      purpose: 'Деловой визит за кормом',
+      speech: 'Мяу. Документы в порядке, кожаный. В чемодане только рыба.',
+      denyQuote: 'Ш-ш-ш! Нагажу тебе в тапки на КПП!',
+      approveQuote: 'Мур-р-р, отличный пограничник!',
+      shouldApprove: true,
+      isCreepy: false,
+      threatType: 'none',
+      reason: 'Законный гражданин Котляндии, в сумке спящий кот и рыба.',
+      skin: '#E09A54',
+      coat: '#2E4369',
+      hat: 'ears',
+      glasses: false,
+      mustache: true,
+      eyeStyle: 'cat',
+      photoMismatch: 'none',
+      luggageType: 'cat_fish',
+      luggageLabel: 'РЫБА И ПОДУШКА (ОК)'
+    },
+    {
+      id: 'shadow_clone',
+      name: 'Тень КПП',
+      passportName: 'ОФИЦЕР ТЫ',
+      ticketName: 'НЕ ОГЛЯДЫВАЙСЯ',
+      country: 'ПУСТОТА',
+      birth: '0000',
+      expiry: 6666,
+      purpose: 'Занять твоё место в будке',
+      speech: 'Ты меня помнишь?.. Я уже проходил здесь вчера... Открой...',
+      denyQuote: 'МЫ ЕЩЁ УВИДИМСЯ ЗА СТЕКЛОМ...',
+      approveQuote: 'ТЕПЕРЬ Я ЗДЕСЬ ОФИЦЕР...',
+      shouldApprove: false,
+      isCreepy: true,
+      threatType: 'anomaly',
+      reason: 'КРИТИЧЕСКАЯ АНОМАЛИЯ: паспорт 6666, светящийся ЧЕРЕП в чемодане!',
+      skin: '#9CA4AE',
+      coat: '#14151A',
+      hat: 'none',
+      glasses: false,
+      mustache: false,
+      eyeStyle: 'red_glow',
+      photoMismatch: 'red_glow',
+      luggageType: 'skull',
+      luggageLabel: '⚠ АНОМАЛЬНЫЙ ЧЕРЕП! ⚠'
+    },
+    {
+      id: 'tolik_avito',
+      name: 'Хитрый Толик',
+      passportName: 'ТОЛИК Б.',
+      ticketName: 'ТОЛИК Б.',
+      country: 'СЫРСТАН',
+      birth: '1993',
+      expiry: 2021,
+      purpose: 'Забрать Quest 3S по скидке',
+      speech: 'Бро, пропусти по-братски! Паспорт чуть старый, но я свой!',
+      denyQuote: 'Ну блин, придётся паспорт продлевать...',
+      approveQuote: 'Проскочил с просрочкой! Начальство уже звонит!',
+      shouldApprove: false,
+      isCreepy: false,
+      threatType: 'spy',
+      reason: 'Просроченный паспорт (2021) + огромный НОЖ в чемодане!',
+      skin: '#ECC3A2',
+      coat: '#6B4423',
+      hat: 'cap',
+      glasses: false,
+      mustache: false,
+      eyeStyle: 'normal',
+      photoMismatch: 'none',
+      luggageType: 'knife',
+      luggageLabel: '⚠ ХОЛОДНОЕ ОРУЖИЕ! ⚠'
+    },
+    {
+      id: 'broken_clone',
+      name: 'Сломанный Клон',
+      passportName: 'СЕРГЕЙ В.',
+      ticketName: 'СЕРГЕЙ В.',
+      country: 'СОЛНЕЧНАЯ САФТИЯ',
+      birth: '1984',
+      expiry: 2028,
+      purpose: 'Просто погулять (голова болит)',
+      speech: 'П-привет... всё х-хорошо... не смотри на мою шею...',
+      denyQuote: 'ХРУСТ! ОШИБКА СИМУЛЯЦИИ!',
+      approveQuote: 'СИСТЕМА ЗАРАЖЕНА! ТРЕВОГА!',
+      shouldApprove: false,
+      isCreepy: true,
+      threatType: 'anomaly',
+      reason: 'АНОМАЛИЯ: 3 глаза на фото, дёргается голова и БИОМАССА в сумке!',
+      skin: '#CBD2C8',
+      coat: '#3B4859',
+      hat: 'none',
+      glasses: false,
+      mustache: false,
+      eyeStyle: 'three_eyes',
+      photoMismatch: 'three_eyes',
+      luggageType: 'tentacle',
+      luggageLabel: '⚠ НЕИЗВЕСТНАЯ БИОМАССА! ⚠'
+    }
+  ];
+
+  // =========================================================================
+  // 3. GAME STATE
+  // =========================================================================
+  const state = {
+    started: false,
+    gameOver: false,
+    score: 0,
+    bestScore: 0,
+    processed: 0,
+    threatsCaught: 0,
+    strikes: 0,
+    maxStrikes: 3,
+    queueIndex: 0,
+    deck: [],
+    currentVisitor: null,
+    phase: 'idle', // 'walking_in' | 'waiting' | 'leaving' | 'alarm'
+    passportOpen: false,
+    passportStamped: null, // null | 'green' | 'red'
+    xrayScanned: false,
+    leverPulled: false,
+    alarmTimer: 0,
+    scareTimer: 0,
+    activeInspect: null, // null | 'passport' | 'ticket' | 'xray'
+    isVR: false,
+    creepyIntensity: 0
+  };
+
+  try {
+    const saved = localStorage.getItem('saft_border_best');
+    if (saved) state.bestScore = parseInt(saved, 10) || 0;
+  } catch (e) {}
+
+  function saveBest() {
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      try { localStorage.setItem('saft_border_best', String(state.bestScore)); } catch (e) {}
+    }
+  }
+
+  // =========================================================================
+  // 4. THREE.JS SCENE, DAYLIGHT CHECKPOINT & BOOTH SETUP
+  // =========================================================================
+  const container = document.getElementById('game-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8CC4F2);
+  scene.fog = new THREE.FogExp2(0x9BCBF0, 0.022);
+
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 120);
+  const playerRig = new THREE.Group();
+  playerRig.position.set(0, 0, 0.45);
+  camera.position.set(0, 1.48, 0);
+  playerRig.add(camera);
+  scene.add(playerRig);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.xr.enabled = true;
+  container.appendChild(renderer.domElement);
+
+  // Lighting (Quest 3S optimized: 1 DirectionalLight + 1 HemisphereLight + Booth & Alarm PointLights)
+  const hemiLight = new THREE.HemisphereLight(0xDCEEFF, 0x5C6358, 0.95);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xFFF6E0, 1.25);
+  sunLight.position.set(8, 15, 6);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
+  scene.add(sunLight);
+
+  const boothLight = new THREE.PointLight(0xE8F3FF, 0.75, 5.5);
+  boothLight.position.set(0, 2.25, 0.1);
+  scene.add(boothLight);
+
+  const alarmLight = new THREE.PointLight(0xFF1A1A, 0, 9);
+  alarmLight.position.set(0.6, 2.25, -0.55);
+  scene.add(alarmLight);
+
+  // Helper to build procedural textures
+  function makeAsphaltTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#3A3E45';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3500; i++) {
+      const v = 45 + Math.floor(Math.random() * 35);
+      g.fillStyle = `rgb(${v},${v},${v + 4})`;
+      g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(8, 8);
+    return tex;
+  }
+
+  function makeStripedTexture(c1, c2) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 === 0 ? c1 : c2;
+      g.fillRect(i * 32, 0, 32, 64);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  // Ground, Road & Environment
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x5B7B4B, roughness: 0.95 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const roadMat = new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 0.85 });
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(10, 60), roadMat);
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(-2.5, 0.01, -4);
+  road.receiveShadow = true;
+  scene.add(road);
+
+  // Sidewalk lane right in front of booth window
+  const walkway = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 0.08, 22),
+    new THREE.MeshStandardMaterial({ color: 0x8F949C, roughness: 0.9 })
+  );
+  walkway.position.set(0, 0.04, -2.5);
+  walkway.receiveShadow = true;
+  scene.add(walkway);
+
+  // Fence & Border Posts
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x2B303A, metalness: 0.5, roughness: 0.5 });
+  for (let i = -8; i <= 8; i++) {
+    if (i >= -3 && i <= 2) continue;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
+    post.position.set(i * 1.4, 1.1, -3.5);
+    scene.add(post);
+  }
+  const fenceBar = new THREE.Mesh(new THREE.BoxGeometry(24, 0.08, 0.08), postMat);
+  fenceBar.position.set(0, 1.9, -3.5);
+  scene.add(fenceBar);
+
+  // Simple stylized pine trees in background
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5A3A22 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2E5A36, roughness: 0.9 });
+  [[-11, -9], [-9, -14], [7, -10], [10, -7], [12, -15], [-14, -5], [5, -18], [-6, -20]].forEach(([tx, tz]) => {
+    const t = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.8, 7), trunkMat);
+    trunk.position.y = 0.9;
+    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.8, 7), leafMat);
+    cone1.position.y = 2.6;
+    const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.2, 7), leafMat);
+    cone2.position.y = 4.0;
+    t.add(trunk, cone1, cone2);
+    t.position.set(tx, 0, tz);
+    scene.add(t);
+  });
+
+  // =========================================================================
+  // 5. CHECKPOINT BOOTH & BARRIER GATE
+  // =========================================================================
+  const boothGroup = new THREE.Group();
+  scene.add(boothGroup);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xD6DCE6, roughness: 0.75 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x161A22, metalness: 0.45, roughness: 0.4 });
+  const saftBlueMat = new THREE.MeshStandardMaterial({ color: 0x1E6BFF, roughness: 0.35, metalness: 0.3 });
+  const saftOrangeMat = new THREE.MeshStandardMaterial({ color: 0xFF6B00, roughness: 0.35, metalness: 0.25 });
+
+  // Booth floor & ceiling
+  const bFloor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 2.2), darkMetalMat);
+  bFloor.position.set(0, 0.05, 0.2);
+  boothGroup.add(bFloor);
+
+  const bRoof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 2.6), darkMetalMat);
+  bRoof.position.set(0, 2.48, 0.1);
+  boothGroup.add(bRoof);
+
+  // SAFT Signboard on roof
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 512; signCanvas.height = 128;
+  const sg = signCanvas.getContext('2d');
+  sg.fillStyle = '#050505';
+  sg.fillRect(0, 0, 512, 128);
+  sg.fillStyle = '#1E6BFF';
+  sg.fillRect(0, 0, 512, 10);
+  sg.fillRect(0, 118, 512, 10);
+  sg.fillStyle = '#FFFFFF';
+  sg.font = 'bold 48px sans-serif';
+  sg.textAlign = 'center';
+  sg.fillText('SAFT BORDER • КПП-07', 256, 80);
+  const signTex = new THREE.CanvasTexture(signCanvas);
+  const roofSign = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.42, 0.08),
+    new THREE.MeshStandardMaterial({ map: signTex })
+  );
+  roofSign.position.set(0, 2.75, -1.15);
+  boothGroup.add(roofSign);
+
+  // Left & Right walls
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 2.2), wallMat);
+  leftWall.position.set(-1.26, 1.25, 0.2);
+  boothGroup.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 2.2), wallMat);
+  rightWall.position.set(1.26, 1.25, 0.2);
+  boothGroup.add(rightWall);
+
+  // Front lower wall under desk + window frame pillars
+  const frontLow = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.92, 0.16), wallMat);
+  frontLow.position.set(0, 0.46, -0.82);
+  boothGroup.add(frontLow);
+
+  const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.6, 0.18), darkMetalMat);
+  pillarL.position.set(-1.18, 1.68, -0.82);
+  const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.6, 0.18), darkMetalMat);
+  pillarR.position.set(1.18, 1.68, -0.82);
+  boothGroup.add(pillarL, pillarR);
+
+  // Semi-transparent glass window (leaves a slot at the bottom for documents)
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xDDF0FF,
+    transparent: true,
+    opacity: 0.16,
+    roughness: 0.08,
+    metalness: 0.1
+  });
+  const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.18, 1.22), glassMat);
+  frontGlass.position.set(0, 1.82, -0.82);
+  boothGroup.add(frontGlass);
+
+  // Alarm rotating red beacon inside booth upper right
+  const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.06, 12), darkMetalMat);
+  beaconBase.position.set(0.85, 2.36, -0.68);
+  const beaconGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x880000,
+    emissive: 0xFF0000,
+    emissiveIntensity: 0.05,
+    transparent: true,
+    opacity: 0.85
+  });
+  const beaconDome = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.13, 12), beaconGlassMat);
+  beaconDome.position.set(0.85, 2.28, -0.68);
+  boothGroup.add(beaconBase, beaconDome);
+
+  // Desk surface
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x222733, roughness: 0.65, metalness: 0.15 });
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.08, 0.92), deskMat);
+  desk.position.set(0, 0.92, -0.36);
+  desk.receiveShadow = true;
+  boothGroup.add(desk);
+
+  // Desk SAFT accent strip
+  const deskTrim = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.025, 0.025), saftBlueMat);
+  deskTrim.position.set(0, 0.95, 0.1);
+  boothGroup.add(deskTrim);
+
+  // Wall Rules Board (on right wall, readable in VR!)
+  const boardCanvas = document.createElement('canvas');
+  boardCanvas.width = 512; boardCanvas.height = 512;
+  const bg = boardCanvas.getContext('2d');
+  bg.fillStyle = '#0D111A';
+  bg.fillRect(0, 0, 512, 512);
+  bg.strokeStyle = '#FF6B00';
+  bg.lineWidth = 10;
+  bg.strokeRect(8, 8, 496, 496);
+  bg.fillStyle = '#FF6B00';
+  bg.font = 'bold 34px sans-serif';
+  bg.fillText('ПРАВИЛА КПП-07', 40, 68);
+  bg.fillStyle = '#E8F0FF';
+  bg.font = 'bold 26px sans-serif';
+  const rulesText = [
+    '1. ГОД СЕЙЧАС: 2026',
+    '   Срок < 2026 -> ОТКАЗ!',
+    '2. СВЕРЯЙ ФОТО И ЛИЦО',
+    '   Кот / 3 глаза -> ОТКАЗ!',
+    '3. РЕНТГЕН ЧЕМОДАНА:',
+    '   Уточки, колбаса -> ОК',
+    '   Бомба, нож, щупальца',
+    '   или череп -> ОТКАЗ!',
+    '4. ПРОПУСТИЛ ШПИОНА:',
+    '   ТРЕВОГА + ШТРАФ!'
+  ];
+  rulesText.forEach((line, idx) => {
+    bg.fillStyle = line.includes('ОТКАЗ') || line.includes('ТРЕВОГА') ? '#FF6B6B' : '#DCE8FF';
+    bg.fillText(line, 36, 128 + idx * 36);
+  });
+  const rulesBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.75, 0.75),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(boardCanvas) })
+  );
+  rulesBoard.position.set(1.18, 1.58, -0.25);
+  rulesBoard.rotation.y = -Math.PI / 2;
+  boothGroup.add(rulesBoard);
+
+  // Diegetic SAFT OS Desk Monitor (left side, shows Score, Strikes, Threat)
+  const monCanvas = document.createElement('canvas');
+  monCanvas.width = 512; monCanvas.height = 320;
+  const monCtx = monCanvas.getContext('2d');
+  const monTex = new THREE.CanvasTexture(monCanvas);
+
+  const monitorGroup = new THREE.Group();
+  monitorGroup.position.set(-0.88, 1.25, -0.58);
+  monitorGroup.rotation.y = 0.42;
+  const monBody = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.05), darkMetalMat);
+  const monScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.49, 0.31),
+    new THREE.MeshBasicMaterial({ map: monTex })
+  );
+  monScreen.position.z = 0.028;
+  const monStand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.2, 8), darkMetalMat);
+  monStand.position.y = -0.24;
+  monitorGroup.add(monBody, monScreen, monStand);
+  boothGroup.add(monitorGroup);
+
+  function updateSaftMonitor() {
+    const c = monCtx;
+    c.fillStyle = '#050914';
+    c.fillRect(0, 0, 512, 320);
+    c.strokeStyle = state.alarmTimer > 0 ? '#FF3B30' : '#1E6BFF';
+    c.lineWidth = 8;
+    c.strokeRect(6, 6, 500, 308);
+    c.fillStyle = state.alarmTimer > 0 ? '#FF3B30' : '#1E6BFF';
+    c.fillRect(10, 10, 492, 50);
+    c.fillStyle = '#FFFFFF';
+    c.font = 'bold 28px sans-serif';
+    c.fillText(state.alarmTimer > 0 ? '🚨 ТРЕВОГА КПП-07!' : 'SAFT OS v2.6 • КПП-07', 28, 44);
+
+    c.fillStyle = '#B9CCF0';
+    c.font = 'bold 24px sans-serif';
+    c.fillText(`СЧЁТ: ${state.score}`, 28, 108);
+    c.fillText(`ГОСТЕЙ: ${state.processed}`, 28, 148);
+    c.fillText(`ОШИБКИ: ${state.strikes} / ${state.maxStrikes}`, 28, 188);
+
+    // Status line
+    let st = 'ОЖИДАНИЕ ГОСТЯ...';
+    let col = '#6EA4FF';
+    if (state.phase === 'waiting') {
+      if (state.passportStamped === 'green') { st = 'ШТАМП: ОДОБРЕНО (РЫЧАГ!)'; col = '#16C784'; }
+      else if (state.passportStamped === 'red') { st = 'ШТАМП: ОТКАЗ (РЫЧАГ!)'; col = '#FF5252'; }
+      else { st = 'ПРОВЕРЬ ДОКИ И ЧЕМОДАН'; col = '#FFAA33'; }
+    } else if (state.alarmTimer > 0) {
+      st = 'НАРУШИТЕЛЬ ПРОРВАЛСЯ!'; col = '#FF3B30';
+    }
+    c.fillStyle = col;
+    c.font = 'bold 24px sans-serif';
+    c.fillText(st, 28, 255);
+    monTex.needsUpdate = true;
+  }
+
+  // Barrier Gate outside the booth (left side of walkway/road)
+  const barrierBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.05, 0.45), saftOrangeMat);
+  barrierBase.position.set(-1.6, 0.52, -2.5);
+  scene.add(barrierBase);
+
+  const barrierPivot = new THREE.Group();
+  barrierPivot.position.set(-1.6, 0.92, -2.5);
+  const barrierArm = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.12, 0.12),
+    new THREE.MeshStandardMaterial({ map: makeStripedTexture('#FF3B30', '#FFFFFF') })
+  );
+  barrierArm.position.set(2.1, 0, 0);
+  barrierPivot.add(barrierArm);
+  scene.add(barrierPivot);
+
+  // =========================================================================
+  // 6. INTERACTIVE DESK PROPS (PASSPORT, TICKET, SUITCASE, X-RAY, STAMPS, LEVER)
+  // =========================================================================
+  const interactables = [];
+
+  // --- A. PASSPORT (Hinged 3D booklet with live CanvasTexture) ---
+  const passCanvas = document.createElement('canvas');
+  passCanvas.width = 512; passCanvas.height = 360;
+  const passCtx = passCanvas.getContext('2d');
+  const passTex = new THREE.CanvasTexture(passCanvas);
+
+  const passportGroup = new THREE.Group();
+  passportGroup.position.set(-0.22, 0.98, -0.35);
+  passportGroup.userData = { type: 'passport', label: 'Паспорт (кликни, чтобы открыть/осмотреть)', homePos: passportGroup.position.clone() };
+
+  const passBack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.012, 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x1A2E5A, roughness: 0.6 })
+  );
+  const passPages = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.27, 0.19),
+    new THREE.MeshBasicMaterial({ map: passTex })
+  );
+  passPages.rotation.x = -Math.PI / 2;
+  passPages.position.y = 0.008;
+
+  // Front cover pivot
+  const passCoverPivot = new THREE.Group();
+  passCoverPivot.position.set(-0.14, 0.012, 0);
+  const coverCanvas = document.createElement('canvas');
+  coverCanvas.width = 256; coverCanvas.height = 360;
+  const cg = coverCanvas.getContext('2d');
+  cg.fillStyle = '#152A54';
+  cg.fillRect(0, 0, 256, 360);
+  cg.strokeStyle = '#E5C158';
+  cg.lineWidth = 8;
+  cg.strokeRect(14, 14, 228, 332);
+  cg.fillStyle = '#E5C158';
+  cg.font = 'bold 34px sans-serif';
+  cg.textAlign = 'center';
+  cg.fillText('ПАСПОРТ', 128, 92);
+  cg.font = '76px sans-serif';
+  cg.fillText('🛂', 128, 205);
+  cg.font = 'bold 22px sans-serif';
+  cg.fillText('SAFT BORDER', 128, 295);
+
+  const passCoverMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.008, 0.2),
+    new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(coverCanvas), roughness: 0.55 })
+  );
+  passCoverMesh.position.set(0.14, 0, 0);
+  passCoverPivot.add(passCoverMesh);
+
+  passportGroup.add(passBack, passPages, passCoverPivot);
+  passportGroup.visible = false;
+  scene.add(passportGroup);
+  interactables.push(passportGroup);
+
+  // --- B. TICKET ---
+  const ticketCanvas = document.createElement('canvas');
+  ticketCanvas.width = 512; ticketCanvas.height = 280;
+  const ticketCtx = ticketCanvas.getContext('2d');
+  const ticketTex = new THREE.CanvasTexture(ticketCanvas);
+
+  const ticketMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.006, 0.14),
+    new THREE.MeshBasicMaterial({ map: ticketTex })
+  );
+  ticketMesh.position.set(0.14, 0.975, -0.32);
+  ticketMesh.rotation.y = 0.08;
+  ticketMesh.userData = { type: 'ticket', label: 'Билет гостя (кликни, чтобы прочитать)', homePos: ticketMesh.position.clone() };
+  ticketMesh.visible = false;
+  scene.add(ticketMesh);
+  interactables.push(ticketMesh);
+
+  // --- C. SUITCASE + X-RAY SCANNER ---
+  const xrayCanvas = document.createElement('canvas');
+  xrayCanvas.width = 512; xrayCanvas.height = 360;
+  const xrayCtx = xrayCanvas.getContext('2d');
+  const xrayTex = new THREE.CanvasTexture(xrayCanvas);
+
+  const xrayGroup = new THREE.Group();
+  xrayGroup.position.set(-0.76, 0.96, -0.18);
+  const xrayPad = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.04, 0.42),
+    darkMetalMat
+  );
+  const xrayArch = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.34, 0.08),
+    saftBlueMat
+  );
+  xrayArch.position.set(0, 0.19, -0.18);
+  const xrayBeam = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.38),
+    new THREE.MeshBasicMaterial({ color: 0x1E6BFF, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+  );
+  xrayBeam.rotation.x = -Math.PI / 2;
+  xrayBeam.position.y = 0.025;
+  xrayGroup.add(xrayPad, xrayArch, xrayBeam);
+  xrayGroup.userData = { type: 'xray', label: 'Рентген-сканер SAFT (просветить чемодан)' };
+  scene.add(xrayGroup);
+  interactables.push(xrayGroup);
+
+  // Suitcase placed by visitor
+  const suitcaseGroup = new THREE.Group();
+  const caseBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.22, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x7A4B2A, roughness: 0.7 })
+  );
+  caseBody.position.y = 0.11;
+  const caseHandle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.05, 0.012, 8, 12, Math.PI),
+    darkMetalMat
+  );
+  caseHandle.position.set(0, 0.22, 0);
+  suitcaseGroup.add(caseBody, caseHandle);
+  suitcaseGroup.position.set(-0.56, 0.96, -0.42);
+  suitcaseGroup.rotation.y = 0.25;
+  suitcaseGroup.userData = { type: 'suitcase', label: 'Чемодан (кликни, чтобы прогнать через рентген)', homePos: suitcaseGroup.position.clone() };
+  suitcaseGroup.visible = false;
+  scene.add(suitcaseGroup);
+  interactables.push(suitcaseGroup);
+
+  // --- D. GREEN & RED STAMPS ---
+  function makeStamp(colorHex, labelText, typeName) {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.03, 0.08),
+      new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 })
+    );
+    base.position.y = 0.015;
+    const handle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.032, 0.09, 10),
+      darkMetalMat
+    );
+    handle.position.y = 0.07;
+    const topKnob = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 10, 10),
+      new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.25 })
+    );
+    topKnob.position.y = 0.12;
+    g.add(base, handle, topKnob);
+    g.userData = { type: typeName, label: labelText };
+    return g;
+  }
+
+  const greenStamp = makeStamp(0x16C784, 'Зелёный штамп «ОДОБРЕНО»', 'stamp_green');
+  greenStamp.position.set(0.46, 0.965, -0.34);
+  greenStamp.userData.homePos = greenStamp.position.clone();
+  scene.add(greenStamp);
+  interactables.push(greenStamp);
+
+  const redStamp = makeStamp(0xFF3B30, 'Красный штамп «ОТКАЗ»', 'stamp_red');
+  redStamp.position.set(0.64, 0.965, -0.34);
+  redStamp.userData.homePos = redStamp.position.clone();
+  scene.add(redStamp);
+  interactables.push(redStamp);
+
+  // --- E. BARRIER LEVER ---
+  const leverBase = new THREE.Group();
+  leverBase.position.set(0.86, 0.96, -0.26);
+  const lBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.22), darkMetalMat);
+  lBox.position.y = 0.04;
+  const leverPivot = new THREE.Group();
+  leverPivot.position.set(0, 0.07, 0);
+  const lRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.28, 8), new THREE.MeshStandardMaterial({ color: 0xCCCCCC, metalness: 0.8 }));
+  lRod.position.y = 0.14;
+  const lBall = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), saftOrangeMat);
+  lBall.position.y = 0.29;
+  leverPivot.add(lRod, lBall);
+  leverPivot.rotation.x = 0.45;
+  leverBase.add(lBox, leverPivot);
+  leverBase.userData = { type: 'lever', label: 'Рычаг шлагбаума (подтвердить решение)' };
+  scene.add(leverBase);
+  interactables.push(leverBase);
+
+  // =========================================================================
+  // 7. PROCEDURAL 3D VISITOR BUILDER & ANIMATION
+  // =========================================================================
+  const visitorRoot = new THREE.Group();
+  scene.add(visitorRoot);
+  let activeVisitorRig = null;
+
+  function buildVisitor3D(v) {
+    while (visitorRoot.children.length) visitorRoot.remove(visitorRoot.children[0]);
+
+    const rig = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: v.skin, roughness: 0.7 });
+    const coatMat = new THREE.MeshStandardMaterial({ color: v.coat, roughness: 0.8 });
+
+    // Torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.32), coatMat);
+    torso.position.y = 1.05;
+    torso.castShadow = true;
+    rig.add(torso);
+
+    // Legs
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x20242C, roughness: 0.9 });
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.2), legMat);
+    legL.position.set(-0.14, 0.34, 0);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.2), legMat);
+    legR.position.set(0.14, 0.34, 0);
+    rig.add(legL, legR);
+
+    // Arms
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.16), coatMat);
+    armL.position.set(-0.37, 1.05, 0.05);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.16), coatMat);
+    armR.position.set(0.37, 1.05, 0.05);
+    rig.add(armL, armR);
+
+    // Head Pivot (for nodding, looking at player, creepy head-twitching)
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 1.52, 0);
+    rig.add(headPivot);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.38, 0.32), skinMat);
+    head.position.y = 0.19;
+    head.castShadow = true;
+    headPivot.add(head);
+
+    // Eyes
+    const eyesGroup = new THREE.Group();
+    headPivot.add(eyesGroup);
+    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: v.eyeStyle === 'hollow' ? 0x050505 : 0xFFFFFF });
+    const pupilColor = v.eyeStyle === 'red_glow' ? 0xFF1A1A : (v.eyeStyle === 'cat' ? 0x16C784 : 0x111111);
+    const pupilMat = new THREE.MeshBasicMaterial({ color: pupilColor });
+
+    function addEye(ex, ey) {
+      const e = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.02), eyeWhiteMat);
+      e.position.set(ex, ey, 0.162);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.035, 0.025), pupilMat);
+      p.position.set(ex, ey, 0.168);
+      eyesGroup.add(e, p);
+    }
+    addEye(-0.075, 0.23);
+    addEye(0.075, 0.23);
+    if (v.eyeStyle === 'three_eyes') {
+      addEye(0, 0.31);
+    }
+
+    // Mouth / Smile
+    const mouthMat = new THREE.MeshBasicMaterial({ color: v.isCreepy ? 0x110000 : 0x6B2D2D });
+    const mouth = new THREE.Mesh(
+      new THREE.BoxGeometry(v.isCreepy ? 0.18 : 0.11, v.isCreepy ? 0.04 : 0.025, 0.02),
+      mouthMat
+    );
+    mouth.position.set(0, 0.11, 0.164);
+    headPivot.add(mouth);
+
+    // Mustache
+    if (v.mustache) {
+      const stache = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.035, 0.03),
+        new THREE.MeshStandardMaterial({ color: 0x3D2B1F })
+      );
+      stache.position.set(0, 0.145, 0.172);
+      headPivot.add(stache);
+    }
+
+    // Glasses
+    if (v.glasses) {
+      const gMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.6 });
+      const gl = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.065, 0.025), gMat);
+      gl.position.set(-0.075, 0.23, 0.175);
+      const gr = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.065, 0.025), gMat);
+      gr.position.set(0.075, 0.23, 0.175);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 0.025), gMat);
+      bridge.position.set(0, 0.235, 0.175);
+      headPivot.add(gl, gr, bridge);
+    }
+
+    // Hats / Accessories
+    if (v.hat === 'ushanka') {
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.36), new THREE.MeshStandardMaterial({ color: 0x4A3A2B }));
+      h.position.y = 0.38;
+      headPivot.add(h);
+    } else if (v.hat === 'fedora') {
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.025, 16), new THREE.MeshStandardMaterial({ color: 0x1B1D24 }));
+      brim.position.y = 0.38;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.16, 16), new THREE.MeshStandardMaterial({ color: 0x1B1D24 }));
+      crown.position.y = 0.46;
+      headPivot.add(brim, crown);
+    } else if (v.hat === 'cap') {
+      const capTop = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.34), saftBlueMat);
+      capTop.position.y = 0.39;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.18), saftOrangeMat);
+      visor.position.set(0, 0.35, 0.2);
+      headPivot.add(capTop, visor);
+    } else if (v.hat === 'scarf') {
+      const sc = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.35), new THREE.MeshStandardMaterial({ color: 0xD64572 }));
+      sc.position.set(0, 0.24, -0.04);
+      headPivot.add(sc);
+    } else if (v.hat === 'ears') {
+      const earMat = new THREE.MeshStandardMaterial({ color: 0xE09A54 });
+      const eL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), earMat);
+      eL.position.set(-0.11, 0.44, 0);
+      const eR = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), earMat);
+      eR.position.set(0.11, 0.44, 0);
+      headPivot.add(eL, eR);
+    }
+
+    rig.position.set(0, 0, -5.8);
+    visitorRoot.add(rig);
+    activeVisitorRig = { rig, headPivot, eyesGroup, mouth, legL, legR, armL, armR, blinkTimer: 2 };
+  }
+
+  // =========================================================================
+  // 8. CANVAS RENDERERS FOR PASSPORT, TICKET & X-RAY
+  // =========================================================================
+  function drawPassportCanvas(v) {
+    const c = passCtx;
+    c.fillStyle = '#EFE9D8';
+    c.fillRect(0, 0, 512, 360);
+
+    // Center crease
+    c.fillStyle = 'rgba(0,0,0,0.14)';
+    c.fillRect(253, 0, 6, 360);
+
+    // Header band
+    c.fillStyle = '#193566';
+    c.fillRect(0, 0, 512, 46);
+    c.fillStyle = '#F2D06B';
+    c.font = 'bold 20px sans-serif';
+    c.textAlign = 'left';
+    c.fillText('ПАСПОРТ / BORDER PASS', 18, 30);
+    c.textAlign = 'right';
+    c.fillText(v.country, 494, 30);
+
+    // Left page: Photo box
+    c.fillStyle = '#CAD4E3';
+    c.fillRect(24, 68, 170, 200);
+    c.strokeStyle = '#3B4D6B';
+    c.lineWidth = 4;
+    c.strokeRect(24, 68, 170, 200);
+
+    // Draw procedural portrait
+    c.save();
+    c.beginPath();
+    c.rect(26, 70, 166, 196);
+    c.clip();
+
+    if (v.photoMismatch === 'cat') {
+      // Hilarious cat photo glued into Vasya's passport!
+      c.fillStyle = '#D99B52';
+      c.beginPath(); c.arc(109, 175, 56, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.moveTo(60, 145); c.lineTo(75, 95); c.lineTo(100, 130); c.fill();
+      c.beginPath(); c.moveTo(158, 145); c.lineTo(143, 95); c.lineTo(118, 130); c.fill();
+      c.fillStyle = '#18B86A';
+      c.beginPath(); c.arc(88, 168, 11, 0, Math.PI * 2); c.arc(130, 168, 11, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#000';
+      c.fillRect(86, 160, 4, 16); c.fillRect(128, 160, 4, 16);
+      c.fillStyle = '#E87A90';
+      c.beginPath(); c.moveTo(109, 182); c.lineTo(101, 192); c.lineTo(117, 192); c.fill();
+      c.fillStyle = '#333';
+      c.font = 'bold 14px sans-serif';
+      c.textAlign = 'center';
+      c.fillText('МЯУ?', 109, 250);
+    } else {
+      // Portrait shoulders
+      c.fillStyle = v.coat;
+      c.fillRect(45, 218, 128, 60);
+      // Head
+      c.fillStyle = v.skin;
+      c.fillRect(67, 112, 84, 102);
+      // Eyes
+      if (v.photoMismatch === 'hollow') {
+        c.fillStyle = '#000000';
+        c.beginPath(); c.arc(90, 154, 13, 0, Math.PI * 2); c.arc(128, 154, 13, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#000';
+        c.lineWidth = 5;
+        c.beginPath(); c.arc(109, 180, 26, 0.1, Math.PI - 0.1); c.stroke();
+      } else if (v.photoMismatch === 'red_glow') {
+        c.fillStyle = '#111';
+        c.fillRect(79, 145, 22, 16); c.fillRect(117, 145, 22, 16);
+        c.fillStyle = '#FF1A1A';
+        c.beginPath(); c.arc(90, 153, 6, 0, Math.PI * 2); c.arc(128, 153, 6, 0, Math.PI * 2); c.fill();
+      } else if (v.photoMismatch === 'three_eyes') {
+        c.fillStyle = '#FFF';
+        c.fillRect(79, 148, 20, 14); c.fillRect(119, 148, 20, 14); c.fillRect(99, 124, 20, 14);
+        c.fillStyle = '#000';
+        c.fillRect(86, 151, 7, 8); c.fillRect(126, 151, 7, 8); c.fillRect(106, 127, 7, 8);
+      } else {
+        c.fillStyle = '#FFF';
+        c.fillRect(80, 148, 20, 14); c.fillRect(118, 148, 20, 14);
+        c.fillStyle = v.eyeStyle === 'cat' ? '#16C784' : '#111';
+        c.fillRect(87, 151, 8, 9); c.fillRect(125, 151, 8, 9);
+      }
+      if (v.mustache) {
+        c.fillStyle = '#3D2B1F';
+        c.fillRect(85, 174, 48, 10);
+      }
+      if (v.glasses) {
+        c.strokeStyle = '#111';
+        c.lineWidth = 4;
+        c.strokeRect(76, 144, 28, 22);
+        c.strokeRect(114, 144, 28, 22);
+      }
+    }
+    c.restore();
+
+    // Right page: Fields
+    c.textAlign = 'left';
+    c.fillStyle = '#556075';
+    c.font = 'bold 14px sans-serif';
+    c.fillText('ИМЯ / NAME:', 276, 86);
+    c.fillStyle = '#111827';
+    c.font = 'bold 23px sans-serif';
+    c.fillText(v.passportName, 276, 114);
+
+    c.fillStyle = '#556075';
+    c.font = 'bold 14px sans-serif';
+    c.fillText('ГОД РОЖДЕНИЯ:', 276, 152);
+    c.fillStyle = parseInt(v.birth, 10) < 1920 ? '#B91C1C' : '#111827';
+    c.font = 'bold 22px sans-serif';
+    c.fillText(v.birth, 276, 178);
+
+    c.fillStyle = '#556075';
+    c.font = 'bold 14px sans-serif';
+    c.fillText('ГОДЕН ДО (СЕЙЧАС 2026):', 276, 216);
+    c.fillStyle = (v.expiry < 2026 || v.expiry > 2050) ? '#B91C1C' : '#111827';
+    c.font = 'bold 24px sans-serif';
+    c.fillText(String(v.expiry), 276, 244);
+
+    c.fillStyle = '#556075';
+    c.font = '13px monospace';
+    c.fillText(`ID: SAFT-${v.id.toUpperCase().slice(0, 6)}`, 276, 285);
+
+    // Stamp mark if stamped!
+    if (state.passportStamped) {
+      c.save();
+      c.translate(380, 265);
+      c.rotate(-0.22);
+      const isG = state.passportStamped === 'green';
+      c.strokeStyle = isG ? '#0F9D58' : '#D93025';
+      c.fillStyle = isG ? 'rgba(15,157,88,0.16)' : 'rgba(217,48,37,0.16)';
+      c.lineWidth = 6;
+      c.fillRect(-95, -34, 190, 68);
+      c.strokeRect(-95, -34, 190, 68);
+      c.fillStyle = isG ? '#0F9D58' : '#D93025';
+      c.font = 'bold 28px sans-serif';
+      c.textAlign = 'center';
+      c.fillText(isG ? 'ОДОБРЕНО' : 'ОТКАЗ', 0, 10);
+      c.restore();
+    }
+
+    passTex.needsUpdate = true;
+    if (state.activeInspect === 'passport') syncInspectCanvas(passCanvas);
+  }
+
+  function drawTicketCanvas(v) {
+    const c = ticketCtx;
+    c.fillStyle = '#FFFDF5';
+    c.fillRect(0, 0, 512, 280);
+    c.fillStyle = '#FF6B00';
+    c.fillRect(0, 0, 512, 54);
+    c.fillStyle = '#FFFFFF';
+    c.font = 'bold 24px sans-serif';
+    c.textAlign = 'left';
+    c.fillText('🎫 ПРОПУСКНОЙ БИЛЕТ КПП-07', 20, 35);
+
+    c.fillStyle = '#525C70';
+    c.font = 'bold 15px sans-serif';
+    c.fillText('ПАССАЖИР:', 24, 92);
+    c.fillStyle = '#111827';
+    c.font = 'bold 26px sans-serif';
+    c.fillText(v.ticketName, 24, 124);
+
+    c.fillStyle = '#525C70';
+    c.font = 'bold 15px sans-serif';
+    c.fillText('ЦЕЛЬ ВИЗИТА:', 24, 168);
+    c.fillStyle = '#1A2338';
+    c.font = 'bold 21px sans-serif';
+    c.fillText(v.purpose, 24, 198);
+
+    // Barcode lines
+    c.fillStyle = '#111';
+    for (let i = 0; i < 42; i++) {
+      const w = (i * 7) % 3 === 0 ? 5 : 2;
+      c.fillRect(24 + i * 10, 224, w, 38);
+    }
+
+    ticketTex.needsUpdate = true;
+    if (state.activeInspect === 'ticket') syncInspectCanvas(ticketCanvas);
+  }
+
+  function drawXrayCanvas(v, timeSec) {
+    const c = xrayCtx;
+    c.fillStyle = '#041224';
+    c.fillRect(0, 0, 512, 360);
+
+    // Subtle scan grid
+    c.strokeStyle = 'rgba(30, 107, 255, 0.22)';
+    c.lineWidth = 1;
+    for (let x = 0; x < 512; x += 32) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 360); c.stroke(); }
+    for (let y = 0; y < 360; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(512, y); c.stroke(); }
+
+    // Suitcase silhouette
+    c.strokeStyle = '#48A8FF';
+    c.lineWidth = 5;
+    c.strokeRect(56, 62, 400, 224);
+
+    const t = timeSec || 0;
+    const isDanger = ['bomb', 'tentacle', 'blaster', 'skull', 'knife'].includes(v.luggageType);
+
+    c.save();
+    if (v.luggageType === 'ducks') {
+      c.fillStyle = '#7CE0FF';
+      for (let i = 0; i < 7; i++) {
+        const dx = 95 + (i % 4) * 85;
+        const dy = 125 + Math.floor(i / 4) * 82;
+        c.beginPath(); c.arc(dx, dy, 22, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(dx + 16, dy - 16, 13, 0, Math.PI * 2); c.fill();
+      }
+    } else if (v.luggageType === 'sausage') {
+      c.strokeStyle = '#7CE0FF';
+      c.lineWidth = 26;
+      c.lineCap = 'round';
+      c.beginPath(); c.arc(210, 180, 62, 0.4, Math.PI * 1.5); c.stroke();
+      c.strokeStyle = '#9BF0FF';
+      c.lineWidth = 4;
+      c.strokeRect(300, 115, 95, 120);
+    } else if (v.luggageType === 'accordion' || v.luggageType === 'cat_fish') {
+      c.fillStyle = '#7CE0FF';
+      c.fillRect(110, 110, 290, 130);
+      c.fillStyle = '#041224';
+      for (let i = 0; i < 8; i++) c.fillRect(128 + i * 32, 122, 12, 106);
+    } else if (v.luggageType === 'bomb') {
+      const pulse = 0.7 + 0.3 * Math.sin(t * 14);
+      c.fillStyle = `rgba(255, 65, 54, ${pulse})`;
+      c.fillRect(150, 125, 210, 34);
+      c.fillRect(150, 165, 210, 34);
+      c.fillRect(150, 205, 210, 34);
+      c.fillStyle = '#FFE066';
+      c.font = 'bold 28px monospace';
+      c.textAlign = 'center';
+      c.fillText('00:07', 256, 192);
+    } else if (v.luggageType === 'tentacle') {
+      c.strokeStyle = '#FF4D6D';
+      c.lineWidth = 18;
+      c.lineCap = 'round';
+      for (let k = 0; k < 4; k++) {
+        c.beginPath();
+        c.moveTo(95 + k * 90, 260);
+        c.quadraticCurveTo(130 + k * 80 + Math.sin(t * 5 + k) * 35, 160, 100 + k * 95 + Math.cos(t * 4 + k) * 30, 95);
+        c.stroke();
+      }
+      // Blinking creepy eye inside bag
+      c.fillStyle = '#FFF';
+      c.beginPath(); c.arc(256, 175, 22, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#FF1A1A';
+      c.beginPath(); c.arc(256 + Math.sin(t * 3) * 6, 175, 10, 0, Math.PI * 2); c.fill();
+    } else if (v.luggageType === 'blaster') {
+      c.fillStyle = '#FF6B4A';
+      c.fillRect(120, 145, 250, 42);
+      c.fillRect(130, 185, 45, 70);
+      c.fillStyle = '#FFCC00';
+      c.fillRect(370, 154, 48, 24);
+    } else if (v.luggageType === 'knife') {
+      c.fillStyle = '#FF5A5F';
+      c.beginPath();
+      c.moveTo(110, 195); c.lineTo(350, 130); c.lineTo(395, 175); c.lineTo(130, 215); c.closePath();
+      c.fill();
+      c.fillStyle = '#FFA366';
+      c.fillRect(92, 182, 46, 36);
+    } else if (v.luggageType === 'skull') {
+      const pulse = 0.65 + 0.35 * Math.sin(t * 8);
+      c.fillStyle = `rgba(255, 70, 90, ${pulse})`;
+      c.beginPath(); c.arc(256, 158, 62, 0, Math.PI * 2); c.fill();
+      c.fillRect(216, 196, 80, 46);
+      c.fillStyle = '#041224';
+      c.beginPath(); c.arc(232, 156, 16, 0, Math.PI * 2); c.arc(280, 156, 16, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+
+    // Moving scanline
+    const scanY = 64 + ((t * 120) % 220);
+    c.fillStyle = 'rgba(110, 210, 255, 0.35)';
+    c.fillRect(58, scanY, 396, 4);
+
+    // Bottom readout
+    c.fillStyle = isDanger ? '#FF3B30' : '#16C784';
+    c.fillRect(0, 306, 512, 54);
+    c.fillStyle = '#FFFFFF';
+    c.font = 'bold 22px sans-serif';
+    c.textAlign = 'center';
+    c.fillText(v.luggageLabel, 256, 341);
+
+    xrayTex.needsUpdate = true;
+    if (state.activeInspect === 'xray') syncInspectCanvas(xrayCanvas);
+  }
+
+  const inspectCanvas = document.getElementById('inspect-canvas');
+  const inspectCtx = inspectCanvas.getContext('2d');
+  function syncInspectCanvas(sourceCanvas) {
+    inspectCanvas.width = sourceCanvas.width;
+    inspectCanvas.height = sourceCanvas.height;
+    inspectCtx.clearRect(0, 0, inspectCanvas.width, inspectCanvas.height);
+    inspectCtx.drawImage(sourceCanvas, 0, 0);
+  }
+
+  // =========================================================================
+  // 9. VR CONTROLLERS (META QUEST 3S TOUCH PLUS + SAFT OS WATCH)
+  // =========================================================================
+  const vrControllers = [];
+  const vrRaycaster = new THREE.Raycaster();
+  const tempMatrix = new THREE.Matrix4();
+
+  function pulseHaptics(controller, intensity, durationMs) {
+    const src = controller && controller.userData && controller.userData.inputSource;
+    if (!src || !src.gamepad || !src.gamepad.hapticActuators || !src.gamepad.hapticActuators[0]) return;
+    try { src.gamepad.hapticActuators[0].pulse(intensity, durationMs); } catch (e) {}
+  }
+
+  function pulseAllHaptics(intensity, durationMs) {
+    vrControllers.forEach(c => pulseHaptics(c, intensity, durationMs));
+  }
+
+  function setupVRControllers() {
+    for (let i = 0; i < 2; i++) {
+      const ctrl = renderer.xr.getController(i);
+      ctrl.addEventListener('connected', (e) => {
+        ctrl.userData.inputSource = e.data;
+        ctrl.userData.handedness = e.data.handedness;
+      });
+      ctrl.addEventListener('selectstart', () => onVRSelect(ctrl));
+
+      // Sleek SAFT hand glove + pointer ray
+      const hand = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.05, 0.11),
+        new THREE.MeshStandardMaterial({ color: 0x181E2B, roughness: 0.45 })
+      );
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.015, 0.05), i === 0 ? saftBlueMat : saftOrangeMat);
+      stripe.position.y = 0.02;
+      hand.add(stripe);
+      ctrl.add(hand);
+
+      // Left wrist SAFT OS Smartwatch
+      if (i === 0) {
+        const watch = new THREE.Mesh(
+          new THREE.BoxGeometry(0.055, 0.015, 0.065),
+          new THREE.MeshBasicMaterial({ map: monTex })
+        );
+        watch.position.set(0, 0.032, 0.06);
+        ctrl.add(watch);
+      }
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -2.5)
+      ]);
+      const line = new THREE.Line(
+        lineGeo,
+        new THREE.LineBasicMaterial({ color: 0x1E6BFF, transparent: true, opacity: 0.75 })
+      );
+      ctrl.add(line);
+
+      playerRig.add(ctrl);
+      vrControllers.push(ctrl);
+    }
+  }
+  setupVRControllers();
+
+  function onVRSelect(ctrl) {
+    sfx.init();
+    if (!state.started) {
+      startShift();
+      return;
+    }
+    if (state.gameOver) {
+      startShift();
+      return;
+    }
+    tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+    vrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+    vrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+    const hits = vrRaycaster.intersectObjects(interactables, true);
+    if (hits.length > 0) {
+      let obj = hits[0].object;
+      while (obj && !obj.userData.type) obj = obj.parent;
+      if (obj && obj.userData.type) {
+        pulseHaptics(ctrl, 0.65, 45);
+        handleObjectAction(obj.userData.type);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 10. CORE GAMEPLAY LOOP & ACTIONS
+  // =========================================================================
+  const hudScore = document.getElementById('hud-score');
+  const hudCount = document.getElementById('hud-count');
+  const speechBox = document.getElementById('visitor-speech');
+  const speechName = document.getElementById('speech-name');
+  const speechText = document.getElementById('speech-text');
+  const inspectOverlay = document.getElementById('inspect-overlay');
+  const inspectTitle = document.getElementById('inspect-title');
+  const inspectHint = document.getElementById('inspect-hint');
+  const toastEl = document.getElementById('toast');
+  const alarmVignette = document.getElementById('alarm-vignette');
+  let toastTimeout = null;
+
+  function showToast(msg, kind) {
+    toastEl.textContent = msg;
+    toastEl.className = 'show ' + (kind || 'good');
+    if (toastTimeout) clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => { toastEl.className = ''; }, 2100);
+  }
+
+  function updateHUD() {
+    hudScore.textContent = String(state.score);
+    hudCount.textContent = String(state.processed);
+    for (let i = 0; i < 3; i++) {
+      const led = document.getElementById('led-' + i);
+      if (led) led.classList.toggle('active', i < state.strikes);
+    }
+    updateSaftMonitor();
+  }
+
+  function shuffleDeck() {
+    const arr = VISITORS.slice();
+    // Keep first visitor funny & friendly so player learns the loop immediately, second is Vasya spy, fourth is creepy!
+    const head = [arr[0], arr[1], arr[2], arr[3]];
+    const rest = arr.slice(4).sort(() => Math.random() - 0.5);
+    state.deck = head.concat(rest);
+    state.queueIndex = 0;
+  }
+
+  function spawnNextVisitor() {
+    if (state.gameOver) return;
+    if (state.queueIndex >= state.deck.length) {
+      state.deck = VISITORS.slice().sort(() => Math.random() - 0.5);
+      state.queueIndex = 0;
+    }
+    const v = state.deck[state.queueIndex++];
+    state.currentVisitor = v;
+    state.phase = 'walking_in';
+    state.passportOpen = false;
+    state.passportStamped = null;
+    state.xrayScanned = false;
+    state.leverPulled = false;
+    state.activeInspect = null;
+    inspectOverlay.classList.remove('open');
+
+    passportGroup.visible = false;
+    ticketMesh.visible = false;
+    suitcaseGroup.visible = false;
+    suitcaseGroup.position.copy(suitcaseGroup.userData.homePos);
+    passCoverPivot.rotation.z = 0;
+
+    buildVisitor3D(v);
+    speechBox.classList.remove('visible', 'creepy');
+    sfx.setCreepyLevel(v.isCreepy ? 0.85 : 0);
+    updateHUD();
+  }
+
+  function onVisitorArrived() {
+    const v = state.currentVisitor;
+    state.phase = 'waiting';
+    passportGroup.visible = true;
+    ticketMesh.visible = true;
+    suitcaseGroup.visible = true;
+
+    drawPassportCanvas(v);
+    drawTicketCanvas(v);
+    drawXrayCanvas(v, 0);
+
+    speechName.textContent = v.name;
+    speechText.textContent = '«' + v.speech + '»';
+    speechBox.classList.toggle('creepy', !!v.isCreepy);
+    speechBox.classList.add('visible');
+    sfx.playVoice(v.isCreepy);
+    updateHUD();
+  }
+
+  function openInspect(kind) {
+    if (state.phase !== 'waiting' || !state.currentVisitor) return;
+    state.activeInspect = kind;
+    if (kind === 'passport') {
+      state.passportOpen = true;
+      sfx.playPaper();
+      drawPassportCanvas(state.currentVisitor);
+      inspectTitle.textContent = '🛂 ПАСПОРТ ГОСТЯ';
+      inspectHint.textContent = 'Сверь фото с лицом, год рождения и срок действия (нужно ≥ 2026).';
+      if (!state.isVR) inspectOverlay.classList.add('open');
+    } else if (kind === 'ticket') {
+      sfx.playPaper();
+      drawTicketCanvas(state.currentVisitor);
+      inspectTitle.textContent = '🎫 ПРОПУСКНОЙ БИЛЕТ';
+      inspectHint.textContent = 'Проверь, совпадает ли имя с паспортом и цель визита.';
+      if (!state.isVR) inspectOverlay.classList.add('open');
+    } else if (kind === 'xray') {
+      state.xrayScanned = true;
+      const isDanger = ['bomb', 'tentacle', 'blaster', 'skull', 'knife'].includes(state.currentVisitor.luggageType);
+      sfx.playXray(isDanger);
+      drawXrayCanvas(state.currentVisitor, performance.now() * 0.001);
+      inspectTitle.textContent = '📡 РЕНТГЕН SAFT-X';
+      inspectHint.textContent = isDanger
+        ? '⚠ ОБНАРУЖЕНА КОНТРАБАНДА ИЛИ АНОМАЛИЯ! СТАВЬ ОТКАЗ!'
+        : 'Багаж чист — запрещённых предметов нет.';
+      if (!state.isVR) inspectOverlay.classList.add('open');
+    }
+  }
+
+  function applyStamp(kind) {
+    if (state.phase !== 'waiting' || !state.currentVisitor) return;
+    state.passportOpen = true;
+    state.passportStamped = kind;
+    sfx.playStamp(kind === 'green');
+    pulseAllHaptics(0.85, 70);
+    drawPassportCanvas(state.currentVisitor);
+    updateHUD();
+    showToast(kind === 'green' ? '✅ Штамп ОДОБРЕНО — дёрни рычаг!' : '❌ Штамп ОТКАЗ — дёрни рычаг!', kind === 'green' ? 'good' : 'warn');
+  }
+
+  function pullLever() {
+    if (state.phase !== 'waiting' || !state.currentVisitor) return;
+    if (!state.passportStamped) {
+      showToast('Сначала поставь зелёный или красный штамп!', 'warn');
+      return;
+    }
+    sfx.playLever();
+    pulseAllHaptics(0.7, 90);
+    state.leverPulled = true;
+    inspectOverlay.classList.remove('open');
+    state.activeInspect = null;
+
+    const v = state.currentVisitor;
+    const approved = state.passportStamped === 'green';
+    const correct = (approved === v.shouldApprove);
+
+    if (correct) {
+      state.processed++;
+      const bonus = v.isCreepy ? 200 : 100;
+      state.score += bonus;
+      if (!v.shouldApprove) state.threatsCaught++;
+      saveBest();
+
+      speechText.textContent = '«' + (approved ? v.approveQuote : v.denyQuote) + '»';
+
+      if (v.isCreepy && !approved) {
+        // Mini-scare: anomaly bangs the glass angrily before retreating!
+        sfx.playGlassBang();
+        state.scareTimer = 0.55;
+        showToast(`👁 АНОМАЛИЯ ОСТАНОВЛЕНА! +${bonus} очков`, 'good');
+      } else {
+        sfx.playSuccess();
+        showToast(approved ? `✅ Верно! Пропущен (+${bonus})` : `🚨 Шпион задержан! (+${bonus})`, 'good');
+      }
+      state.phase = 'leaving';
+    } else {
+      state.strikes++;
+      state.processed++;
+      if (approved && !v.shouldApprove) {
+        // LET A SPY OR ANOMALY THROUGH -> ALARM + JUMPSCARE!
+        state.phase = 'alarm';
+        state.alarmTimer = 2.6;
+        state.scareTimer = v.isCreepy ? 1.5 : 0.6;
+        alarmVignette.classList.add('active');
+        speechText.textContent = '«' + v.approveQuote + '»';
+        sfx.playAlarmAndScare(v.isCreepy);
+        pulseAllHaptics(1.0, 450);
+        showToast(`🚨 ТРЕВОГА! ${v.reason}`, 'bad');
+      } else {
+        // Denied an innocent funny traveler
+        sfx.playSadTrombone();
+        speechText.textContent = '«' + v.denyQuote + '»';
+        showToast(`❌ Ошибка! Это был честный гость!`, 'bad');
+        state.phase = 'leaving';
+      }
+    }
+
+    updateHUD();
+  }
+
+  function triggerGameOver() {
+    state.gameOver = true;
+    sfx.setCreepyLevel(0);
+    alarmVignette.classList.remove('active');
+    saveBest();
+    document.getElementById('go-score').textContent = String(state.score);
+    document.getElementById('go-guests').textContent = String(state.processed);
+    document.getElementById('go-best').textContent = String(state.bestScore);
+    document.getElementById('go-caught').textContent = String(state.threatsCaught);
+    document.getElementById('gameover-screen').style.display = 'flex';
+  }
+
+  function handleObjectAction(type) {
+    if (type === 'passport') openInspect('passport');
+    else if (type === 'ticket') openInspect('ticket');
+    else if (type === 'suitcase' || type === 'xray') openInspect('xray');
+    else if (type === 'stamp_green') applyStamp('green');
+    else if (type === 'stamp_red') applyStamp('red');
+    else if (type === 'lever') pullLever();
+  }
+
+  function startShift() {
+    sfx.init();
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('gameover-screen').style.display = 'none';
+    state.started = true;
+    state.gameOver = false;
+    state.score = 0;
+    state.processed = 0;
+    state.threatsCaught = 0;
+    state.strikes = 0;
+    state.alarmTimer = 0;
+    state.scareTimer = 0;
+    alarmVignette.classList.remove('active');
+    shuffleDeck();
+    updateHUD();
+    spawnNextVisitor();
+  }
+
+  // =========================================================================
+  // 11. DESKTOP MOUSE RAYCAST, LOOK-AROUND & UI EVENT WIRING
+  // =========================================================================
+  const mouse = new THREE.Vector2();
+  const raycaster = new THREE.Raycaster();
+  const hoverHint = document.getElementById('hover-hint');
+  let targetYaw = 0, targetPitch = -0.14;
+  let isDragging = false, lastX = 0, lastY = 0, dragDist = 0;
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (state.isVR) return;
+    isDragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    dragDist = 0;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (state.isVR) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    if (isDragging) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      dragDist += Math.hypot(dx, dy);
+      targetYaw = Math.max(-0.85, Math.min(0.85, targetYaw - dx * 0.0032));
+      targetPitch = Math.max(-0.55, Math.min(0.35, targetPitch - dy * 0.0028));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    }
+
+    if (state.started && !state.gameOver) {
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactables, true);
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.type) obj = obj.parent;
+        if (obj && obj.userData.label) {
+          hoverHint.textContent = obj.userData.label;
+          hoverHint.classList.add('show');
+          renderer.domElement.style.cursor = 'pointer';
+          return;
+        }
+      }
+      hoverHint.classList.remove('show');
+      renderer.domElement.style.cursor = isDragging ? 'grabbing' : 'grab';
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (state.isVR) return;
+    const wasClick = isDragging && dragDist < 8;
+    isDragging = false;
+    if (wasClick && state.started && !state.gameOver) {
+      sfx.init();
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactables, true);
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.type) obj = obj.parent;
+        if (obj && obj.userData.type) handleObjectAction(obj.userData.type);
+      }
+    }
+  });
+
+  // Buttons
+  document.getElementById('btn-start-desktop').addEventListener('click', startShift);
+  document.getElementById('btn-restart').addEventListener('click', startShift);
+  document.getElementById('inspect-close').addEventListener('click', () => {
+    inspectOverlay.classList.remove('open');
+    state.activeInspect = null;
+  });
+
+  const rulesModal = document.getElementById('rules-modal');
+  document.getElementById('btn-rules').addEventListener('click', () => {
+    rulesModal.classList.toggle('open');
+  });
+
+  const muteBtn = document.getElementById('btn-mute');
+  muteBtn.addEventListener('click', () => {
+    sfx.init();
+    const m = sfx.toggleMute();
+    muteBtn.textContent = m ? '🔇 Без звука' : '🔊 Звук';
+  });
+
+  document.getElementById('act-passport').addEventListener('click', () => { sfx.init(); openInspect('passport'); });
+  document.getElementById('act-ticket').addEventListener('click', () => { sfx.init(); openInspect('ticket'); });
+  document.getElementById('act-xray').addEventListener('click', () => { sfx.init(); openInspect('xray'); });
+  document.getElementById('act-green').addEventListener('click', () => { sfx.init(); applyStamp('green'); });
+  document.getElementById('act-red').addEventListener('click', () => { sfx.init(); applyStamp('red'); });
+  document.getElementById('act-lever').addEventListener('click', () => { sfx.init(); pullLever(); });
+
+  window.addEventListener('keydown', (e) => {
+    if (!state.started || state.gameOver) return;
+    if (e.key === '1') openInspect('passport');
+    else if (e.key === '2') openInspect('ticket');
+    else if (e.key === '3') openInspect('xray');
+    else if (e.key === 'g' || e.key === 'G' || e.key === 'п' || e.key === 'П') applyStamp('green');
+    else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') applyStamp('red');
+    else if (e.code === 'Space') { e.preventDefault(); pullLever(); }
+    else if (e.key === 'm' || e.key === 'M') {
+      const m = sfx.toggleMute();
+      muteBtn.textContent = m ? '🔇 Без звука' : '🔊 Звук';
+    }
+  });
+
+  // WebXR Meta Quest 3S Session Activation
+  async function enterVR() {
+    sfx.init();
+    if (!navigator.xr) {
+      showToast('WebXR доступен в браузере Meta Quest 3S! Запускаю ПК-режим.', 'warn');
+      if (!state.started) startShift();
+      return;
+    }
+    try {
+      const supported = await navigator.xr.isSessionSupported('immersive-vr');
+      if (!supported) {
+        showToast('Шлем VR не обнаружен — играй в 3D на экране!', 'warn');
+        if (!state.started) startShift();
+        return;
+      }
+      const session = await navigator.xr.requestSession('immersive-vr', {
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+      });
+      renderer.xr.setReferenceSpaceType('local-floor');
+      if (renderer.xr.setFoveation) renderer.xr.setFoveation(1);
+      await renderer.xr.setSession(session);
+      state.isVR = true;
+      document.getElementById('desktop-hud').style.display = 'none';
+      document.getElementById('desk-controls').style.display = 'none';
+      inspectOverlay.classList.remove('open');
+      if (!state.started) startShift();
+
+      session.addEventListener('end', () => {
+        state.isVR = false;
+        document.getElementById('desktop-hud').style.display = 'flex';
+        document.getElementById('desk-controls').style.display = 'flex';
+      });
+    } catch (err) {
+      showToast('Не удалось открыть VR-сессию — запускаю 3D-режим.', 'warn');
+      if (!state.started) startShift();
+    }
+  }
+
+  document.getElementById('btn-start-vr').addEventListener('click', enterVR);
+  document.getElementById('btn-vr-top').addEventListener('click', enterVR);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // =========================================================================
+  // 12. MAIN ANIMATION LOOP (DAYLIGHT / CREEPY ATMOSPHERE / VISITOR / PROPS)
+  // =========================================================================
+  const clock = new THREE.Clock();
+  const daySky = new THREE.Color(0x8CC4F2);
+  const creepySky = new THREE.Color(0x3B4659);
+  const alarmSky = new THREE.Color(0x2A090D);
+  const curSky = daySky.clone();
+
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    // Smooth camera look on desktop
+    if (!state.isVR) {
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y += (targetYaw - camera.rotation.y) * Math.min(1, dt * 10);
+      camera.rotation.x += (targetPitch - camera.rotation.x) * Math.min(1, dt * 10);
+    }
+
+    // Atmosphere & lighting transitions (Bright daylight -> eerie desaturated -> red alarm!)
+    const isCreepyNow = state.currentVisitor && state.currentVisitor.isCreepy && state.phase === 'waiting';
+    const targetCreepy = isCreepyNow ? 1 : 0;
+    state.creepyIntensity += (targetCreepy - state.creepyIntensity) * Math.min(1, dt * 2.2);
+
+    if (state.alarmTimer > 0) {
+      state.alarmTimer -= dt;
+      curSky.lerp(alarmSky, dt * 6);
+      const flash = Math.sin(t * 22) > 0 ? 3.2 : 0.2;
+      alarmLight.intensity = flash;
+      beaconGlassMat.emissiveIntensity = flash;
+      boothLight.intensity = 0.25;
+      if (state.alarmTimer <= 0) {
+        alarmVignette.classList.remove('active');
+        alarmLight.intensity = 0;
+        beaconGlassMat.emissiveIntensity = 0.05;
+        if (state.strikes >= state.maxStrikes) {
+          triggerGameOver();
+        } else {
+          state.phase = 'leaving';
+        }
+      }
+    } else {
+      curSky.copy(daySky).lerp(creepySky, state.creepyIntensity * 0.78);
+      alarmLight.intensity = 0;
+      beaconGlassMat.emissiveIntensity = 0.05;
+      // Subtle fluorescent flicker when anomaly is standing at the window
+      if (state.creepyIntensity > 0.35 && Math.random() < 0.06) {
+        boothLight.intensity = 0.15 + Math.random() * 0.35;
+      } else {
+        boothLight.intensity = 0.78 - state.creepyIntensity * 0.25;
+      }
+      sunLight.intensity = 1.25 - state.creepyIntensity * 0.55;
+    }
+    scene.background.copy(curSky);
+    scene.fog.color.copy(curSky);
+
+    // Animate Passport cover & Suitcase sliding to X-ray
+    const targetCoverAngle = state.passportOpen ? Math.PI * 0.96 : 0;
+    passCoverPivot.rotation.z += (targetCoverAngle - passCoverPivot.rotation.z) * Math.min(1, dt * 10);
+
+    if (suitcaseGroup.visible) {
+      const targetSuitX = state.xrayScanned ? -0.76 : suitcaseGroup.userData.homePos.x;
+      const targetSuitZ = state.xrayScanned ? -0.18 : suitcaseGroup.userData.homePos.z;
+      suitcaseGroup.position.x += (targetSuitX - suitcaseGroup.position.x) * Math.min(1, dt * 7);
+      suitcaseGroup.position.z += (targetSuitZ - suitcaseGroup.position.z) * Math.min(1, dt * 7);
+    }
+
+    // Live animated X-ray when open
+    if (state.activeInspect === 'xray' && state.currentVisitor) {
+      drawXrayCanvas(state.currentVisitor, t);
+    }
+
+    // Animate Lever & Barrier Gate
+    const targetLeverX = state.leverPulled ? -0.55 : 0.45;
+    leverPivot.rotation.x += (targetLeverX - leverPivot.rotation.x) * Math.min(1, dt * 10);
+
+    const openBarrier = state.leverPulled && state.passportStamped === 'green' && (state.phase === 'leaving' || state.phase === 'alarm');
+    const targetBarrierZ = openBarrier ? 1.32 : 0;
+    barrierPivot.rotation.z += (targetBarrierZ - barrierPivot.rotation.z) * Math.min(1, dt * 4.5);
+
+    // Animate Visitor
+    if (activeVisitorRig && state.currentVisitor) {
+      const { rig, headPivot, eyesGroup, legL, legR } = activeVisitorRig;
+      const v = state.currentVisitor;
+
+      if (state.phase === 'walking_in') {
+        rig.position.z += dt * 2.4;
+        const walkSwing = Math.sin(t * 9) * 0.35;
+        legL.rotation.x = walkSwing;
+        legR.rotation.x = -walkSwing;
+        rig.position.y = Math.abs(Math.sin(t * 9)) * 0.05;
+        if (rig.position.z >= -1.48) {
+          rig.position.z = -1.48;
+          rig.position.y = 0;
+          legL.rotation.x = 0;
+          legR.rotation.x = 0;
+          onVisitorArrived();
+        }
+      } else if (state.phase === 'waiting') {
+        // Subtle breathing + creepy behavior!
+        rig.position.y = Math.sin(t * 2.2) * 0.015;
+        if (v.isCreepy) {
+          // Never blinks, leans closer slowly, head twitches unnaturally!
+          const leanZ = Math.min(-1.12, rig.position.z + dt * 0.035);
+          rig.position.z = leanZ;
+          if (Math.sin(t * 7.3) > 0.94) {
+            headPivot.rotation.z = (Math.random() - 0.5) * 0.65;
+          } else {
+            headPivot.rotation.z *= 0.85;
+          }
+          headPivot.rotation.y = Math.sin(t * 0.9) * 0.1;
+        } else {
+          // Normal friendly blinking and looking around
+          headPivot.rotation.y = Math.sin(t * 1.4) * 0.16;
+          headPivot.rotation.z = Math.sin(t * 1.1) * 0.04;
+          activeVisitorRig.blinkTimer -= dt;
+          if (activeVisitorRig.blinkTimer <= 0) {
+            eyesGroup.scale.y = 0.1;
+            if (activeVisitorRig.blinkTimer <= -0.12) {
+              eyesGroup.scale.y = 1;
+              activeVisitorRig.blinkTimer = 2.0 + Math.random() * 2.5;
+            }
+          }
+        }
+      } else if (state.phase === 'alarm') {
+        // Jumpscare lunge right up to the glass!
+        if (state.scareTimer > 0) {
+          state.scareTimer -= dt;
+          rig.position.z += (-0.98 - rig.position.z) * Math.min(1, dt * 18);
+          headPivot.rotation.z = Math.sin(t * 45) * 0.25;
+          rig.position.x = Math.sin(t * 55) * 0.05;
+        }
+      } else if (state.phase === 'leaving') {
+        if (state.scareTimer > 0) {
+          // Quick glass-bang lunge when anomaly is denied!
+          state.scareTimer -= dt;
+          rig.position.z += (-1.04 - rig.position.z) * Math.min(1, dt * 20);
+          headPivot.rotation.z = Math.sin(t * 40) * 0.3;
+        } else {
+          const approved = state.passportStamped === 'green';
+          const walkSwing = Math.sin(t * 10) * 0.4;
+          legL.rotation.x = walkSwing;
+          legR.rotation.x = -walkSwing;
+          if (approved) {
+            rig.rotation.y = -Math.PI / 2;
+            rig.position.x -= dt * 2.8;
+          } else {
+            rig.rotation.y = Math.PI;
+            rig.position.z -= dt * 3.1;
+          }
+          if (rig.position.x < -5.8 || rig.position.z < -6.4) {
+            rig.rotation.y = 0;
+            rig.position.x = 0;
+            if (state.strikes >= state.maxStrikes) {
+              triggerGameOver();
+            } else {
+              spawnNextVisitor();
+            }
+          }
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+  });
+
+  updateSaftMonitor();
+})();
+</script>
+</body>
+</html>
