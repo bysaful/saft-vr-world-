@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAFTY v0.1 — VR Prototype by bysaful</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #07080a;
+      color: #e5e7eb;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      background: rgba(10, 12, 16, 0.85);
+      border-left: 4px solid #f59e0b;
+      padding: 12px 16px;
+      border-radius: 6px;
+      max-width: 340px;
+      pointer-events: none;
+    }
+    #hud h1 {
+      font-size: 18px;
+      letter-spacing: 2px;
+      color: #f59e0b;
+      margin-bottom: 4px;
+    }
+    #hud p {
+      font-size: 12px;
+      color: #9ca3af;
+      line-height: 1.4;
+    }
+    #stats {
+      margin-top: 8px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #34d399;
+    }
+    #vr-btn {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: #f59e0b;
+      color: #090a0d;
+      border: none;
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 0 25px rgba(245, 158, 11, 0.45);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    #vr-btn:hover {
+      background: #fbbf24;
+      transform: translateX(-50%) scale(1.04);
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h1>SAFTY // v0.1</h1>
+    <p>Model: <b>SAFT-01 [ORGANIC-AI]</b><br>Автор: bysaful | saftsupport17@gmail.com</p>
+    <p style="margin-top:6px;">В VR: отталкивайся руками от пола, стен и балок.<br>На ПК: WASD + Пробел, клик — обзор мышью.</p>
+    <div id="stats">Chunks: 0 | Pos: 0, 0</div>
+  </div>
+  <button id="vr-btn">ENTER VR (QUEST 3S)</button>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // --- СЦЕНА И РЕНДЕРЕР ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090b10);
+    scene.fog = new THREE.FogExp2(0x090b10, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 90);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // --- ОСВЕЩЕНИЕ КОМПЛЕКСА ---
+    const hemiLight = new THREE.HemisphereLight(0x8fa8c8, 0x1a1d24, 0.75);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffeedd, 0.65);
+    dirLight.position.set(12, 25, 10);
+    scene.add(dirLight);
+
+    // Налобный / нагрудный фонарь игрока
+    const playerFlashlight = new THREE.SpotLight(0xfff4d6, 2.2, 28, Math.PI / 4.5, 0.45, 1.2);
+    playerFlashlight.position.set(0, -0.1, 0);
+    playerFlashlight.target.position.set(0, -0.2, -5);
+    camera.add(playerFlashlight);
+    camera.add(playerFlashlight.target);
+
+    // --- ИГРОК (РИГ + ПЛОТЬ + НЕЙРО-ИНДИКАТОР) ---
+    const playerRig = new THREE.Group();
+    playerRig.position.set(0, 0, 0);
+    scene.add(playerRig);
+    playerRig.add(camera);
+
+    // Видимое тело игрока (живая плоть примата + био-порт)
+    const bodyGroup = new THREE.Group();
+    const furMat = new THREE.MeshStandardMaterial({ color: 0x2b211b, roughness: 0.92 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x5c4338, roughness: 0.8 });
+    const aiGlowMat = new THREE.MeshBasicMaterial({ color: 0x10b981 }); // Зелёный ИИ-индикатор
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 6, 12), furMat);
+    torso.position.set(0, -0.45, 0.06);
+    bodyGroup.add(torso);
+
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.04), new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.6, roughness: 0.4 }));
+    chestPlate.position.set(0, -0.34, -0.13);
+    bodyGroup.add(chestPlate);
+
+    const chestCoreLight = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.045), aiGlowMat);
+    chestCoreLight.position.set(0, -0.34, -0.135);
+    bodyGroup.add(chestCoreLight);
+
+    scene.add(bodyGroup);
+
+    // --- РУКИ И КОНТРОЛЛЕРЫ (GORILLA HANDS) ---
+    function createMonkeyArm(isLeft) {
+      const armGroup = new THREE.Group();
+
+      // Предплечье из плоти
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.058, 0.32, 10), furMat);
+      forearm.rotation.x = Math.PI / 2;
+      forearm.position.set(0, 0, 0.16);
+      armGroup.add(forearm);
+
+      // Ладонь / кулак
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.055, 0.11), skinMat);
+      palm.position.set(0, -0.01, -0.02);
+      armGroup.add(palm);
+
+      // Пальцы
+      for (let i = -1.5; i <= 1.5; i += 1) {
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.04, 0.045), skinMat);
+        finger.position.set(i * 0.02, -0.025, -0.075);
+        finger.rotation.x = 0.35;
+        armGroup.add(finger);
+      }
+
+      // Большой палец
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.025, 0.045), skinMat);
+      thumb.position.set(isLeft ? 0.05 : -0.05, -0.02, -0.02);
+      thumb.rotation.y = isLeft ? -0.5 : 0.5;
+      armGroup.add(thumb);
+
+      // На левом запястье — био-индикатор ИИ-сознания
+      if (isLeft) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.03, 12), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+        band.rotation.x = Math.PI / 2;
+        band.position.set(0, 0, 0.06);
+        armGroup.add(band);
+
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.015), aiGlowMat);
+        led.position.set(0, 0.052, 0.06);
+        armGroup.add(led);
+      }
+
+      return armGroup;
+    }
+
+    const controller0 = renderer.xr.getController(0);
+    const controller1 = renderer.xr.getController(1);
+    playerRig.add(controller0);
+    playerRig.add(controller1);
+
+    const handMesh0 = createMonkeyArm(true);
+    const handMesh1 = createMonkeyArm(false);
+    controller0.add(handMesh0);
+    controller1.add(handMesh1);
+
+    // --- ТЕКСТУРЫ ДЛЯ КОМПЛЕКСА SAFTY ---
+    function createHazardTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#181a1f';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Жёлто-чёрная полоса SAFTY снизу
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(0, 210, 256, 46);
+      ctx.fillStyle = '#111317';
+      for (let i = -256; i < 512; i += 32) {
+        ctx.beginPath();
+        ctx.moveTo(i, 210);
+        ctx.lineTo(i + 16, 210);
+        ctx.lineTo(i - 8, 256);
+        ctx.lineTo(i - 24, 256);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Бетонная текстура / стыки плит
+      ctx.strokeStyle = '#262a33';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 248, 202);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#14171d';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#1f242e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, 124, 124);
+      ctx.strokeRect(130, 2, 124, 124);
+      ctx.strokeRect(2, 130, 124, 124);
+      ctx.strokeRect(130, 130, 124, 124);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    const wallMat = new THREE.MeshStandardMaterial({ map: createHazardTexture(), roughness: 0.85 });
+    const floorMat = new THREE.MeshStandardMaterial({ map: createFloorTexture(), roughness: 0.9 });
+    const propMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.65, metalness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.5 });
+
+    // --- БЕСКОНЕЧНАЯ ПРОЦЕДУРНАЯ ГЕНЕРАЦИЯ ЧАНКОВ ---
+    const CHUNK_SIZE = 16;
+    const RENDER_DIST = 2; // 5x5 чанков вокруг игрока
+    const activeChunks = new Map();
+    const colliders = []; // Все твёрдые коробки для отталкивания руками и коллизий
+
+    // Детерминированный рандом по координатам чанка (чтобы при возврате назад геометрия совпадала)
+    function seededRandom(cx, cz, salt) {
+      let n = Math.sin(cx * 127.1 + cz * 311.7 + salt * 74.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    function addSolidBox(group, chunkBoxes, w, h, d, x, y, z, mat) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      group.add(mesh);
+
+      // Мировые координаты AABB для быстрой физики
+      mesh.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(mesh);
+      chunkBoxes.push(box);
+      colliders.push(box);
+    }
+
+    function generateChunk(cx, cz) {
+      const key = `${cx},${cz}`;
+      if (activeChunks.has(key)) return;
+
+      const group = new THREE.Group();
+      const ox = cx * CHUNK_SIZE;
+      const oz = cz * CHUNK_SIZE;
+      group.position.set(ox, 0, oz);
+      scene.add(group);
+
+      const chunkBoxes = [];
+
+      // Пол чанка
+      addSolidBox(group, chunkBoxes, CHUNK_SIZE, 1, CHUNK_SIZE, 0, -0.5, 0, floorMat);
+
+      // Высокий потолок комплекса (чтобы можно было паркурить, но не улетать в пустоту)
+      addSolidBox(group, chunkBoxes, CHUNK_SIZE, 1, CHUNK_SIZE, 0, 9.5, 0, floorMat);
+
+      // Стартовый чанк (0,0) делаем просторным безопасным хабом
+      if (cx === 0 && cz === 0) {
+        // Две стартовые колонны для тренировки прыжков между стенами (Wall-Jump)
+        addSolidBox(group, chunkBoxes, 1.4, 6.5, 1.4, -3.2, 3.25, -3.5, wallMat);
+        addSolidBox(group, chunkBoxes, 1.4, 6.5, 1.4, 3.2, 3.25, -3.5, wallMat);
+        // Ящики-ступеньки
+        addSolidBox(group, chunkBoxes, 2.2, 1.1, 2.2, 0, 0.55, -5.5, accentMat);
+        addSolidBox(group, chunkBoxes, 2.2, 2.2, 2.2, 2.4, 1.1, -6.5, propMat);
+      } else {
+        const r1 = seededRandom(cx, cz, 1);
+        const r2 = seededRandom(cx, cz, 2);
+        const r3 = seededRandom(cx, cz, 3);
+
+        // Колонны и перегородки лаборатории (с проходами по краям, чтобы никогда не было тупика)
+        if (r1 > 0.25) {
+          const wallW = r1 > 0.62 ? 6.5 : 1.6;
+          const wallD = r1 > 0.62 ? 1.6 : 6.5;
+          const px = (r2 - 0.5) * 6;
+          const pz = (r3 - 0.5) * 6;
+          addSolidBox(group, chunkBoxes, wallW, 7.0, wallD, px, 3.5, pz, wallMat);
+        }
+
+        // Паркур-платформы и ящики для отталкивания
+        const boxCount = Math.floor(r2 * 3) + 1;
+        for (let i = 0; i < boxCount; i++) {
+          const bx = (seededRandom(cx, cz, 10 + i) - 0.5) * 11;
+          const bz = (seededRandom(cx, cz, 20 + i) - 0.5) * 11;
+          const bh = 1.0 + seededRandom(cx, cz, 30 + i) * 3.2;
+          const bw = 1.5 + seededRandom(cx, cz, 40 + i) * 1.5;
+          addSolidBox(group, chunkBoxes, bw, bh, bw, bx, bh / 2, bz, i % 2 === 0 ? propMat : accentMat);
+        }
+
+        // Верхние балки для цепляния руками
+        if (r3 > 0.55) {
+          addSolidBox(group, chunkBoxes, CHUNK_SIZE - 3, 0.6, 0.8, 0, 4.4, (r1 - 0.5) * 8, accentMat);
+        }
+      }
+
+      activeChunks.set(key, { group, chunkBoxes });
+    }
+
+    function updateInfiniteWorld() {
+      const pPos = new THREE.Vector3();
+      camera.getWorldPosition(pPos);
+
+      const currentCx = Math.round(pPos.x / CHUNK_SIZE);
+      const currentCz = Math.round(pPos.z / CHUNK_SIZE);
+
+      const needed = new Set();
+      for (let dx = -RENDER_DIST; dx <= RENDER_DIST; dx++) {
+        for (let dz = -RENDER_DIST; dz <= RENDER_DIST; dz++) {
+          const cx = currentCx + dx;
+          const cz = currentCz + dz;
+          const key = `${cx},${cz}`;
+          needed.add(key);
+          generateChunk(cx, cz);
+        }
+      }
+
+      // Выгружаем дальние чанки, чтобы Quest 3S держал стабильные 72/90 FPS
+      for (const [key, data] of activeChunks.entries()) {
+        if (!needed.has(key)) {
+          scene.remove(data.group);
+          for (const b of data.chunkBoxes) {
+            const idx = colliders.indexOf(b);
+            if (idx !== -1) colliders.splice(idx, 1);
+          }
+          activeChunks.delete(key);
+        }
+      }
+
+      document.getElementById('stats').textContent =
+        `Chunks: ${activeChunks.size} | Pos: ${Math.round(pPos.x)}, ${Math.round(pPos.z)}`;
+    }
+
+    // --- ФИЗИКА GORILLA LOCOMOTION ---
+    const velocity = new THREE.Vector3(0, 0, 0);
+    const GRAVITY = -16.5;
+    const HAND_RADIUS = 0.095;
+    const HEAD_RADIUS = 0.24;
+    const MAX_SPEED = 11.5;
+
+    const handStates = [
+      { prevWorldPos: new THREE.Vector3(), initialized: false },
+      { prevWorldPos: new THREE.Vector3(), initialized: false }
+    ];
+
+    const tempHandPos = new THREE.Vector3();
+    const closestPt = new THREE.Vector3();
+    const pushNormal = new THREE.Vector3();
+    const handDelta = new THREE.Vector3();
+
+    function processHandPhysics(controller, state, dt) {
+      controller.getWorldPosition(tempHandPos);
+
+      if (!state.initialized) {
+        state.prevWorldPos.copy(tempHandPos);
+        state.initialized = true;
+        return false;
+      }
+
+      let touchingSurface = false;
+      let deepestPenetration = 0;
+      const bestNormal = new THREE.Vector3();
+
+      for (let i = 0; i < colliders.length; i++) {
+        const box = colliders[i];
+        box.clampPoint(tempHandPos, closestPt);
+        const dist = tempHandPos.distanceTo(closestPt);
+
+        if (dist < HAND_RADIUS) {
+          touchingSurface = true;
+          const pen = HAND_RADIUS - dist;
+          if (pen > deepestPenetration) {
+            deepestPenetration = pen;
+            if (dist > 0.0001) {
+              bestNormal.subVectors(tempHandPos, closestPt).normalize();
+            } else {
+              bestNormal.set(0, 1, 0);
+            }
+          }
+        }
+      }
+
+      if (touchingSurface) {
+        // Вычисляем, насколько быстро рука сдвинулась за кадр
+        handDelta.subVectors(tempHandPos, state.prevWorldPos);
+
+        // Двигаем игрока в противоположную сторону от движения руки (эффект опоры)
+        playerRig.position.sub(handDelta);
+
+        // Выталкиваем, чтобы рука не проваливалась сквозь текстуру
+        playerRig.position.addScaledVector(bestNormal, deepestPenetration * 0.65);
+
+        // Передаём импульс скорости (чем резче толчок, тем сильнее прыжок)
+        const handVel = handDelta.divideScalar(Math.max(dt, 0.005)).multiplyScalar(-1.18);
+        velocity.lerp(handVel, 0.65);
+
+        if (velocity.length() > MAX_SPEED) {
+          velocity.normalize().multiplyScalar(MAX_SPEED);
+        }
+      }
+
+      // Обновляем предыдущую позицию руки в мировых координатах уже после сдвига рига
+      controller.getWorldPosition(state.prevWorldPos);
+      return touchingSurface;
+    }
+
+    function resolveHeadAndBodyCollisions() {
+      const headPos = new THREE.Vector3();
+      camera.getWorldPosition(headPos);
+
+      for (let i = 0; i < colliders.length; i++) {
+        const box = colliders[i];
+        box.clampPoint(headPos, closestPt);
+        const dist = headPos.distanceTo(closestPt);
+
+        if (dist < HEAD_RADIUS) {
+          const pen = HEAD_RADIUS - dist;
+          if (dist > 0.0001) {
+            pushNormal.subVectors(headPos, closestPt).normalize();
+          } else {
+            pushNormal.set(0, 1, 0);
+          }
+          playerRig.position.addScaledVector(pushNormal, pen);
+
+          // Гасим скорость в сторону стены/пола
+          const vn = velocity.dot(pushNormal);
+          if (vn < 0) {
+            velocity.addScaledVector(pushNormal, -vn);
+          }
+          // Лёгкое трение о пол
+          if (pushNormal.y > 0.6) {
+            velocity.x *= 0.86;
+            velocity.z *= 0.86;
+          }
+        }
+      }
+    }
+
+    // --- УПРАВЛЕНИЕ НА ПК (ДЛЯ ТЕСТА БЕЗ ШЛЕМА) ---
+    const keys = {};
+    let yaw = 0;
+    let pitch = 0;
+    window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    renderer.domElement.addEventListener('click', () => {
+      if (!renderer.xr.isPresenting) {
+        renderer.domElement.requestPointerLock();
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === renderer.domElement && !renderer.xr.isPresenting) {
+        yaw -= e.movementX * 0.0022;
+        pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.0022));
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
+    });
+
+    function updateDesktopMovement(dt) {
+      if (renderer.xr.isPresenting) return;
+      if (playerRig.position.y < 1.55) playerRig.position.y = 1.55;
+
+      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const move = new THREE.Vector3();
+
+      if (keys['KeyW']) move.add(forward);
+      if (keys['KeyS']) move.sub(forward);
+      if (keys['KeyD']) move.add(right);
+      if (keys['KeyA']) move.sub(right);
+
+      if (move.lengthSq() > 0) {
+        move.normalize().multiplyScalar(5.5);
+        velocity.x = move.x;
+        velocity.z = move.z;
+      }
+
+      if (keys['Space'] && Math.abs(velocity.y) < 0.15) {
+        velocity.y = 6.8;
+      }
+    }
+
+    // --- КНОПКА ЗАПУСКА WEBXR НА QUEST 3S ---
+    const vrBtn = document.getElementById('vr-btn');
+    vrBtn.addEventListener('click', async () => {
+      if (!navigator.xr) {
+        alert('WebXR не найден. Открой страницу в браузере Meta Quest!');
+        return;
+      }
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor']
+        });
+        renderer.xr.setSession(session);
+        vrBtn.style.display = 'none';
+        session.addEventListener('end', () => {
+          vrBtn.style.display = 'block';
+        });
+      } catch (err) {
+        alert('Не удалось запустить VR: ' + err.message);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ ---
+    const clock = new THREE.Clock();
+    generateChunk(0, 0);
+
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      updateInfiniteWorld();
+
+      if (renderer.xr.isPresenting) {
+        const leftTouch = processHandPhysics(controller0, handStates[0], dt);
+        const rightTouch = processHandPhysics(controller1, handStates[1], dt);
+
+        // Если ни одна рука не опирается на поверхность — действует гравитация
+        if (!leftTouch && !rightTouch) {
+          velocity.y += GRAVITY * dt;
+        }
+      } else {
+        updateDesktopMovement(dt);
+        velocity.y += GRAVITY * dt;
+      }
+
+      // Применяем скорость к ригу игрока
+      playerRig.position.addScaledVector(velocity, dt);
+
+      // Коллизии головы/тела со стенами и полом
+      resolveHeadAndBodyCollisions();
+
+      // Синхронизируем тело под головой игрока
+      const headWorld = new THREE.Vector3();
+      camera.getWorldPosition(headWorld);
+      bodyGroup.position.set(headWorld.x, headWorld.y, headWorld.z);
+
+      const euler = new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
+      bodyGroup.rotation.y = euler.y;
+
+      // Меняем цвет био-индикатора ИИ в зависимости от скорости бега (зелёный -> жёлтый -> красный)
+      const speed = velocity.length();
+      if (speed > 7.5) {
+        aiGlowMat.color.setHex(0xef4444); // Перегрузка
+      } else if (speed > 3.5) {
+        aiGlowMat.color.setHex(0xf59e0b); // Активный бег
+      } else {
+        aiGlowMat.color.setHex(0x10b981); // Норма
+      }
+
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
