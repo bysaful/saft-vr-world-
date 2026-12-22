@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SAFTY VR — 0.1 test by bysaful</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="vr-canvas"></canvas>
+
+  <!-- Почти прозрачная надпись в 2D (в VR дублируется 3D-спрайтом прямо на камере!) -->
+  <div id="watermark-2d">0.1 test by bysaful</div>
+  <div id="mic-badge">MIC: ВЫКЛ</div>
+
+  <!-- Стартовый экран SAFTY -->
+  <div id="start-overlay">
+    <div class="start-card">
+      <div class="logo-row">
+        <div class="saft-pixel-icon"><span></span><span></span></div>
+        <div>
+          <h1>SAFTY VR</h1>
+          <p class="subtitle">0.1 test by bysaful &bull; GILLA Complex Edition</p>
+        </div>
+      </div>
+      <p class="desc">
+        Заброшенный промышленный комплекс в стиле <b>GILLA VR</b> (с огромным уважением к оригиналу):
+        бункер-лобби, асимметричный завод с 5 бронедверями, живой микрофон (движение рта + слух монстра),
+        пульт с записей, 81-слойная расчленёнка с ИИ-чипами и новый тёмно-синий монстр.
+      </p>
+      <div id="loading-status">Загрузка 3D-моделей (.glb)...</div>
+      <div class="btn-row">
+        <button id="btn-enter-vr" class="btn primary" disabled>ENTER VR (Quest 3S)</button>
+        <button id="btn-enter-flat" class="btn secondary" disabled>ИГРАТЬ (ПК / Телефон)</button>
+      </div>
+      <div class="controls-mini">
+        <b>Quest 3S:</b> Руки — ходьба/лазание | Grip — хват | Trigger — череп/чип/сломать | A/X — сжать | B/Y — отрыв/рёв<br />
+        <b>ПК:</b> WASD + Мышь | ЛКМ — кнопка/дверь/хват | ПКМ — череп/чип | E — сжать | Q — отрыв | V — голос | M — Монстр<br />
+        <b>Телефон (POCO F6):</b> Левый стик — ходьба | Свайп справа — обзор | Кнопки действий снизу справа
+      </div>
+    </div>
+  </div>
+
+  <!-- Красная вспышка при поимке монстром -->
+  <div id="blood-flash"></div>
+
+  <!-- Точка прицела и подсказка на ПК/телефоне -->
+  <div id="crosshair" class="hidden"></div>
+  <div id="toast-msg" class="hidden"></div>
+
+  <!-- Сенсорное управление для POCO F6 / смартфонов -->
+  <div id="touch-ui" class="hidden">
+    <div id="joy-zone">
+      <div id="joy-base"><div id="joy-knob"></div></div>
+    </div>
+    <div id="touch-actions">
+      <button class="tbtn accent" id="t-use">ЖМИ / ХВАТ</button>
+      <button class="tbtn warn"   id="t-chip">ЧЕРЕП / ЧИП</button>
+      <button class="tbtn danger" id="t-crush">СЖАТЬ</button>
+      <button class="tbtn danger" id="t-sever">ОТРЫВ</button>
+      <button class="tbtn"        id="t-jump">ПРЫЖОК</button>
+      <button class="tbtn"        id="t-talk">ГОВОРИТЬ</button>
+      <button class="tbtn purple" id="t-mon">МОНСТР</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
