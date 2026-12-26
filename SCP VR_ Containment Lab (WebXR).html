@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SCP VR: Containment Lab — WebXR Prototype</title>
+    <!-- Tailwind CSS для стильного UI Фонда -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 для 3D и WebXR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js для процедурного звука (сирены, двери, крики, эффекты SCP) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #05070a;
+            font-family: 'Inter', sans-serif; color: #e2e8f0;
+        }
+        .font-mono-scp { font-family: 'JetBrains Mono', monospace; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+        /* Скроллбар терминала */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.8); }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #f59e0b; }
+
+        /* Эффект моргания для SCP-173 */
+        #blinkOverlay {
+            position: fixed; inset: 0; background: #000;
+            pointer-events: none; opacity: 0; transition: opacity 0.08s ease;
+            z-index: 40;
+        }
+        /* Красная виньетка урона / паники */
+        #damageOverlay {
+            position: fixed; inset: 0;
+            box-shadow: inset 0 0 120px rgba(220, 38, 38, 0.85);
+            pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
+            z-index: 39;
+        }
+        /* Сканирующие линии CRT на стартовом экране */
+        .scanlines {
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.28) 50%);
+            background-size: 100% 4px;
+        }
+        .scp-btn {
+            transition: all 0.15s ease;
+        }
+        .scp-btn:active { transform: scale(0.96); }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+
+    <!-- 3D WebGL / WebXR Контейнер -->
+    <div id="canvasContainer" class="fixed inset-0 w-full h-full z-0"></div>
+
+    <!-- Оверлеи моргания и урона -->
+    <div id="blinkOverlay"></div>
+    <div id="damageOverlay"></div>
+
+    <!-- Прицел в центре экрана -->
+    <div id="crosshair" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20 hidden">
+        <div class="w-2 h-2 rounded-full bg-amber-400/80 ring-2 ring-black/60"></div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- ЭКРАН ВЫБОРА КЛАССА (СТАРТОВОЕ МЕНЮ)       -->
+    <!-- ========================================== -->
+    <div id="startScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 scanlines p-3 sm:p-6 overflow-y-auto">
+        <div class="w-full max-w-4xl bg-slate-900/95 border border-slate-700/80 rounded-2xl shadow-2xl p-5 sm:p-8 my-auto">
+            <!-- Шапка Фонда -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-800 pb-5 mb-6">
+                <div class="flex items-center gap-4">
+                    <!-- SVG Логотип SCP -->
+                    <div class="w-14 h-14 rounded-xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-center shrink-0">
+                        <svg viewBox="0 0 100 100" class="w-10 h-10 text-amber-400 fill-current">
+                            <circle cx="50" cy="50" r="36" fill="none" stroke="currentColor" stroke-width="6" stroke-dasharray="48 16"/>
+                            <circle cx="50" cy="50" r="18" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <polygon points="50,8 42,24 58,24"/>
+                            <polygon points="86,72 68,69 76,55"/>
+                            <polygon points="14,72 24,55 32,69"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-xs font-mono-scp tracking-widest text-amber-400 uppercase">SAFT VR // WEBXR PROTOTYPE v0.1</div>
+                        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">SCP VR: CONTAINMENT LAB</h1>
+                        <p class="text-xs sm:text-sm text-slate-400">30 объектов SCP • Общая камера испытаний • Режим подопытного и учёного</p>
+                    </div>
+                </div>
+                <div id="vrSupportBadge" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-mono-scp text-slate-300">
+                    Проверка WebXR...
+                </div>
+            </div>
+
+            <!-- Выбор класса -->
+            <h2 class="text-sm font-mono-scp uppercase tracking-wider text-slate-400 mb-3">Выберите ваш класс доступа в комплексе:</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6">
+                <!-- Учёный -->
+                <button onclick="startGame('scientist')" class="scp-btn text-left p-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-cyan-500/30 hover:border-cyan-400 group">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-lg text-cyan-300 group-hover:text-cyan-200">🔬 Учёный (Уровень 3)</span>
+                        <span class="text-xs font-mono-scp px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">СМОТРОВАЯ</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Спавн на смотровой площадке за бронестеклом. Ставьте любые SCP в камеру, запускайте D-класс и управляйте светом.</p>
+                </button>
+
+                <!-- Класс D -->
+                <button onclick="startGame('dclass')" class="scp-btn text-left p-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-orange-500/30 hover:border-orange-400 group">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-lg text-orange-400 group-hover:text-orange-300">☣️ Подопытный (Класс D)</span>
+                        <span class="text-xs font-mono-scp px-2 py-0.5 rounded bg-orange-500/20 text-orange-300">В КАМЕРЕ</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Вы сразу внутри камеры испытаний! Выживайте среди аномалий, следите за морганием (SCP-173) и не смотрите на SCP-096.</p>
+                </button>
+
+                <!-- Охрана / МОГ -->
+                <button onclick="startGame('guard')" class="scp-btn text-left p-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-blue-500/30 hover:border-blue-400 group">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-lg text-blue-400 group-hover:text-blue-300">🛡️ Охрана / МОГ</span>
+                        <span class="text-xs font-mono-scp px-2 py-0.5 rounded bg-blue-500/20 text-blue-300">ИМПУЛЬС-ПУШКА</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Вооружён сдерживающим импульсным бластером (ЛКМ / триггер VR), который отталкивает и замедляет агрессивных SCP.</p>
+                </button>
+
+                <!-- Совет O5 -->
+                <button onclick="startGame('o5')" class="scp-btn text-left p-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-red-500/30 hover:border-red-400 group">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-lg text-red-400 group-hover:text-red-300">👁️ Совет O5 (Режим Бога)</span>
+                        <span class="text-xs font-mono-scp px-2 py-0.5 rounded bg-red-500/20 text-red-300">БЕССМЕРТИЕ</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Полный иммунитет к урону. Можно заходить прямо в камеру к Keter-объектам и устраивать массовые кросс-тесты.</p>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+                <div><strong class="text-slate-200">ПК:</strong> WASD — ходьба, Мышь — обзор (клик по экрану), <kbd class="px-1.5 py-0.5 bg-slate-800 rounded">Tab</kbd> — планшет SCP, <kbd class="px-1.5 py-0.5 bg-slate-800 rounded">Space</kbd> — моргнуть</div>
+                <div><strong class="text-amber-400">Quest 3S (WebXR):</strong> Кнопка «ВХОД В VR» вверху, левый стик — ходьба, правый — поворот</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- ВЕРХНИЙ HUD В ИГРЕ                         -->
+    <!-- ========================================== -->
+    <div id="hudTop" class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none hidden">
+        <!-- Левый блок: Статус игрока -->
+        <div class="pointer-events-auto flex items-center gap-2 sm:gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2 shadow-lg">
+            <div>
+                <div id="hudRole" class="text-xs font-mono-scp font-bold text-cyan-400 uppercase">УЧЁНЫЙ</div>
+                <div id="hudLocation" class="text-[11px] text-slate-400">Локация: Смотровая</div>
+            </div>
+            <div class="h-7 w-px bg-slate-700"></div>
+            <!-- HP -->
+            <div class="w-20 sm:w-28">
+                <div class="flex justify-between text-[10px] font-mono-scp mb-0.5">
+                    <span class="text-rose-400">HP</span>
+                    <span id="hpText">100%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="hpBar" class="h-full bg-rose-500 transition-all duration-200" style="width: 100%"></div>
+                </div>
+            </div>
+            <!-- Моргание (Blink) -->
+            <div class="w-20 sm:w-24">
+                <div class="flex justify-between text-[10px] font-mono-scp mb-0.5">
+                    <span class="text-amber-400">ГЛАЗА</span>
+                    <span id="blinkText">100%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="blinkBar" class="h-full bg-amber-400 transition-all duration-100" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Правый блок: Быстрые кнопки -->
+        <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button id="btnToggleTablet" onclick="toggleTablet()" class="scp-btn px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg flex items-center gap-1.5">
+                <span>📋</span> <span>Планшет SCP (30)</span>
+            </button>
+            <button id="btnTeleport" onclick="toggleChamberPosition()" class="scp-btn px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-semibold shadow-lg">
+                🚪 В камеру
+            </button>
+            <button id="btnEnterVR" onclick="enterWebXR()" class="scp-btn px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-lg hidden">
+                🥽 ВХОД В VR
+            </button>
+            <button onclick="openClassMenu()" class="scp-btn px-2.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-mono-scp text-slate-300" title="Сменить класс">
+                ⚙️ Класс
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- ЛОГ ЭКСПЕРИМЕНТОВ (ВНИЗУ СЛЕВА)            -->
+    <!-- ========================================== -->
+    <div id="logPanel" class="fixed bottom-3 left-3 z-20 w-72 sm:w-80 max-h-40 bg-slate-950/80 backdrop-blur-md border border-slate-800 rounded-xl p-2.5 pointer-events-none hidden sm:block">
+        <div class="flex items-center justify-between text-[10px] font-mono-scp text-amber-400/90 border-b border-slate-800 pb-1 mb-1.5">
+            <span>TERMINAL // ЖУРНАЛ КАМЕРЫ</span>
+            <span id="chamberCountBadge" class="text-slate-400">SCP: 0 | D: 0</span>
+        </div>
+        <div id="logFeed" class="space-y-1 text-[11px] font-mono-scp text-slate-300 overflow-hidden max-h-28 flex flex-col justify-end">
+            <div>> Комплекс готов к испытаниям.</div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- МОБИЛЬНЫЕ КНОПКИ УПРАВЛЕНИЯ                -->
+    <!-- ========================================== -->
+    <div id="mobileControls" class="fixed bottom-4 left-4 right-4 z-20 flex items-end justify-between pointer-events-none hidden">
+        <!-- D-Pad движения -->
+        <div class="pointer-events-auto grid grid-cols-3 gap-1.5 w-36 h-36 opacity-80">
+            <div></div>
+            <button id="mUp" class="bg-slate-800/90 active:bg-amber-500 rounded-xl border border-slate-600 flex items-center justify-center text-lg">▲</button>
+            <div></div>
+            <button id="mLeft" class="bg-slate-800/90 active:bg-amber-500 rounded-xl border border-slate-600 flex items-center justify-center text-lg">◀</button>
+            <button id="mDown" class="bg-slate-800/90 active:bg-amber-500 rounded-xl border border-slate-600 flex items-center justify-center text-lg">▼</button>
+            <button id="mRight" class="bg-slate-800/90 active:bg-amber-500 rounded-xl border border-slate-600 flex items-center justify-center text-lg">▶</button>
+        </div>
+        <!-- Кнопки действий -->
+        <div class="pointer-events-auto flex flex-col gap-2">
+            <button onclick="fireContainmentPulse()" id="mFireBtn" class="px-4 py-3 rounded-xl bg-blue-600/90 active:bg-blue-400 font-bold text-xs shadow-lg hidden">⚡ ИМПУЛЬС</button>
+            <button onclick="triggerManualBlink()" class="px-4 py-3 rounded-xl bg-slate-800/90 active:bg-amber-500 border border-slate-600 font-bold text-xs shadow-lg">👁️ МОРГНУТЬ</button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- ПЛАНШЕТ УПРАВЛЕНИЯ КАМЕРОЙ (30 SCP)        -->
+    <!-- ========================================== -->
+    <div id="tabletModal" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-2 sm:p-5 hidden">
+        <div class="w-full max-w-5xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <!-- Шапка планшета -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-950 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <h2 class="font-mono-scp font-bold text-sm sm:text-base text-white">ПУЛЬТ КАМЕРЫ ИСПЫТАНИЙ // 30 ОБЪЕКТОВ SCP</h2>
+                </div>
+                <button onclick="toggleTablet(false)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-xs font-bold text-white transition">
+                    ✕ Закрыть (Tab)
+                </button>
+            </div>
+
+            <!-- Панель управления камерой -->
+            <div class="p-3 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center gap-2">
+                <button onclick="spawnDClass(1)" class="scp-btn px-3 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs flex items-center gap-1">
+                    👤 +1 Подопытный (Класс D)
+                </button>
+                <button onclick="spawnDClass(3)" class="scp-btn px-3 py-2 rounded-xl bg-orange-700/80 hover:bg-orange-600 text-white font-semibold text-xs">
+                    👥 +3 Класса D
+                </button>
+                <button onclick="toggleChamberPosition(); toggleTablet(false);" class="scp-btn px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs">
+                    🎯 Стать подопытным / В смотровую
+                </button>
+                <button onclick="toggleChamberDoor()" class="scp-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold">
+                    🚪 Шлюз: <span id="doorStateText">ЗАКРЫТ</span>
+                </button>
+                <button onclick="toggleLights()" class="scp-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold">
+                    💡 Свет: <span id="lightStateText">ВКЛ</span>
+                </button>
+                <button onclick="toggleBreachAlarm()" class="scp-btn px-3 py-2 rounded-xl bg-red-900/70 hover:bg-red-700 border border-red-500/50 text-red-200 text-xs font-bold">
+                    🚨 Тревога
+                </button>
+                <button onclick="clearChamber()" class="scp-btn ml-auto px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-800 border border-rose-700 text-rose-200 text-xs font-bold">
+                    🗑️ Очистить камеру
+                </button>
+            </div>
+
+            <!-- Фильтры и поиск -->
+            <div class="px-3 py-2 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center gap-2">
+                <input id="scpSearch" type="text" oninput="renderSCPCatalog()" placeholder="Поиск SCP (например: 173, 096, доктор, 999)..." class="flex-1 min-w-[180px] bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400">
+                <div class="flex gap-1">
+                    <button onclick="setFilter('ALL')" id="fltALL" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">Все (30)</button>
+                    <button onclick="setFilter('Safe')" id="fltSafe" class="px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-400 text-xs font-semibold">Safe</button>
+                    <button onclick="setFilter('Euclid')" id="fltEuclid" class="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 text-xs font-semibold">Euclid</button>
+                    <button onclick="setFilter('Keter')" id="fltKeter" class="px-2.5 py-1 rounded-lg bg-slate-800 text-rose-400 text-xs font-semibold">Keter</button>
+                </div>
+            </div>
+
+            <!-- Сетка 30 SCP -->
+            <div id="scpGrid" class="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto flex-1">
+                <!-- Заполняется через JS -->
+            </div>
+
+            <!-- Активные объекты в камере -->
+            <div class="px-4 py-2 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-xs font-mono-scp text-slate-400">
+                <div id="activeListText" class="truncate pr-4">В камере сейчас: пусто</div>
+                <div class="shrink-0 text-amber-400">Можно ставить несколько SCP сразу!</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Уведомление-тост (замена alert) -->
+    <div id="toastBox" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-amber-500/60 text-amber-300 font-mono-scp text-xs sm:text-sm shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+    <!-- Экран гибели подопытного -->
+    <div id="deathModal" class="fixed inset-0 z-50 bg-red-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center hidden">
+        <div class="text-5xl mb-3">☠️</div>
+        <h2 class="text-3xl font-black text-white font-mono-scp mb-2">СУБЪЕКТ УСТРАНЁН</h2>
+        <p id="deathReason" class="text-red-200 text-sm mb-6 max-w-md">Причина: контакт с аномальным объектом.</p>
+        <div class="flex gap-3">
+            <button onclick="respawnPlayer(true)" class="scp-btn px-5 py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-sm">🔄 Новый D-класс (в камеру)</button>
+            <button onclick="respawnPlayer(false)" class="scp-btn px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm">🔬 В смотровую</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * SCP VR: CONTAINMENT LAB (WebXR + Three.js + Tone.js)
+ * Полностью автономный однофайловый 3D/VR-симулятор комплекса SCP.
+ * ============================================================================
+ */
+
+// ----------------------------------------------------------------------------
+// 1. БАЗА ДАННЫХ 30 ПОПУЛЯРНЫХ SCP
+// ----------------------------------------------------------------------------
+const SCP_DATABASE = [
+    { id: "SCP-173", name: "Скульптура", cls: "Euclid", color: 0xd6c7b2, behavior: "statue", speed: 11.0, dmg: 100, desc: "Двигается мгновенно, только когда на неё не смотрят или во время моргания." },
+    { id: "SCP-096", name: "Скромник", cls: "Euclid", color: 0xe2e8f0, behavior: "shyguy", speed: 9.5, dmg: 90, desc: "Спокоен, пока не посмотришь на лицо. Потом впадает в ярость и несётся к цели." },
+    { id: "SCP-049", name: "Чумной доктор", cls: "Euclid", color: 0x1e293b, behavior: "doctor", speed: 2.3, dmg: 45, desc: "Медленно подходит к подопытным и «исцеляет» их, превращая в зомби SCP-049-2." },
+    { id: "SCP-106", name: "Старик", cls: "Keter", color: 0x171717, behavior: "stalker", speed: 2.0, dmg: 55, desc: "Оставляет коррозийные следы и затягивает жертв в карманное измерение." },
+    { id: "SCP-682", name: "Неуязвимая рептилия", cls: "Keter", color: 0x3f4f3c, behavior: "predator", speed: 4.5, dmg: 75, desc: "Огромный агрессивный ящер. Атакует всё живое в камере." },
+    { id: "SCP-999", name: "Щекоточный монстр", cls: "Safe", color: 0xf97316, behavior: "healer", speed: 2.8, dmg: -25, desc: "Дружелюбная оранжевая слизь. Подпрыгивает и лечит подопытных и игрока!" },
+    { id: "SCP-079", name: "Старый ИИ", cls: "Euclid", color: 0x22c55e, behavior: "hacker", speed: 0, dmg: 0, desc: "Ретро-компьютер. Периодически мигает светом и открывает шлюз камеры." },
+    { id: "SCP-939", name: "Со множеством голосов", cls: "Keter", color: 0x991b1b, behavior: "predator", speed: 5.0, dmg: 50, desc: "Красный слепой хищник, имитирующий голоса людей." },
+    { id: "SCP-035", name: "Маска одержимости", cls: "Keter", color: 0xf8fafc, behavior: "lure", speed: 0.4, dmg: 30, desc: "Театральная маска, притягивающая D-класс к себе." },
+    { id: "SCP-131", name: "Каплеглазики", cls: "Safe", color: 0xeab308, behavior: "watcher", speed: 3.4, dmg: 0, desc: "Милые робо-капли. Смотрят на SCP-173 и не дают ему двигаться!" },
+    { id: "SCP-3008-2", name: "Сотрудник IKEA", cls: "Euclid", color: 0xfacc15, behavior: "nightstalker", speed: 3.6, dmg: 40, desc: "Высокий безликий работник. Становится агрессивным при выключенном свете!" },
+    { id: "SCP-087-1", name: "Лицо с лестницы", cls: "Euclid", color: 0xcbd5e1, behavior: "floater", speed: 2.2, dmg: 35, desc: "Парящее бледное лицо без рта. Бесшумно преследует цель." },
+    { id: "SCP-457", name: "Горящий человек", cls: "Keter", color: 0xff4500, behavior: "predator", speed: 3.2, dmg: 45, desc: "Огненный гуманоид, поджигающий всё поблизости." },
+    { id: "SCP-053", name: "Маленькая девочка", cls: "Euclid", color: 0xf472b6, behavior: "aura", speed: 1.8, dmg: 20, desc: "Вызывает панику и агрессию у подопытных рядом." },
+    { id: "SCP-500", name: "Панацея", cls: "Safe", color: 0xef4444, behavior: "healer_static", speed: 0, dmg: -100, desc: "Красная таблетка на пьедестале. Полностью исцеляет при приближении." },
+    { id: "SCP-914", name: "Часовой механизм", cls: "Safe", color: 0xb45309, behavior: "machine", speed: 0, dmg: 0, desc: "Гигантская латунная машина с вращающимися шестернями." },
+    { id: "SCP-294", name: "Кофейный автомат", cls: "Euclid", color: 0x475569, behavior: "machine", speed: 0, dmg: 0, desc: "Выдаёт стаканчик с любой жидкостью во Вселенной." },
+    { id: "SCP-012", name: "Плохая мелодия", cls: "Euclid", color: 0x7f1d1d, behavior: "lure", speed: 0, dmg: 25, desc: "Ноты, написанные кровью. Притягивают подопытных." },
+    { id: "SCP-093", name: "Объект Красного моря", cls: "Euclid", color: 0xdc2626, behavior: "floater", speed: 0.8, dmg: 15, desc: "Алый диск, парящий перед зеркальным порталом." },
+    { id: "SCP-1048", name: "Мишка-строитель", cls: "Keter", color: 0x92400e, behavior: "wander", speed: 2.6, dmg: 25, desc: "Плюшевый медвежонок, создающий пугающие копии самого себя." },
+    { id: "SCP-3199", name: "Люди, опровергнутые", cls: "Keter", color: 0xf1f5f9, behavior: "predator", speed: 4.8, dmg: 45, desc: "Бледное птицеподобное существо с огромной пастью." },
+    { id: "SCP-076-2", name: "Авель", cls: "Keter", color: 0x312e81, behavior: "predator", speed: 5.5, dmg: 80, desc: "Древний воин с обсидиановым клинком. Сверхбыстрый и смертоносный." },
+    { id: "SCP-073", name: "Каин", cls: "Euclid", color: 0x64748b, behavior: "wander", speed: 1.9, dmg: 0, desc: "Спокойный человек с кибернетическими руками. Не атакует первым." },
+    { id: "SCP-1471", name: "MalO ver1.0.0", cls: "Euclid", color: 0x0f172a, behavior: "teleporter", speed: 1.5, dmg: 15, desc: "Существо с волчьим черепом. Телепортируется по углам камеры." },
+    { id: "SCP-610", name: "Ненавидящая плоть", cls: "Keter", color: 0x881337, behavior: "stalker", speed: 2.2, dmg: 40, desc: "Пульсирующая биомасса, заражающая всё вокруг." },
+    { id: "SCP-008", name: "Чума зомби", cls: "Euclid", color: 0x65a30d, behavior: "virus", speed: 0, dmg: 30, desc: "Контейнер с зелёным вирусом. Заражает D-класс при контакте." },
+    { id: "SCP-426", name: "Я тостер", cls: "Euclid", color: 0xd4d4d8, behavior: "toaster", speed: 0, dmg: 0, desc: "Обычный хромированный тостер. О себе я всегда говорю в первом лице." },
+    { id: "SCP-513", name: "Коровий колокольчик", cls: "Euclid", color: 0x78716c, behavior: "bell", speed: 0, dmg: 10, desc: "Ржавый колокольчик. Периодически звонит, вызывая тревогу." },
+    { id: "SCP-2006", name: "Слишком страшный", cls: "Keter", color: 0x4c1d95, behavior: "wander", speed: 2.9, dmg: 15, desc: "Ретро-монстр, который обожает пугать людей громкими криками." },
+    { id: "SCP-001", name: "Страж Врат", cls: "Keter", color: 0xfef08a, behavior: "guardian", speed: 0.6, dmg: 100, desc: "Колоссальный сияющий ангел с пылающим мечом. Сжигает тех, кто подходит слишком близко." }
+];
+
+// ----------------------------------------------------------------------------
+// 2. ГЛОБАЛЬНОЕ СОСТОЯНИЕ ИГРЫ
+// ----------------------------------------------------------------------------
+let scene, camera, renderer, cameraRig;
+let clock = new THREE.Clock();
+
+const state = {
+    started: false,
+    role: 'scientist', // scientist | dclass | guard | o5
+    inChamber: false,
+    hp: 100,
+    blinkTimer: 100,
+    isBlinking: false,
+    lightsOn: true,
+    doorOpen: false,
+    alarmOn: false,
+    tabletOpen: false,
+    filter: 'ALL',
+    dead: false,
+    audioReady: false
+};
+
+// Игровые сущности
+const activeSCPs = [];
+const activeDClass = [];
+const activeProjectiles = [];
+let dClassCounter = 9340;
+
+// Объекты окружения для анимации
+let chamberDoorMesh, chamberMainLight, chamberAmbientLight;
+let alarmBeacons = [];
+let alarmPointLight;
+let vrControllers = [];
+
+// Управление ПК и мобильным
+const keys = {};
+const mobileMove = { x: 0, z: 0 };
+let yaw = 0, pitch = 0;
+let isPointerLocked = false;
+let touchLookId = null, lastTouchX = 0, lastTouchY = 0;
+
+// Границы комнаты (Смотровая и Камера испытаний)
+const CHAMBER_BOUNDS = { minX: -9.2, maxX: 9.2, minZ: -9.2, maxZ: 9.2, y: 0 };
+const OBS_BOUNDS = { minX: -8.5, maxX: 8.5, minZ: 10.6, maxZ: 16.5, y: 3.5 };
+
+// ----------------------------------------------------------------------------
+// 3. ПРОЦЕДУРНЫЙ ЗВУК (Tone.js — без внешних URL)
+// ----------------------------------------------------------------------------
+const SFX = {
+    synth: null,
+    noise: null,
+    metal: null,
+    init() {
+        if (state.audioReady) return;
+        try {
+            Tone.start();
+            this.synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'sawtooth' },
+                envelope: { attack: 0.02, decay: 0.2, sustain: 0.1, release: 0.4 }
+            }).toDestination();
+            this.synth.volume.value = -14;
+
+            this.noise = new Tone.NoiseSynth({
+                noise: { type: 'brown' },
+                envelope: { attack: 0.05, decay: 0.3, sustain: 0, release: 0.2 }
+            }).toDestination();
+            this.noise.volume.value = -16;
+
+            this.metal = new Tone.MetalSynth({
+                frequency: 180,
+                envelope: { attack: 0.005, decay: 0.4, release: 0.2 },
+                harmonicity: 5.1, modulationIndex: 18
+            }).toDestination();
+            this.metal.volume.value = -18;
+
+            state.audioReady = true;
+        } catch (e) {
+            console.warn("Audio init skipped:", e);
+        }
+    },
+    playClick() {
+        if (!state.audioReady) return;
+        try { this.synth.triggerAttackRelease("C5", "32n"); } catch(e){}
+    },
+    playSpawn() {
+        if (!state.audioReady) return;
+        try { this.synth.triggerAttackRelease(["C3", "G3", "C4"], "8n"); } catch(e){}
+    },
+    playDoor() {
+        if (!state.audioReady) return;
+        try { this.noise.triggerAttackRelease("4n"); } catch(e){}
+    },
+    playAlarm() {
+        if (!state.audioReady) return;
+        try { this.synth.triggerAttackRelease("A3", "8n"); } catch(e){}
+    },
+    playRoar() {
+        if (!state.audioReady) return;
+        try {
+            this.synth.triggerAttackRelease(["C2", "Db2"], "4n");
+            this.noise.triggerAttackRelease("8n");
+        } catch(e){}
+    },
+    playHeal() {
+        if (!state.audioReady) return;
+        try { this.synth.triggerAttackRelease(["E4", "G4", "B4"], "8n"); } catch(e){}
+    },
+    playBell() {
+        if (!state.audioReady) return;
+        try { this.metal.triggerAttackRelease("16n"); } catch(e){}
+    },
+    playPulse() {
+        if (!state.audioReady) return;
+        try { this.synth.triggerAttackRelease("G5", "16n"); } catch(e){}
+    }
+};
+
+// ----------------------------------------------------------------------------
+// 4. ИНИЦИАЛИЗАЦИЯ 3D-СЦЕНЫ И WEBXR
+// ----------------------------------------------------------------------------
+function initScene() {
+    const container = document.getElementById('canvasContainer');
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07090e);
+    scene.fog = new THREE.FogExp2(0x07090e, 0.022);
+
+    camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 100);
+    // cameraRig позволяет корректно перемещать игрока и в WebXR (Quest 3S), и на ПК
+    cameraRig = new THREE.Group();
+    cameraRig.position.set(0, OBS_BOUNDS.y, 13.5);
+    camera.position.set(0, 1.65, 0);
+    cameraRig.add(camera);
+    scene.add(cameraRig);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true; // Включаем WebXR!
+    container.appendChild(renderer.domElement);
+
+    // Проверяем поддержку WebXR (для Quest 3S / VR гарнитур)
+    checkWebXRSupport();
+    setupVRControllers();
+
+    // Строим комплекс SCP
+    buildFacility();
+
+    // События окна и ввода
+    window.addEventListener('resize', onWindowResize);
+    setupInputs();
+}
+
+function checkWebXRSupport() {
+    const badge = document.getElementById('vrSupportBadge');
+    const vrBtn = document.getElementById('btnEnterVR');
+    if ('xr' in navigator) {
+        navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+            if (supported) {
+                badge.textContent = "✅ WebXR ГОТОВ (Quest / VR)";
+                badge.className = "px-3 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-500/60 text-xs font-mono-scp text-emerald-300";
+                vrBtn.classList.remove('hidden');
+            } else {
+                badge.textContent = "🖥️ Режим 3D (WebXR не найден)";
+            }
+        }).catch(() => {
+            badge.textContent = "🖥️ Режим 3D (Desktop / Mobile)";
+        });
+    } else {
+        badge.textContent = "🖥️ Режим 3D (Desktop / Mobile)";
+    }
+}
+
+async function enterWebXR() {
+    if (!navigator.xr) {
+        showToast("WebXR не поддерживается этим браузером. Откройте в браузере Quest 3S!");
+        return;
+    }
+    try {
+        SFX.init();
+        const session = await navigator.xr.requestSession('immersive-vr', {
+            optionalFeatures: ['local-floor', 'bounded-floor']
+        });
+        renderer.xr.setSession(session);
+        toggleTablet(false);
+        showToast("🥽 WebXR сессия активна! Стики — ходьба, триггер — действие.");
+    } catch (err) {
+        showToast("Не удалось запустить WebXR: " + err.message);
+    }
+}
+
+function setupVRControllers() {
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -4)
+    ]);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b });
+
+    for (let i = 0; i < 2; i++) {
+        const controller = renderer.xr.getController(i);
+        controller.add(new THREE.Line(lineGeo, lineMat));
+        controller.addEventListener('selectstart', () => {
+            if (state.role === 'guard') {
+                fireContainmentPulse(controller);
+            } else {
+                // В VR триггер переключает позицию (в камеру / смотровая) или спавнит D-класс
+                if (i === 0) spawnDClass(1);
+                else toggleChamberPosition();
+            }
+        });
+        cameraRig.add(controller);
+        vrControllers.push(controller);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 5. ПОСТРОЕНИЕ 3D-КОМПЛЕКСА (КАМЕРА ИСПЫТАНИЙ + СМОТРОВАЯ)
+// ----------------------------------------------------------------------------
+function buildFacility() {
+    // Общее фоновое освещение
+    chamberAmbientLight = new THREE.AmbientLight(0x475569, 0.75);
+    scene.add(chamberAmbientLight);
+
+    // Главный свет камеры испытаний
+    chamberMainLight = new THREE.PointLight(0xe2f1ff, 1.8, 34);
+    chamberMainLight.position.set(0, 8.5, 0);
+    chamberMainLight.castShadow = true;
+    scene.add(chamberMainLight);
+
+    // Свет смотровой
+    const obsLight = new THREE.PointLight(0x38bdf8, 1.1, 18);
+    obsLight.position.set(0, 6.8, 13.5);
+    scene.add(obsLight);
+
+    // Красный свет тревоги (выключен по умолчанию)
+    alarmPointLight = new THREE.PointLight(0xff0000, 0, 30);
+    alarmPointLight.position.set(0, 7.5, 0);
+    scene.add(alarmPointLight);
+
+    // Материалы
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9, metalness: 0.1 });
+    const darkWallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.2 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.7 });
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6, metalness: 0.2 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x93c5fd, transparent: true, opacity: 0.18,
+        roughness: 0.08, metalness: 0.1
+    });
+
+    // --- ПОЛ КАМЕРЫ ИСПЫТАНИЙ (20x20) ---
+    const chamberFloor = new THREE.Mesh(new THREE.BoxGeometry(20, 0.4, 20), concreteMat);
+    chamberFloor.position.set(0, -0.2, 0);
+    chamberFloor.receiveShadow = true;
+    scene.add(chamberFloor);
+
+    // Жёлтая разметка зоны содержания в центре
+    const ringGeo = new THREE.RingGeometry(4.2, 4.5, 32);
+    const ringMesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide }));
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.02;
+    scene.add(ringMesh);
+
+    // Сетка пола
+    const grid = new THREE.GridHelper(20, 20, 0x475569, 0x1e293b);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    // --- СТЕНЫ КАМЕРЫ ---
+    // Задняя стена (Z = -10)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(20, 10, 0.5), darkWallMat);
+    backWall.position.set(0, 5, -10);
+    scene.add(backWall);
+
+    // Левая стена (X = -10)
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 10, 20), darkWallMat);
+    leftWall.position.set(-10, 5, 0);
+    scene.add(leftWall);
+
+    // Правая стена (X = 10)
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 10, 20), darkWallMat);
+    rightWall.position.set(10, 5, 0);
+    scene.add(rightWall);
+
+    // Потолок камеры
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.5, 28), darkWallMat);
+    ceiling.position.set(0, 10, 3.5);
+    scene.add(ceiling);
+
+    // Светильники на потолке
+    for (let x = -5; x <= 5; x += 5) {
+        const lamp = new THREE.Mesh(
+            new THREE.BoxGeometry(2.5, 0.15, 0.8),
+            new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+        );
+        lamp.position.set(x, 9.7, 0);
+        scene.add(lamp);
+    }
+
+    // --- ПЕРЕДНЯЯ СТЕНА С БРОНЕСТЕКЛОМ (Z = 10) ---
+    // Нижняя часть под стеклом
+    const frontLower = new THREE.Mesh(new THREE.BoxGeometry(20, 4.3, 0.5), darkWallMat);
+    frontLower.position.set(0, 2.15, 10);
+    scene.add(frontLower);
+
+    // Верхняя балка над стеклом
+    const frontUpper = new THREE.Mesh(new THREE.BoxGeometry(20, 2.2, 0.5), darkWallMat);
+    frontUpper.position.set(0, 8.9, 10);
+    scene.add(frontUpper);
+
+    // Огромное бронестекло смотровой
+    const obsGlass = new THREE.Mesh(new THREE.BoxGeometry(16, 3.5, 0.12), glassMat);
+    obsGlass.position.set(0, 6.05, 10);
+    scene.add(obsGlass);
+
+    // Колонны по краям стекла
+    [-9, 9].forEach(x => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(2, 10, 0.7), metalMat);
+        pillar.position.set(x, 5, 10);
+        scene.add(pillar);
+    });
+
+    // --- ТЯЖЁЛЫЙ ШЛЮЗ (В ЗАДНЕЙ СТЕНЕ КАМЕРЫ) ---
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.4, 0.6), hazardMat);
+    doorFrame.position.set(0, 2.2, -9.75);
+    scene.add(doorFrame);
+
+    chamberDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 4.0, 0.4), metalMat);
+    chamberDoorMesh.position.set(0, 2.0, -9.6);
+    scene.add(chamberDoorMesh);
+
+    // --- СМОТРОВАЯ ПЛОЩАДКА (Y = 3.5, Z = 10..17) ---
+    const obsFloor = new THREE.Mesh(new THREE.BoxGeometry(20, 0.4, 7.5), concreteMat);
+    obsFloor.position.set(0, 3.3, 13.75);
+    scene.add(obsFloor);
+
+    // Задняя и боковые стены смотровой
+    const obsBack = new THREE.Mesh(new THREE.BoxGeometry(20, 6.5, 0.5), darkWallMat);
+    obsBack.position.set(0, 6.75, 17.5);
+    scene.add(obsBack);
+
+    [-10, 10].forEach(x => {
+        const side = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.5, 7.5), darkWallMat);
+        side.position.set(x, 6.75, 13.75);
+        scene.add(side);
+    });
+
+    // Консоль управления у стекла в смотровой
+    const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(8, 1.0, 1.1), metalMat);
+    consoleDesk.position.set(0, 4.0, 10.8);
+    scene.add(consoleDesk);
+
+    // Светящиеся мониторы на консоли
+    [-2.5, 0, 2.5].forEach((x, idx) => {
+        const screenColor = idx === 1 ? 0xf59e0b : 0x06b6d4;
+        const monitor = new THREE.Mesh(
+            new THREE.BoxGeometry(1.6, 0.65, 0.08),
+            new THREE.MeshBasicMaterial({ color: screenColor })
+        );
+        monitor.position.set(x, 4.85, 10.6);
+        monitor.rotation.x = -0.25;
+        scene.add(monitor);
+    });
+
+    // Маяки тревоги в углах камеры
+    [[-9, 8.8, -9], [9, 8.8, -9], [-9, 8.8, 9], [9, 8.8, 9]].forEach(pos => {
+        const beacon = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.25, 0.3, 0.4, 12),
+            new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0x000000 })
+        );
+        beacon.position.set(...pos);
+        scene.add(beacon);
+        alarmBeacons.push(beacon);
+    });
+}
+
+// ----------------------------------------------------------------------------
+// 6. ГЕНЕРАТОР ПРОЦЕДУРНЫХ 3D-МОДЕЛЕЙ ДЛЯ ВСЕХ 30 SCP
+// ----------------------------------------------------------------------------
+function createSCPModel(scpData) {
+    const group = new THREE.Group();
+    const matMain = new THREE.MeshStandardMaterial({ color: scpData.color, roughness: 0.7, metalness: 0.15 });
+    const matDark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+    const matGlowRed = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+    const matGlowWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    // Вспомогательная функция добавления таблички с номером над головой (Canvas Sprite)
+    const addLabel = (text, heightOffset) => {
+        const cvs = document.createElement('canvas');
+        cvs.width = 256; cvs.height = 64;
+        const ctx = cvs.getContext('2d');
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillRect(10, 8, 236, 48);
+        ctx.strokeStyle = scpData.cls === 'Keter' ? '#f43f5e' : (scpData.cls === 'Safe' ? '#10b981' : '#f59e0b');
+        ctx.lineWidth = 4;
+        ctx.strokeRect(10, 8, 236, 48);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, 128, 41);
+
+        const tex = new THREE.CanvasTexture(cvs);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+        sprite.scale.set(2.0, 0.5, 1);
+        sprite.position.y = heightOffset;
+        group.add(sprite);
+    };
+
+    // Уникальные силуэты для популярных SCP
+    switch (scpData.id) {
+        case "SCP-173": { // Статуя-арахис
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.3, 12), matMain);
+            body.position.y = 0.95;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 12), matMain);
+            head.scale.set(1, 1.25, 0.95);
+            head.position.y = 1.85;
+            // Лицо 173 (зелёные/красные пятна)
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06), new THREE.MeshBasicMaterial({ color: 0x16a34a }));
+            eyeL.position.set(-0.12, 1.92, 0.34);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.12;
+            const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.05), matGlowRed);
+            mouth.position.set(0, 1.72, 0.35);
+            // Руки и ноги
+            [-0.42, 0.42].forEach(x => {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.8), matMain);
+                arm.position.set(x, 1.35, 0.25); arm.rotation.x = Math.PI / 2.6;
+                group.add(arm);
+            });
+            [-0.18, 0.18].forEach(x => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.6), matMain);
+                leg.position.set(x, 0.3, 0); group.add(leg);
+            });
+            group.add(body, head, eyeL, eyeR, mouth);
+            addLabel(scpData.id, 2.65);
+            break;
+        }
+        case "SCP-096": { // Высокий худой Скромник
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 1.4, 10), matMain);
+            body.position.y = 1.6;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), matMain);
+            head.scale.set(0.85, 1.3, 0.9); head.position.y = 2.5;
+            const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.15), matDark);
+            jaw.position.set(0, 2.35, 0.16);
+            [-0.25, 0.25].forEach(x => {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 1.5), matMain);
+                arm.position.set(x, 1.4, 0.15); arm.rotation.x = -0.3;
+                group.add(arm);
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 1.1), matMain);
+                leg.position.set(x * 0.6, 0.55, 0); group.add(leg);
+            });
+            group.add(body, head, jaw);
+            addLabel(scpData.id, 3.15);
+            break;
+        }
+        case "SCP-049": { // Чумной доктор
+            const robe = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 12), matMain);
+            robe.position.y = 0.9;
+            const hood = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), matMain);
+            hood.position.y = 1.85;
+            const mask = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 8), matGlowWhite);
+            mask.rotation.x = Math.PI / 2; mask.position.set(0, 1.82, 0.32);
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04), matDark);
+            eyeL.position.set(-0.09, 1.88, 0.24);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.09;
+            group.add(robe, hood, mask, eyeL, eyeR);
+            addLabel(scpData.id, 2.5);
+            break;
+        }
+        case "SCP-682": { // Неуязвимая рептилия
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.75, 2.4), matMain);
+            body.position.y = 0.75;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 1.0), matMain);
+            head.position.set(0, 0.95, 1.45);
+            const tail = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 8), matMain);
+            tail.rotation.x = -Math.PI / 2; tail.position.set(0, 0.65, -1.9);
+            [-0.22, 0.22].forEach(x => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08), matGlowRed);
+                eye.position.set(x, 1.1, 1.9); group.add(eye);
+            });
+            [[-0.5, 0.8], [0.5, 0.8], [-0.5, -0.8], [0.5, -0.8]].forEach(([x, z]) => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.65, 0.35), matMain);
+                leg.position.set(x, 0.32, z); group.add(leg);
+            });
+            group.add(body, head, tail);
+            addLabel(scpData.id, 2.0);
+            break;
+        }
+        case "SCP-999": { // Оранжевый слайм
+            const slimeMat = new THREE.MeshPhysicalMaterial({
+                color: 0xff7b00, transparent: true, opacity: 0.82, roughness: 0.15
+            });
+            const blob = new THREE.Mesh(new THREE.SphereGeometry(0.65, 18, 14), slimeMat);
+            blob.scale.set(1.25, 0.72, 1.25); blob.position.y = 0.45;
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.07), matDark);
+            eyeL.position.set(-0.2, 0.62, 0.65);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.2;
+            group.add(blob, eyeL, eyeR);
+            addLabel(scpData.id, 1.5);
+            break;
+        }
+        case "SCP-131": { // Каплеглазики (пара)
+            [-0.45, 0.45].forEach((x, i) => {
+                const podColor = i === 0 ? 0xfacc15 : 0x3b82f6;
+                const pod = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 14), new THREE.MeshStandardMaterial({ color: podColor }));
+                pod.position.set(x, 0.35, 0);
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14), matGlowWhite);
+                eye.position.set(x, 0.42, 0.25);
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.07), matDark);
+                pupil.position.set(x, 0.42, 0.36);
+                group.add(pod, eye, pupil);
+            });
+            addLabel(scpData.id, 1.3);
+            break;
+        }
+        case "SCP-001": { // Страж Врат (гигантский ангел с пылающим мечом)
+            const angelMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.45, 3.2, 12), angelMat);
+            torso.position.y = 2.6;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.45), angelMat);
+            head.position.y = 4.6;
+            // Крылья
+            [-1.8, 1.8].forEach(x => {
+                const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 0.15), angelMat);
+                wing.position.set(x, 3.6, -0.4);
+                wing.rotation.z = x > 0 ? 0.35 : -0.35;
+                group.add(wing);
+            });
+            // Огненный меч
+            const sword = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.8, 0.18), new THREE.MeshBasicMaterial({ color: 0xff5500 }));
+            sword.position.set(0.9, 2.2, 0.9);
+            group.add(torso, head, sword);
+            addLabel(scpData.id + " GATE GUARDIAN", 5.6);
+            break;
+        }
+        case "SCP-079": // Старый ИИ
+        case "SCP-294": // Кофейный автомат
+        case "SCP-914": { // Часовой механизм
+            const w = scpData.id === "SCP-914" ? 2.6 : 1.0;
+            const h = scpData.id === "SCP-914" ? 2.2 : (scpData.id === "SCP-294" ? 1.9 : 1.1);
+            const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1.0), matMain);
+            box.position.y = h / 2;
+            const screen = new THREE.Mesh(
+                new THREE.BoxGeometry(w * 0.6, h * 0.4, 0.06),
+                new THREE.MeshBasicMaterial({ color: scpData.id === "SCP-079" ? 0x22c55e : 0xf59e0b })
+            );
+            screen.position.set(0, h * 0.62, 0.52);
+            group.add(box, screen);
+            addLabel(scpData.id, h + 0.65);
+            break;
+        }
+        case "SCP-500": // Таблетка
+        case "SCP-426": // Тостер
+        case "SCP-012": // Ноты
+        case "SCP-513": // Колокольчик
+        case "SCP-008": { // Вирус
+            const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1.0, 12), matDark);
+            ped.position.y = 0.5;
+            const item = new THREE.Mesh(
+                scpData.id === "SCP-426" ? new THREE.BoxGeometry(0.45, 0.32, 0.28) : new THREE.CylinderGeometry(0.18, 0.18, 0.42, 12),
+                new THREE.MeshStandardMaterial({ color: scpData.color, emissive: scpData.id === "SCP-008" ? 0x365314 : 0x000000 })
+            );
+            item.position.y = 1.25;
+            group.add(ped, item);
+            addLabel(scpData.id, 2.0);
+            break;
+        }
+        case "SCP-035": // Маска
+        case "SCP-087-1": // Лицо
+        case "SCP-093": { // Красный диск
+            const orb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), matMain);
+            orb.scale.set(0.9, 1.15, 0.5);
+            orb.position.y = 1.65;
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.08), matDark);
+            eyeL.position.set(-0.14, 1.72, 0.22);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.14;
+            group.add(orb, eyeL, eyeR);
+            addLabel(scpData.id, 2.5);
+            break;
+        }
+        default: {
+            // Универсальный процедурный гуманоид/существо для остальных SCP (106, 939, 3008-2, 457, 076-2, 1471 и т.д.)
+            const isTall = (scpData.id === "SCP-3008-2" || scpData.id === "SCP-1471" || scpData.id === "SCP-076-2");
+            const isSmall = (scpData.id === "SCP-1048" || scpData.id === "SCP-053");
+            const scale = isTall ? 1.25 : (isSmall ? 0.65 : 1.0);
+
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.24 * scale, 1.0 * scale, 10), matMain);
+            body.position.y = 1.15 * scale;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.24 * scale, 12, 12),
+                scpData.id === "SCP-1471" ? matGlowWhite : matMain
+            );
+            head.position.y = 1.9 * scale;
+
+            // Светящиеся глаза для агрессивных
+            if (scpData.dmg > 0) {
+                [-0.08, 0.08].forEach(x => {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04 * scale), matGlowRed);
+                    eye.position.set(x * scale, 1.93 * scale, 0.21 * scale);
+                    group.add(eye);
+                });
+            }
+            // Конечности
+            [-0.36, 0.36].forEach(x => {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * scale, 0.06 * scale, 0.85 * scale), matMain);
+                arm.position.set(x * scale, 1.15 * scale, 0.1);
+                group.add(arm);
+            });
+            [-0.14, 0.14].forEach(x => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * scale, 0.08 * scale, 0.7 * scale), matMain);
+                leg.position.set(x * scale, 0.35 * scale, 0);
+                group.add(leg);
+            });
+            // Меч для Авеля (SCP-076-2)
+            if (scpData.id === "SCP-076-2") {
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.4, 0.12), new THREE.MeshBasicMaterial({ color: 0x6366f1 }));
+                blade.position.set(0.55, 1.3, 0.45); blade.rotation.x = 0.8;
+                group.add(blade);
+            }
+            group.add(body, head);
+            addLabel(scpData.id, 2.4 * scale + 0.35);
+            break;
+        }
+    }
+
+    return group;
+}
+
+// ----------------------------------------------------------------------------
+// 7. СПАВН SCP И ПОДОПЫТНЫХ КЛАССА D
+// ----------------------------------------------------------------------------
+function spawnSCP(scpId) {
+    SFX.init();
+    const data = SCP_DATABASE.find(s => s.id === scpId);
+    if (!data) return;
+
+    const mesh = createSCPModel(data);
+    // Случайная позиция внутри камеры
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 1.5 + Math.random() * 5.0;
+    mesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    scene.add(mesh);
+
+    activeSCPs.push({
+        data,
+        mesh,
+        enraged: false,
+        stunTimer: 0,
+        attackCooldown: 0,
+        specialTimer: 3 + Math.random() * 5,
+        wanderDir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize()
+    });
+
+    SFX.playSpawn();
+    if (data.id === "SCP-426") {
+        addLog(`Я (${data.id}) помещён в камеру испытаний.`);
+    } else {
+        addLog(`В камеру помещён ${data.id} (${data.name}) [${data.cls}].`);
+    }
+    showToast(`✅ Добавлен ${data.id}: ${data.name}`);
+    updateChamberUI();
+}
+
+function spawnDClass(count = 1) {
+    SFX.init();
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 });
+
+    for (let i = 0; i < count; i++) {
+        dClassCounter++;
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.95, 10), suitMat);
+        body.position.y = 1.05;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 10), skinMat);
+        head.position.y = 1.72;
+        [-0.12, 0.12].forEach(x => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.6), suitMat);
+            leg.position.set(x, 0.3, 0); group.add(leg);
+        });
+        group.add(body, head);
+
+        // Появление у шлюза камеры
+        group.position.set((Math.random() - 0.5) * 4, 0, -7.8 + Math.random() * 1.5);
+        scene.add(group);
+
+        activeDClass.push({
+            id: `D-${dClassCounter}`,
+            mesh: group,
+            bodyMesh: body,
+            hp: 100,
+            infected: false,
+            targetPos: new THREE.Vector3((Math.random() - 0.5) * 12, 0, (Math.random() - 0.5) * 12),
+            moveTimer: 2
+        });
+    }
+
+    SFX.playDoor();
+    addLog(`В камеру отправлено подопытных Класса D: +${count}.`);
+    showToast(`👤 Отправлено D-класса: +${count}`);
+    updateChamberUI();
+}
+
+function clearChamber() {
+    SFX.init();
+    activeSCPs.forEach(s => scene.remove(s.mesh));
+    activeSCPs.length = 0;
+    activeDClass.forEach(d => scene.remove(d.mesh));
+    activeDClass.length = 0;
+    SFX.playClick();
+    addLog("Камера испытаний полностью очищена.");
+    showToast("🗑️ Камера очищена");
+    updateChamberUI();
+}
+
+// ----------------------------------------------------------------------------
+// 8. УПРАВЛЕНИЕ КАМЕРОЙ, КЛАССАМИ И ТЕЛЕПОРТАЦИЯ
+// ----------------------------------------------------------------------------
+function startGame(role) {
+    SFX.init();
+    state.role = role;
+    state.started = true;
+    state.dead = false;
+    state.hp = 100;
+    state.blinkTimer = 100;
+
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('hudTop').classList.remove('hidden');
+    document.getElementById('deathModal').classList.add('hidden');
+
+    // Показываем мобильные кнопки на сенсорных экранах
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+        document.getElementById('mobileControls').classList.remove('hidden');
+    }
+
+    const roleNames = {
+        scientist: { label: "🔬 УЧЁНЫЙ", color: "text-cyan-400" },
+        dclass: { label: "☣️ КЛАСС D", color: "text-orange-400" },
+        guard: { label: "🛡️ ОХРАНА / МОГ", color: "text-blue-400" },
+        o5: { label: "👁️ СОВЕТ O5", color: "text-red-400" }
+    };
+    const r = roleNames[role];
+    const hudRole = document.getElementById('hudRole');
+    hudRole.textContent = r.label;
+    hudRole.className = `text-xs font-mono-scp font-bold uppercase ${r.color}`;
+
+    document.getElementById('mFireBtn').classList.toggle('hidden', role !== 'guard');
+
+    // Класс D спавнится сразу внутри камеры, остальные — на смотровой
+    setChamberPosition(role === 'dclass');
+
+    // Если в камере пусто, добавим SCP-173 для первого впечатления
+    if (activeSCPs.length === 0) {
+        spawnSCP("SCP-173");
+    }
+
+    renderSCPCatalog();
+    updateHUD();
+    showToast(`Добро пожаловать в комплекс! Класс: ${r.label}`);
+}
+
+function openClassMenu() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    toggleTablet(false);
+    document.getElementById('startScreen').classList.remove('hidden');
+}
+
+function setChamberPosition(inside) {
+    state.inChamber = inside;
+    if (inside) {
+        cameraRig.position.set(0, CHAMBER_BOUNDS.y, 7.2);
+        yaw = 0; // Смотрим в центр камеры
+    } else {
+        cameraRig.position.set(0, OBS_BOUNDS.y, 13.5);
+        yaw = 0; // Смотрим через стекло вниз
+    }
+    pitch = inside ? 0 : -0.25;
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+
+    document.getElementById('hudLocation').textContent = inside ? "Локация: ВНУТРИ КАМЕРЫ" : "Локация: Смотровая";
+    document.getElementById('btnTeleport').textContent = inside ? "🔬 В смотровую" : "🚪 В камеру";
+    SFX.playClick();
+}
+
+function toggleChamberPosition() {
+    setChamberPosition(!state.inChamber);
+    addLog(state.inChamber ? "Игрок вошёл в камеру испытаний как подопытный!" : "Игрок вернулся на смотровую площадку.");
+}
+
+function toggleLights() {
+    SFX.init();
+    state.lightsOn = !state.lightsOn;
+    chamberMainLight.intensity = state.lightsOn ? 1.8 : 0.08;
+    chamberAmbientLight.intensity = state.lightsOn ? 0.75 : 0.18;
+    document.getElementById('lightStateText').textContent = state.lightsOn ? "ВКЛ" : "БЛЭКАУТ";
+    SFX.playClick();
+    addLog(state.lightsOn ? "Освещение камеры восстановлено." : "⚠️ ВНИМАНИЕ: Блэкаут в камере испытаний!");
+}
+
+function toggleChamberDoor() {
+    SFX.init();
+    state.doorOpen = !state.doorOpen;
+    document.getElementById('doorStateText').textContent = state.doorOpen ? "ОТКРЫТ" : "ЗАКРЫТ";
+    SFX.playDoor();
+    addLog(state.doorOpen ? "Шлюз камеры открыт." : "Шлюз камеры герметично закрыт.");
+}
+
+function toggleBreachAlarm() {
+    SFX.init();
+    state.alarmOn = !state.alarmOn;
+    if (!state.alarmOn) {
+        alarmPointLight.intensity = 0;
+        alarmBeacons.forEach(b => b.material.emissive.setHex(0x000000));
+    }
+    addLog(state.alarmOn ? "🚨 АКТИВИРОВАНА ТРЕВОГА НАРУШЕНИЯ УСЛОВИЙ СОДЕРЖАНИЯ!" : "Тревога отключена.");
+    showToast(state.alarmOn ? "🚨 ТРЕВОГА ВКЛЮЧЕНА" : "✅ Тревога снята");
+}
+
+function fireContainmentPulse(vrController = null) {
+    if (state.role !== 'guard') return;
+    SFX.init();
+    SFX.playPulse();
+
+    const origin = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+
+    if (vrController) {
+        vrController.getWorldPosition(origin);
+        vrController.getWorldDirection(dir).negate();
+    } else {
+        camera.getWorldPosition(origin);
+        camera.getWorldDirection(dir);
+    }
+
+    const bolt = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    bolt.position.copy(origin).addScaledVector(dir, 0.6);
+    scene.add(bolt);
+
+    activeProjectiles.push({ mesh: bolt, vel: dir.multiplyScalar(22), life: 1.5 });
+}
+
+function triggerManualBlink() {
+    if (state.isBlinking) return;
+    state.isBlinking = true;
+    state.blinkTimer = 100;
+    const ov = document.getElementById('blinkOverlay');
+    ov.style.opacity = '1';
+    setTimeout(() => {
+        ov.style.opacity = '0';
+        state.isBlinking = false;
+    }, 240);
+}
+
+function damagePlayer(amount, reason) {
+    if (state.role === 'o5' || state.dead || !state.inChamber) return;
+    state.hp = Math.max(0, Math.min(100, state.hp - amount));
+    updateHUD();
+
+    if (amount > 0) {
+        const dmgOv = document.getElementById('damageOverlay');
+        dmgOv.style.opacity = '1';
+        setTimeout(() => dmgOv.style.opacity = '0', 300);
+    } else if (amount < 0) {
+        SFX.playHeal();
+    }
+
+    if (state.hp <= 0) {
+        state.dead = true;
+        if (document.pointerLockElement) document.exitPointerLock();
+        document.getElementById('deathReason').textContent = `Причина гибели: ${reason}`;
+        document.getElementById('deathModal').classList.remove('hidden');
+        addLog(`☠️ Игрок устранён объектом: ${reason}`);
+    }
+}
+
+function respawnPlayer(inChamber) {
+    state.dead = false;
+    state.hp = 100;
+    state.blinkTimer = 100;
+    document.getElementById('deathModal').classList.add('hidden');
+    setChamberPosition(inChamber);
+    updateHUD();
+}
+
+// ----------------------------------------------------------------------------
+// 9. ИИ ОБЪЕКТОВ SCP И ВЗАИМОДЕЙСТВИЯ В КАМЕРЕ
+// ----------------------------------------------------------------------------
+function updateEntities(dt, elapsed) {
+    const playerPos = new THREE.Vector3();
+    camera.getWorldPosition(playerPos);
+    const playerLookDir = new THREE.Vector3();
+    camera.getWorldDirection(playerLookDir);
+
+    // Проверяем, есть ли в камере SCP-131 (они держат взгляд на SCP-173!)
+    const has131 = activeSCPs.some(s => s.data.id === "SCP-131");
+
+    // 1. Обновляем D-класс
+    for (let i = activeDClass.length - 1; i >= 0; i--) {
+        const d = activeDClass[i];
+        d.moveTimer -= dt;
+        if (d.moveTimer <= 0 || d.mesh.position.distanceTo(d.targetPos) < 0.8) {
+            d.targetPos.set((Math.random() - 0.5) * 15, 0, (Math.random() - 0.5) * 15);
+            d.moveTimer = 2.5 + Math.random() * 3;
+        }
+        const dir = new THREE.Vector3().subVectors(d.targetPos, d.mesh.position);
+        dir.y = 0;
+        if (dir.length() > 0.1) {
+            dir.normalize();
+            const spd = d.infected ? 2.6 : 1.9;
+            d.mesh.position.addScaledVector(dir, spd * dt);
+            d.mesh.lookAt(d.mesh.position.x + dir.x, 0, d.mesh.position.z + dir.z);
+        }
+        if (d.hp <= 0) {
+            scene.remove(d.mesh);
+            addLog(`☠️ Подопытный ${d.id} погиб в камере.`);
+            activeDClass.splice(i, 1);
+            updateChamberUI();
+        }
+    }
+
+    // 2. Обновляем 30 SCP
+    for (let i = 0; i < activeSCPs.length; i++) {
+        const scp = activeSCPs[i];
+        const pos = scp.mesh.position;
+        if (scp.attackCooldown > 0) scp.attackCooldown -= dt;
+        if (scp.stunTimer > 0) {
+            scp.stunTimer -= dt;
+            continue; // Оглушён импульсом МОГ
+        }
+
+        // Находим ближайшую живую цель в камере (D-класс или игрок внутри камеры)
+        let targetPos = null;
+        let targetIsPlayer = false;
+        let targetD = null;
+        let minDist = 999;
+
+        if (state.inChamber && !state.dead && state.role !== 'o5') {
+            const distP = pos.distanceTo(new THREE.Vector3(playerPos.x, 0, playerPos.z));
+            minDist = distP;
+            targetPos = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+            targetIsPlayer = true;
+        }
+        for (const d of activeDClass) {
+            if (d.infected && (scp.data.id === "SCP-049" || scp.data.id === "SCP-008")) continue;
+            const distD = pos.distanceTo(d.mesh.position);
+            if (distD < minDist) {
+                minDist = distD;
+                targetPos = d.mesh.position;
+                targetIsPlayer = false;
+                targetD = d;
+            }
+        }
+
+        // Проверяем, смотрит ли игрок на этого SCP
+        const toSCP = new THREE.Vector3().subVectors(pos, playerPos).normalize();
+        const playerLookingAt = (playerLookDir.dot(toSCP) > 0.72) && !state.isBlinking && state.lightsOn;
+
+        // Поведение по типу
+        switch (scp.data.behavior) {
+            case "statue": { // SCP-173
+                const watchedByAnyone = has131 || (playerLookingAt && !state.dead);
+                if (!watchedByAnyone && targetPos) {
+                    moveTowards(scp.mesh, targetPos, scp.data.speed * dt);
+                    if (minDist < 1.35 && scp.attackCooldown <= 0) {
+                        applySCPHit(scp, targetIsPlayer, targetD);
+                    }
+                }
+                break;
+            }
+            case "shyguy": { // SCP-096
+                if (!scp.enraged && ((playerLookingAt && state.inChamber) || (targetD && minDist < 4.5))) {
+                    scp.enraged = true;
+                    SFX.playRoar();
+                    addLog("🚨 ТРЕВОГА! Кто-то посмотрел на лицо SCP-096 — ОН В ЯРОСТИ!");
+                }
+                if (scp.enraged && targetPos) {
+                    scp.mesh.position.y = Math.abs(Math.sin(elapsed * 18)) * 0.25;
+                    moveTowards(scp.mesh, targetPos, scp.data.speed * dt);
+                    if (minDist < 1.4 && scp.attackCooldown <= 0) {
+                        applySCPHit(scp, targetIsPlayer, targetD);
+                    }
+                }
+                break;
+            }
+            case "healer": { // SCP-999
+                scp.mesh.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.22;
+                if (targetPos && minDist > 1.2) {
+                    moveTowards(scp.mesh, targetPos, scp.data.speed * dt);
+                } else if (minDist <= 1.5 && scp.attackCooldown <= 0) {
+                    if (targetIsPlayer) damagePlayer(-20, "SCP-999");
+                    else if (targetD) targetD.hp = Math.min(100, targetD.hp + 25);
+                    scp.attackCooldown = 2.0;
+                    addLog("🧡 SCP-999 обнял и подлечил субъекта!");
+                }
+                break;
+            }
+            case "healer_static": { // SCP-500
+                if (targetIsPlayer && minDist < 1.8 && state.hp < 100 && scp.attackCooldown <= 0) {
+                    damagePlayer(-100, "SCP-500");
+                    scp.attackCooldown = 3;
+                    addLog("💊 Игрок принял SCP-500 (Панацея) — здоровье 100%!");
+                }
+                break;
+            }
+            case "watcher": { // SCP-131 следит за 173
+                const s173 = activeSCPs.find(x => x.data.id === "SCP-173");
+                if (s173) {
+                    scp.mesh.lookAt(s173.mesh.position.x, 0, s173.mesh.position.z);
+                    if (pos.distanceTo(s173.mesh.position) > 3.5) {
+                        moveTowards(scp.mesh, s173.mesh.position, scp.data.speed * dt);
+                    }
+                } else {
+                    wanderEntity(scp, dt);
+                }
+                break;
+            }
+            case "doctor": { // SCP-049 превращает D-класс в зомби
+                if (targetPos) {
+                    moveTowards(scp.mesh, targetPos, scp.data.speed * dt);
+                    if (minDist < 1.4 && scp.attackCooldown <= 0) {
+                        if (targetD && !targetD.infected) {
+                            targetD.infected = true;
+                            targetD.bodyMesh.material = new THREE.MeshStandardMaterial({ color: 0x3f6212 });
+                            scp.attackCooldown = 2.5;
+                            SFX.playRoar();
+                            addLog(`🧪 SCP-049 «исцелил» ${targetD.id} → теперь это SCP-049-2!`);
+                        } else if (targetIsPlayer) {
+                            applySCPHit(scp, true, null);
+                        }
+                    }
+                }
+                break;
+            }
+            case "nightstalker": { // SCP-3008-2 агрессивен в темноте
+                if (!state.lightsOn && targetPos) {
+                    moveTowards(scp.mesh, targetPos, scp.data.speed * dt);
+                    if (minDist < 1.5 && scp.attackCooldown <= 0) applySCPHit(scp, targetIsPlayer, targetD);
+                } else {
+                    wanderEntity(scp, dt);
+                }
+                break;
+            }
+            case "hacker": { // SCP-079 мигает светом
+                scp.specialTimer -= dt;
+                if (scp.specialTimer <= 0) {
+                    scp.specialTimer = 8 + Math.random() * 6;
+                    toggleLights();
+                    addLog("💻 SCP-079 взломал систему освещения камеры!");
+                }
+                break;
+            }
+            case "teleporter": { // SCP-1471
+                scp.specialTimer -= dt;
+                if (scp.specialTimer <= 0 && !playerLookingAt) {
+                    scp.specialTimer = 4 + Math.random() * 4;
+                    pos.set((Math.random() - 0.5) * 15, 0, (Math.random() - 0.5) * 15);
+                }
+                break;
+            }
+            case "bell": { // SCP-513
+                scp.specialTimer -= dt;
+                if (scp.specialTimer <= 0) {
+                    scp.specialTimer = 7 + Math.random() * 5;
+                    SFX.playBell();
+                    addLog("🔔 SCP-513 прозвенел... По спине пробежал холод.");
+                }
+                break;
+            }
+            case "guardian": { // SCP-001 Страж Врат
+                scp.mesh.rotation.y += dt * 0.25;
+                if (targetPos && minDist < 3.4 && scp.attackCooldown <= 0) {
+                    SFX.playRoar();
+                    applySCPHit(scp, targetIsPlayer, targetD);
+                }
+                break;
+            }
+            case "lure": { // SCP-035, SCP-012 притягивают D-класс
+                if (targetD && minDist < 6.5 && minDist > 1.2) {
+                    moveTowards(targetD.mesh, pos, 1.5 * dt);
+                }
+                if (minDist < 1.4 && scp.attackCooldown <= 0) applySCPHit(scp, targetIsPlayer, targetD);
+                break;
+            }
+            case "virus": { // SCP-008
+                if (targetD && !targetD.infected && minDist < 2.2) {
+                    targetD.infected = true;
+                    targetD.bodyMesh.material = new THREE.MeshStandardMaterial({ color: 0x65a30d });
+                    addLog(`☣️ ${targetD.id} заразился вирусом SCP-008!`);
+                }
+                break;
+            }
+            case "predator":
+            case "stalker":
+            case "floater": {
+                if (scp.data.behavior === "floater") {
+                    scp.mesh.position.y = Math.sin(elapsed * 2.5 + i) * 0.25;
+                }
+                if (targetPos) {
+                    moveTowards(scp.mesh, targetPos, scp.data.speed * dt);
+                    if (minDist < 1.5 && scp.attackCooldown <= 0) {
+                        applySCPHit(scp, targetIsPlayer, targetD);
+                    }
+                } else {
+                    wanderEntity(scp, dt);
+                }
+                break;
+            }
+            default: {
+                if (scp.data.speed > 0) wanderEntity(scp, dt);
+                else scp.mesh.rotation.y += dt * 0.4;
+                break;
+            }
+        }
+
+        // Удерживаем всех SCP внутри стен камеры
+        pos.x = Math.max(-8.8, Math.min(8.8, pos.x));
+        pos.z = Math.max(-8.8, Math.min(8.8, pos.z));
+    }
+
+    // 3. Обновляем импульсные снаряды Охраны / МОГ
+    for (let i = activeProjectiles.length - 1; i >= 0; i--) {
+        const p = activeProjectiles[i];
+        p.life -= dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+
+        let hit = false;
+        for (const scp of activeSCPs) {
+            if (p.mesh.position.distanceTo(new THREE.Vector3(scp.mesh.position.x, 1.1, scp.mesh.position.z)) < 1.2) {
+                scp.stunTimer = 2.5;
+                scp.enraged = false;
+                const push = p.vel.clone().setY(0).normalize().multiplyScalar(1.8);
+                scp.mesh.position.add(push);
+                addLog(`⚡ Импульс МОГ оглушил ${scp.data.id} на 2.5 сек!`);
+                hit = true;
+                break;
+            }
+        }
+        if (hit || p.life <= 0) {
+            scene.remove(p.mesh);
+            activeProjectiles.splice(i, 1);
+        }
+    }
+}
+
+function moveTowards(mesh, targetPos, step) {
+    const dir = new THREE.Vector3().subVectors(targetPos, mesh.position);
+    dir.y = 0;
+    if (dir.length() > 0.1) {
+        dir.normalize();
+        mesh.position.addScaledVector(dir, step);
+        mesh.lookAt(mesh.position.x + dir.x, mesh.position.y, mesh.position.z + dir.z);
+    }
+}
+
+function wanderEntity(scp, dt) {
+    scp.specialTimer -= dt;
+    if (scp.specialTimer <= 0) {
+        scp.specialTimer = 2 + Math.random() * 3;
+        scp.wanderDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+    }
+    scp.mesh.position.addScaledVector(scp.wanderDir, scp.data.speed * 0.55 * dt);
+    scp.mesh.lookAt(scp.mesh.position.x + scp.wanderDir.x, scp.mesh.position.y, scp.mesh.position.z + scp.wanderDir.z);
+}
+
+function applySCPHit(scp, isPlayer, targetD) {
+    scp.attackCooldown = 1.4;
+    if (isPlayer) {
+        SFX.playRoar();
+        damagePlayer(scp.data.dmg, `${scp.data.id} (${scp.data.name})`);
+    } else if (targetD) {
+        targetD.hp -= scp.data.dmg;
+        if (targetD.hp <= 0) SFX.playRoar();
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 10. УПРАВЛЕНИЕ ИГРОКОМ (ПК, МОБИЛЬНЫЙ, WEBXR)
+// ----------------------------------------------------------------------------
+function setupInputs() {
+    document.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (!state.started) return;
+        if (e.code === 'Tab' || e.code === 'KeyM') {
+            e.preventDefault();
+            toggleTablet();
+        } else if (e.code === 'Space') {
+            triggerManualBlink();
+        }
+    });
+    document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    // Pointer Lock для ПК
+    const canvas = renderer.domElement;
+    canvas.addEventListener('click', () => {
+        if (!state.started || state.tabletOpen || state.dead) return;
+        if (document.pointerLockElement !== canvas && !('ontouchstart' in window)) {
+            canvas.requestPointerLock?.();
+        } else if (state.role === 'guard' && document.pointerLockElement === canvas) {
+            fireContainmentPulse();
+        }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+        isPointerLocked = (document.pointerLockElement === canvas);
+        document.getElementById('crosshair').classList.toggle('hidden', !isPointerLocked);
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isPointerLocked || state.tabletOpen) return;
+        yaw -= e.movementX * 0.0022;
+        pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.0022));
+        camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    });
+
+    // Сенсорный обзор по экрану для мобильных
+    canvas.addEventListener('touchstart', (e) => {
+        if (!state.started || state.tabletOpen) return;
+        const t = e.changedTouches[0];
+        touchLookId = t.identifier;
+        lastTouchX = t.clientX;
+        lastTouchY = t.clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+        for (const t of e.changedTouches) {
+            if (t.identifier === touchLookId) {
+                yaw -= (t.clientX - lastTouchX) * 0.005;
+                pitch = Math.max(-1.3, Math.min(1.3, pitch - (t.clientY - lastTouchY) * 0.005));
+                camera.rotation.set(pitch, yaw, 0, 'YXZ');
+                lastTouchX = t.clientX;
+                lastTouchY = t.clientY;
+            }
+        }
+    }, { passive: true });
+
+    // Привязка мобильных кнопок D-Pad
+    const bindBtn = (id, axis, val) => {
+        const el = document.getElementById(id);
+        const start = (e) => { e.preventDefault(); mobileMove[axis] = val; };
+        const end = (e) => { e.preventDefault(); mobileMove[axis] = 0; };
+        el.addEventListener('touchstart', start);
+        el.addEventListener('touchend', end);
+        el.addEventListener('mousedown', start);
+        el.addEventListener('mouseup', end);
+    };
+    bindBtn('mUp', 'z', -1);
+    bindBtn('mDown', 'z', 1);
+    bindBtn('mLeft', 'x', -1);
+    bindBtn('mRight', 'x', 1);
+}
+
+function updatePlayerMovement(dt) {
+    if (!state.started || state.tabletOpen || state.dead) return;
+
+    const speed = (keys['ShiftLeft'] ? 6.5 : 4.2) * dt;
+    let moveX = mobileMove.x;
+    let moveZ = mobileMove.z;
+
+    if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+    // Считывание стиков контроллеров WebXR (Quest 3S)
+    const session = renderer.xr.getSession();
+    if (session) {
+        for (const src of session.inputSources) {
+            if (src.gamepad && src.gamepad.axes.length >= 4) {
+                if (src.handedness === 'left') {
+                    if (Math.abs(src.gamepad.axes[2]) > 0.15) moveX += src.gamepad.axes[2];
+                    if (Math.abs(src.gamepad.axes[3]) > 0.15) moveZ += src.gamepad.axes[3];
+                } else if (src.handedness === 'right') {
+                    if (Math.abs(src.gamepad.axes[2]) > 0.25) {
+                        cameraRig.rotation.y -= src.gamepad.axes[2] * 2.0 * dt;
+                    }
+                }
+            }
+        }
+    }
+
+    if (moveX !== 0 || moveZ !== 0) {
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        forward.y = 0;
+        forward.normalize();
+        const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+        cameraRig.position.addScaledVector(forward, -moveZ * speed);
+        cameraRig.position.addScaledVector(right, moveX * speed);
+    }
+
+    // Ограничение границами текущей зоны
+    const b = state.inChamber ? CHAMBER_BOUNDS : OBS_BOUNDS;
+    cameraRig.position.x = Math.max(b.minX, Math.min(b.maxX, cameraRig.position.x));
+    cameraRig.position.z = Math.max(b.minZ, Math.min(b.maxZ, cameraRig.position.z));
+    cameraRig.position.y = b.y;
+
+    // Автоматическое моргание (особенно важно при нахождении внутри камеры с SCP-173!)
+    if (state.inChamber && activeSCPs.some(s => s.data.id === "SCP-173")) {
+        state.blinkTimer -= dt * 16;
+        if (state.blinkTimer <= 0) {
+            triggerManualBlink();
+        }
+        document.getElementById('blinkBar').style.width = `${Math.max(0, state.blinkTimer)}%`;
+        document.getElementById('blinkText').textContent = `${Math.max(0, Math.round(state.blinkTimer))}%`;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 11. UI ПЛАНШЕТА И ЛОГОВ
+// ----------------------------------------------------------------------------
+function toggleTablet(forceState = null) {
+    SFX.init();
+    state.tabletOpen = forceState !== null ? forceState : !state.tabletOpen;
+    document.getElementById('tabletModal').classList.toggle('hidden', !state.tabletOpen);
+    if (state.tabletOpen && document.pointerLockElement) {
+        document.exitPointerLock();
+    }
+    if (state.tabletOpen) renderSCPCatalog();
+    SFX.playClick();
+}
+
+function setFilter(f) {
+    state.filter = f;
+    ['ALL', 'Safe', 'Euclid', 'Keter'].forEach(k => {
+        const btn = document.getElementById('flt' + k);
+        if (k === f) {
+            btn.className = "px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs";
+        } else {
+            btn.className = "px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold";
+        }
+    });
+    renderSCPCatalog();
+}
+
+function renderSCPCatalog() {
+    const grid = document.getElementById('scpGrid');
+    const q = (document.getElementById('scpSearch')?.value || '').toLowerCase();
+
+    const filtered = SCP_DATABASE.filter(s => {
+        const matchCls = state.filter === 'ALL' || s.cls === state.filter;
+        const matchText = s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q);
+        return matchCls && matchText;
+    });
+
+    grid.innerHTML = filtered.map(s => {
+        const badgeCls = s.cls === 'Keter' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                       : s.cls === 'Safe' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                       : 'bg-amber-500/20 text-amber-400 border-amber-500/40';
+        const count = activeSCPs.filter(a => a.data.id === s.id).length;
+
+        return `
+            <div class="p-3 rounded-xl bg-slate-800/75 border border-slate-700/80 hover:border-amber-400/70 flex flex-col justify-between gap-2 transition">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="font-mono-scp font-bold text-sm text-white">${s.id}</span>
+                        <span class="text-[10px] font-mono-scp px-2 py-0.5 rounded border ${badgeCls}">${s.cls}</span>
+                    </div>
+                    <div class="text-xs font-bold text-amber-300 mb-1">${s.name} ${count > 0 ? `<span class="text-emerald-400">(в камере: ${count})</span>` : ''}</div>
+                    <p class="text-[11px] text-slate-400 leading-snug">${s.desc}</p>
+                </div>
+                <button onclick="spawnSCP('${s.id}')" class="scp-btn w-full py-1.5 rounded-lg bg-slate-900 hover:bg-amber-500 hover:text-slate-950 border border-slate-600 text-xs font-bold text-slate-200 transition">
+                    + Поставить в камеру
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+
+function updateChamberUI() {
+    document.getElementById('chamberCountBadge').textContent = `SCP: ${activeSCPs.length} | D: ${activeDClass.length}`;
+    const names = activeSCPs.map(s => s.data.id);
+    document.getElementById('activeListText').textContent = names.length
+        ? `В камере сейчас (${names.length}): ${names.join(', ')}`
+        : "В камере сейчас: пусто";
+    if (state.tabletOpen) renderSCPCatalog();
+}
+
+function updateHUD() {
+    document.getElementById('hpBar').style.width = `${state.hp}%`;
+    document.getElementById('hpText').textContent = state.role === 'o5' ? '∞' : `${Math.round(state.hp)}%`;
+}
+
+function addLog(msg) {
+    const feed = document.getElementById('logFeed');
+    const div = document.createElement('div');
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    div.textContent = `[${time}] ${msg}`;
+    feed.appendChild(div);
+    while (feed.children.length > 6) feed.removeChild(feed.firstChild);
+}
+
+let toastTimeout;
+function showToast(text) {
+    const box = document.getElementById('toastBox');
+    box.textContent = text;
+    box.style.opacity = '1';
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => { box.style.opacity = '0'; }, 2600);
+}
+
+function onWindowResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// ----------------------------------------------------------------------------
+// 12. ГЛАВНЫЙ ЦИКЛ АНИМАЦИИ (СОВМЕСТИМ С WEBXR)
+// ----------------------------------------------------------------------------
+let lastAlarmBeep = 0;
+
+function animate() {
+    renderer.setAnimationLoop(() => {
+        const dt = Math.min(clock.getDelta(), 0.08);
+        const elapsed = clock.getElapsedTime();
+
+        // Анимация шлюза камеры
+        if (chamberDoorMesh) {
+            const targetY = state.doorOpen ? 5.6 : 2.0;
+            chamberDoorMesh.position.y += (targetY - chamberDoorMesh.position.y) * Math.min(1, dt * 5);
+        }
+
+        // Анимация тревоги
+        if (state.alarmOn) {
+            const pulse = (Math.sin(elapsed * 7) + 1) * 0.5;
+            alarmPointLight.intensity = pulse * 3.5;
+            alarmBeacons.forEach(b => b.material.emissive.setRGB(pulse, 0, 0));
+            if (elapsed - lastAlarmBeep > 1.3) {
+                lastAlarmBeep = elapsed;
+                SFX.playAlarm();
+            }
+        }
+
+        if (state.started) {
+            updatePlayerMovement(dt);
+            updateEntities(dt, elapsed);
+        }
+
+        renderer.render(scene, camera);
+    });
+}
+
+// Запуск после полной загрузки страницы
+window.onload = function () {
+    initScene();
+    animate();
+};
+</script>
+</body>
+</html>
